@@ -125,6 +125,69 @@ describe("communities", () => {
     expect((await call("DELETE", `/communities/${id}/members/${admin.userId}`, admin.token)).json().error.code).toBe("VALIDATION_FAILED");
   });
 
+  it("closes a community when its last member, an admin, leaves", async () => {
+    const admin = await signIn(stack);
+    const later = await signIn(stack);
+    const { id } = await start(admin, "Night Owls");
+
+    const left = await call("POST", `/communities/${id}/leave`, admin.token);
+    expect(left.statusCode).toBe(200);
+    expect(left.json().data).toMatchObject({ myRole: null, memberCount: 0 });
+    expect((await call("GET", `/communities/${id}`)).json().error.code).toBe("NOT_FOUND");
+    expect((await call("POST", `/communities/${id}/join`, later.token)).json().error.code).toBe("NOT_FOUND");
+    expect((await call("POST", "/communities", later.token, { name: "Night Owls" })).json().error.code).toBe("COMMUNITY_NAME_TAKEN");
+  });
+
+  it("lets a community's admins delete any post in it, and no one else's posts", async () => {
+    const admin = await signIn(stack);
+    const poster = await signIn(stack);
+    const member = await signIn(stack);
+    const { id } = await start(admin, "Food Walks");
+    await call("POST", `/communities/${id}/join`, poster.token);
+    await call("PUT", `/communities/${id}/members/${poster.userId}/role`, admin.token, { role: "poster" });
+    await call("POST", `/communities/${id}/join`, member.token);
+
+    const inCommunity = (await call("POST", "/posts", poster.token, { text: "Buy my course", communityId: id })).json().data.id as string;
+    const onProfile = (await call("POST", "/posts", poster.token, { text: "My own page" })).json().data.id as string;
+
+    expect((await call("DELETE", `/posts/${inCommunity}`, member.token)).statusCode).toBe(403);
+    expect((await call("DELETE", `/posts/${onProfile}`, admin.token)).statusCode).toBe(403);
+    expect((await call("DELETE", `/posts/${inCommunity}`, admin.token)).statusCode).toBe(200);
+    expect((await call("GET", `/communities/${id}/posts`)).json().data).toEqual([]);
+  });
+
+  it("keeps community posts out of the main feed and profiles", async () => {
+    const admin = await signIn(stack);
+    await stack.db.users.updateOne({ _id: admin.userId }, { $set: { username: `gardener${Date.now()}` } });
+    const { id } = await start(admin, "Garden Club");
+    await call("POST", "/posts", admin.token, { text: "In the club", communityId: id });
+    await call("POST", "/posts", admin.token, { text: "On my profile" });
+
+    const texts = async (url: string) => (await call("GET", url, admin.token)).json().data.map((p: { text: string }) => p.text);
+    expect(await texts("/feed")).toEqual(["On my profile"]);
+    expect(await texts("/feed?tab=following")).toEqual(["On my profile"]);
+    expect(await texts(`/users/${admin.userId}/posts`)).toEqual(["On my profile"]);
+    expect(await texts(`/communities/${id}/posts`)).toEqual(["In the club"]);
+  });
+
+  it("lists the communities someone is in, the one joined last first, with their role", async () => {
+    const admin = await signIn(stack);
+    const member = await signIn(stack);
+    const a = await start(admin, "Morning Swims");
+    const b = await start(admin, "Board Games");
+    await start(admin, "Not Joined");
+    await call("POST", `/communities/${a.id}/join`, member.token);
+    await call("POST", `/communities/${b.id}/join`, member.token);
+    await call("PUT", `/communities/${b.id}/members/${member.userId}/role`, admin.token, { role: "poster" });
+
+    const mine = await call("GET", "/communities/mine", member.token);
+    expect(mine.json().data.map((c: { name: string; myRole: string }) => [c.name, c.myRole])).toEqual([
+      ["Board Games", "poster"],
+      ["Morning Swims", "member"],
+    ]);
+    expect((await call("GET", "/communities/mine")).statusCode).toBe(401);
+  });
+
   it("finds communities by the start of their name", async () => {
     const admin = await signIn(stack);
     await start(admin, "Trail Runners");

@@ -68,6 +68,10 @@ async function requireAdmin(db: Database, communityId: ObjectId, userId: ObjectI
   return mine;
 }
 
+/** Admins can remove any post in their community. */
+export const isCommunityAdmin = async (db: Database, communityId: ObjectId, userId: ObjectId) =>
+  (await membershipOf(db, communityId, userId))?.role === "admin";
+
 /** Admins and members granted posting can post in a community. Everyone else can read it only. */
 export async function assertCanPost(db: Database, communityId: ObjectId, userId: ObjectId) {
   const community = await liveCommunity(db, communityId);
@@ -158,6 +162,36 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
         limit: request.query.limit,
       });
       return page(request, await viewsOf(db(), items, request.auth?.userId ?? null), nextCursor);
+    },
+  );
+
+  app.get(
+    "/communities/mine",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "The communities you are in, the one you joined last first",
+        querystring: Page,
+        response: { 200: CommunityList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const { items, nextCursor } = await findPage(db().communityMembers, {
+        filter: { userId: me },
+        sortField: "joinedAt",
+        cursor: request.query.cursor,
+        limit: request.query.limit,
+      });
+      const found = await db().communities.find({ _id: { $in: items.map((m) => m.communityId) }, status: "live" }).toArray();
+      const byId = new Map(found.map((c) => [c._id.toHexString(), c]));
+      const rows = items.flatMap((m) => {
+        const community = byId.get(m.communityId.toHexString());
+        return community ? [communityView(community, m.role)] : [];
+      });
+      return page(request, rows, nextCursor);
     },
   );
 
@@ -258,6 +292,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Leave a community. The last admin must make another member an admin first.",
+        description: "When the last admin is also the last member, leaving closes the community.",
         params: CommunityParams,
         response: { 200: CommunityResult, ...Errors },
         security,
@@ -270,10 +305,19 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       const mine = await membershipOf(db(), community._id, me);
       if (mine) {
         if (mine.role === "admin" && (await adminCount(db(), community._id)) === 1) {
-          throw new AppError("CONFLICT", "Make another member an admin before you leave.");
+          const others = await db().communityMembers.countDocuments({ communityId: community._id, userId: { $ne: me } });
+          if (others > 0) throw new AppError("CONFLICT", "Make another member an admin before you leave.");
+          // Only while no one else has joined in the meantime.
+          const closed = await db().communities.updateOne(
+            { _id: community._id, status: "live", memberCount: 1 },
+            { $set: { status: "closed", memberCount: 0, updatedAt: new Date() } },
+          );
+          if (!closed.modifiedCount) throw new AppError("CONFLICT", "Someone just joined. Make them an admin before you leave.");
+          await db().communityMembers.deleteOne({ communityId: community._id, userId: me });
+        } else {
+          const removed = await db().communityMembers.deleteOne({ communityId: community._id, userId: me });
+          if (removed.deletedCount) await db().communities.updateOne({ _id: community._id }, { $inc: { memberCount: -1 } });
         }
-        const removed = await db().communityMembers.deleteOne({ communityId: community._id, userId: me });
-        if (removed.deletedCount) await db().communities.updateOne({ _id: community._id }, { $inc: { memberCount: -1 } });
       }
       const fresh = await db().communities.findOne({ _id: community._id });
       return ok(request, (await viewsOf(db(), [fresh ?? community], me))[0]!);

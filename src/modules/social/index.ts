@@ -42,7 +42,7 @@ import people from "./people.js";
 import { POST_PHOTO_MAX_BYTES, toPostPhoto } from "./photos.js";
 import { assertNotBlocked, blockBetween, blockedAround } from "./relations.js";
 import { AUTHOR_PROJECTION, authorsOf, authorView, signedInIfPossible, type AuthorFields } from "./shared.js";
-import communities, { assertCanPost } from "./communities.js";
+import communities, { assertCanPost, isCommunityAdmin } from "./communities.js";
 import { CommunityParams } from "./community-contracts.js";
 import { clearPost, keysOf } from "./takedown.js";
 
@@ -209,7 +209,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const followed = follows.map((f) => f.followeeId);
       const { items, nextCursor } =
         tab === "following"
-          ? await findPage(db.posts, { filter: { status: "live", authorId: { $in: [userId, ...followed] } }, sortField: "createdAt", cursor, limit })
+          ? await findPage(db.posts, { filter: { status: "live", communityId: null, authorId: { $in: [userId, ...followed] } }, sortField: "createdAt", cursor, limit })
           : await forYouPage(db, { hidden, followed: new Set(followed.map((id) => id.toHexString())), cursor, limit });
       return page(request, await present(db, items, userId), nextCursor);
     },
@@ -263,7 +263,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const byId = /^[0-9a-f]{24}$/.test(ref) ? new ObjectId(ref) : null;
       const postsOf = (authorId: ObjectId) =>
         findPage(db.posts, {
-          filter: { authorId, kind: request.query.kind ?? "personal", status: "live" },
+          filter: { authorId, kind: request.query.kind ?? "personal", status: "live", communityId: null },
           sortField: "createdAt",
           cursor: request.query.cursor,
           limit: request.query.limit,
@@ -521,6 +521,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Delete your post, its photos, likes, saves and comments",
+        description: "A community's admins can delete any post in their community.",
         params: IdParams,
         response: { 200: Done, ...Errors },
         security,
@@ -530,7 +531,9 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const db = requireDatabase(app.db);
       const userId = request.auth!.userId;
       const post = await livePost(db, request.params.id);
-      if (!post.authorId.equals(userId)) throw new AppError("FORBIDDEN", "You can only delete your own posts.");
+      if (!post.authorId.equals(userId) && !(post.communityId && (await isCommunityAdmin(db, post.communityId, userId)))) {
+        throw new AppError("FORBIDDEN", "You can only delete your own posts.");
+      }
       const gone = await db.posts.findOneAndUpdate(
         { _id: post._id, status: "live" },
         { $set: { status: "deleted", media: [], updatedAt: new Date() } },

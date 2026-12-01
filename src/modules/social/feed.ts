@@ -47,11 +47,12 @@ export async function forYouPage(
   const limit = Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
   const cursor = decode(options.cursor);
   const at = cursor?.a ?? Date.now();
-  const authors = options.hidden.length ? { authorId: { $nin: options.hidden } } : {};
+  // Posts made in a community are read on the community's page only.
+  const visible = { communityId: null, ...(options.hidden.length ? { authorId: { $nin: options.hidden } } : {}) };
 
   if (cursor?.b === undefined) {
     const ranked = await db.posts
-      .find({ status: "live", createdAt: { $gt: new Date(at - WINDOW_MS), $lte: new Date(at) }, ...authors })
+      .find({ status: "live", createdAt: { $gt: new Date(at - WINDOW_MS), $lte: new Date(at) }, ...visible })
       .sort({ createdAt: -1, _id: -1 })
       .limit(MAX_RANKED)
       .toArray();
@@ -63,12 +64,12 @@ export async function forYouPage(
     if (offset + limit < order.length) return { items, nextCursor: encode({ a: at, o: offset + limit }) };
     // Older posts start where the ranked ones stop: the week's edge, or just before the oldest ranked post when there were too many.
     const edge = ranked.length === MAX_RANKED ? ranked.at(-1)!.createdAt.getTime() - 1 : at - WINDOW_MS;
-    const older = await db.posts.findOne({ status: "live", createdAt: { $lte: new Date(edge) }, ...authors }, { projection: { _id: 1 } });
+    const older = await db.posts.findOne({ status: "live", createdAt: { $lte: new Date(edge) }, ...visible }, { projection: { _id: 1 } });
     return { items, nextCursor: older ? encode({ a: at, b: edge }) : null };
   }
 
   const page = await findPage(db.posts, {
-    filter: { status: "live", createdAt: { $lte: new Date(cursor.b) }, ...authors },
+    filter: { status: "live", createdAt: { $lte: new Date(cursor.b) }, ...visible },
     sortField: "createdAt",
     cursor: cursor.c,
     limit,

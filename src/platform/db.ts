@@ -369,7 +369,8 @@ export interface CommunityDoc extends Stamped {
   about: string;
   createdBy: ObjectId;
   memberCount: number;
-  status: "live" | "removed";
+  /** `closed` when its last member, an admin, left. Its name stays taken so old links never point somewhere new. */
+  status: "live" | "closed" | "removed";
 }
 
 /** One person's place in a community. Admins manage members and roles; posters post; members read and join. */

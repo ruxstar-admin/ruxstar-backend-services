@@ -108,8 +108,10 @@ describe("delivery routes", () => {
     expect(data.legs[0].polyline.at(-1)).toEqual([SHOP.lat, SHOP.lng]);
     expect(data.legs[1].polyline).toHaveLength(3);
     expect(calls).toHaveLength(2);
-    expect(calls[0]!.url).toContain(`router.project-osrm.org/route/v1/driving/${HERE.lng},${HERE.lat};${SHOP.lng},${SHOP.lat}?overview=full&geometries=geojson`);
-    expect(calls[0]!.headers["User-Agent"]).toMatch(/^ruxstar-api/);
+    // Both legs are asked for at once, so they can arrive in either order.
+    const toShop = calls.find((c) => c.url.includes(`${HERE.lng},${HERE.lat};`));
+    expect(toShop?.url).toContain(`router.project-osrm.org/route/v1/driving/${HERE.lng},${HERE.lat};${SHOP.lng},${SHOP.lat}?overview=full&geometries=geojson`);
+    expect(toShop?.headers["User-Agent"]).toMatch(/^ruxstar-api/);
 
     expect((await route(kiran, id, at({ lat: HERE.lat + 0.0002, lng: HERE.lng }))).json().data.legs).toHaveLength(2);
     expect(calls).toHaveLength(2);
