@@ -26,6 +26,7 @@ export const ERROR_CODES = {
   // Account
   PHONE_TAKEN: { status: 409, message: "This number already has an account. Sign in instead." },
   USERNAME_TAKEN: { status: 409, message: "That username is taken. Try another." },
+  COMMUNITY_NAME_TAKEN: { status: 409, message: "A community with a name like that already exists. Try another name." },
   OTP_INVALID: { status: 422, message: "That code is not right. Check the SMS and try again." },
   OTP_EXPIRED: { status: 422, message: "That code has expired. Ask for a new one." },
   OTP_LIMIT: { status: 429, message: "Too many codes or attempts. Try again later." },

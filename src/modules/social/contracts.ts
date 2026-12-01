@@ -78,6 +78,9 @@ export const PostCreate = Strict({
       description: "Business posts only: which of your businesses, or a business whose team you post for. Picked for you when you own just one.",
     }),
   ),
+  communityId: Type.Optional(
+    ObjectIdString,
+  ),
 });
 export const PostPatch = Strict({ text: Type.String({ maxLength: POST_TEXT_MAX }) });
 export const CommentCreate = Strict({ text: Type.String({ minLength: 1, maxLength: COMMENT_TEXT_MAX }) });

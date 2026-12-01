@@ -41,7 +41,9 @@ import { forYouPage } from "./feed.js";
 import people from "./people.js";
 import { POST_PHOTO_MAX_BYTES, toPostPhoto } from "./photos.js";
 import { assertNotBlocked, blockBetween, blockedAround } from "./relations.js";
-import { AUTHOR_PROJECTION, authorView, signedInIfPossible, type AuthorFields } from "./shared.js";
+import { AUTHOR_PROJECTION, authorsOf, authorView, signedInIfPossible, type AuthorFields } from "./shared.js";
+import communities, { assertCanPost } from "./communities.js";
+import { CommunityParams } from "./community-contracts.js";
 import { clearPost, keysOf } from "./takedown.js";
 
 type Security = Record<string, string[]>[];
@@ -64,14 +66,6 @@ const tidy = (text: string) =>
     .replace(/[^\S\n]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-
-async function authorsOf(db: Database, ids: ObjectId[]) {
-  const unique = [...new Map(ids.map((id) => [id.toHexString(), id])).values()];
-  const users = await db.users
-    .find({ _id: { $in: unique }, status: { $ne: "deleted" } }, { projection: AUTHOR_PROJECTION })
-    .toArray();
-  return new Map(users.map((u) => [u._id.toHexString(), authorView(u as AuthorFields)]));
-}
 
 /** The businesses business posts are for, and whether each is a print shop customers can order from now. */
 async function businessesOf(db: Database, posts: WithId<PostDoc>[]) {
@@ -179,6 +173,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   app.addContentTypeParser(/^image\//, { parseAs: "buffer", bodyLimit: POST_PHOTO_MAX_BYTES }, (_request, body, done) => done(null, body));
   await app.register(people);
   await app.register(chats);
+  await app.register(communities);
 
   const me = (request: FastifyRequest) => request.auth?.userId ?? null;
   // A cached anonymous answer must not be reused once someone signs in: it would show "not liked".
@@ -217,6 +212,34 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
           ? await findPage(db.posts, { filter: { status: "live", authorId: { $in: [userId, ...followed] } }, sortField: "createdAt", cursor, limit })
           : await forYouPage(db, { hidden, followed: new Set(followed.map((id) => id.toHexString())), cursor, limit });
       return page(request, await present(db, items, userId), nextCursor);
+    },
+  );
+
+  app.get(
+    "/communities/:id/posts",
+    {
+      preHandler: signedInIfPossible,
+      schema: {
+        tags: ["social"],
+        summary: "A community's posts, newest first. Anyone can read them.",
+        params: CommunityParams,
+        querystring: Page,
+        response: { 200: PostList, ...Errors },
+        security: signedInOrNot,
+      },
+    },
+    async (request) => {
+      const db = requireDatabase(app.db);
+      const community = await db.communities.findOne({ _id: new ObjectId(request.params.id), status: "live" }, { projection: { _id: 1 } });
+      if (!community) throw new AppError("NOT_FOUND", "That community isn't here any more.");
+      const hidden = me(request) ? await blockedAround(db, me(request)!) : [];
+      const { items, nextCursor } = await findPage(db.posts, {
+        filter: { communityId: community._id, status: "live", ...(hidden.length ? { authorId: { $nin: hidden } } : {}) },
+        sortField: "createdAt",
+        cursor: request.query.cursor,
+        limit: request.query.limit,
+      });
+      return page(request, await present(db, items, me(request)), nextCursor);
     },
   );
 
@@ -392,6 +415,13 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const as = kind === "business" ? await businessFor(db, auth, request.body.businessId) : null;
       const businessId = as?.businessId ?? null;
       const authorId = as?.authorId ?? auth.userId;
+      const communityId = request.body.communityId ? new ObjectId(request.body.communityId) : null;
+      if (communityId) {
+        if (kind !== "personal") {
+          throw new AppError("VALIDATION_FAILED", "Business posts can't go to a community.", [{ path: "body/kind", message: "Business post" }]);
+        }
+        await assertCanPost(db, communityId, authorId);
+      }
 
       const postId = new ObjectId();
       let media: WithId<PostMediaDoc>[] = [];
@@ -416,6 +446,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         authorId,
         kind,
         ...(businessId ? { businessId } : {}),
+        ...(communityId ? { communityId } : {}),
         text,
         media: mediaIds.map((id) => {
           const { key, url, width, height, smaller } = byId.get(id.toHexString())!;

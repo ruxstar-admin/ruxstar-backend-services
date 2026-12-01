@@ -323,6 +323,8 @@ export interface PostDoc extends Stamped {
   counts: { likes: number; comments: number };
   /** The business a business post is for. Posts linked to a live print shop show an Order button. */
   businessId?: ObjectId | null;
+  /** The community a personal post was made in. Only its admins and granted posters can post there. */
+  communityId?: ObjectId | null;
   /** `removed` is a takedown by the Ruxstar team; its photos are deleted like a deleted post's. */
   status: "live" | "deleted" | "removed";
   editedAt: Date | null;
@@ -352,6 +354,31 @@ export interface PostCommentDoc extends Stamped {
   text: string;
   status: "live" | "deleted";
   editedAt?: Date | null;
+}
+
+export type CommunityRole = "admin" | "poster" | "member";
+
+/** A public community. Anyone can read it and join; only its admins and members granted posting can post in it. */
+export interface CommunityDoc extends Stamped {
+  _id: ObjectId;
+  name: string;
+  /** The name in lower case, for search by its start. */
+  nameKey: string;
+  /** Fixed when the community is made, so its address never changes. Unique. */
+  slug: string;
+  about: string;
+  createdBy: ObjectId;
+  memberCount: number;
+  status: "live" | "removed";
+}
+
+/** One person's place in a community. Admins manage members and roles; posters post; members read and join. */
+export interface CommunityMemberDoc {
+  _id?: ObjectId;
+  communityId: ObjectId;
+  userId: ObjectId;
+  role: CommunityRole;
+  joinedAt: Date;
 }
 
 export type ReportReason = "spam" | "fake" | "abuse" | "undelivered" | "other";
@@ -2515,6 +2542,14 @@ export class Database {
   get conversations() {
     return this.db.collection<ConversationDoc>("conversations");
   }
+  get communities() {
+    return this.db.collection<CommunityDoc>("communities");
+  }
+
+  get communityMembers() {
+    return this.db.collection<CommunityMemberDoc>("community_members");
+  }
+
   get chatMembers() {
     return this.db.collection<ChatMemberDoc>("chat_members");
   }

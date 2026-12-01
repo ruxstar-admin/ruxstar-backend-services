@@ -40,6 +40,18 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // The feed, and one person's posts on one tab.
     db.posts.createIndex({ status: 1, createdAt: -1, _id: -1 }),
     db.posts.createIndex({ authorId: 1, kind: 1, status: 1, createdAt: -1, _id: -1 }),
+    // Communities: a unique address, search by name, the newest communities, one row per member, members newest first,
+    // a member's communities, and a community's posts newest first.
+    db.communities.createIndex({ slug: 1 }, { unique: true }),
+    db.communities.createIndex({ status: 1, nameKey: 1 }),
+    db.communities.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    db.communityMembers.createIndex({ communityId: 1, userId: 1 }, { unique: true }),
+    db.communityMembers.createIndex({ communityId: 1, joinedAt: -1, _id: -1 }),
+    db.communityMembers.createIndex({ userId: 1, joinedAt: -1 }),
+    db.posts.createIndex(
+      { communityId: 1, status: 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { communityId: { $type: "objectId" } } },
+    ),
     db.postMedia.createIndex({ userId: 1, postId: 1, createdAt: 1 }),
     // Releasing and deleting a post's photos.
     db.postMedia.createIndex({ postId: 1 }),
