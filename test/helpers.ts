@@ -51,7 +51,11 @@ export async function startStack(
   extend?: (app: App) => void,
   { rateLimit = false, authCacheSeconds = 0, verifier }: { rateLimit?: boolean; authCacheSeconds?: number; verifier?: Verifier } = {},
 ): Promise<Stack> {
-  const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: "wiredTiger" } });
+  // Many test files start their own mongod at once; the default 10 s launch limit is too short under that load.
+  const replSet = await MongoMemoryReplSet.create({
+    instanceOpts: [{ storageEngine: "wiredTiger", launchTimeout: 120_000 }],
+    replSet: { count: 1, storageEngine: "wiredTiger" },
+  });
   const config = loadConfig({
     RUXSTAR_ENV: "dev",
     JWT_SECRET: "test-secret-that-is-long-enough-123456",
