@@ -1,5 +1,6 @@
 import { ObjectId, type ClientSession } from "mongodb";
 import type {
+  ApptBookingDoc,
   BusinessDoc,
   CoachingOrderDoc,
   Database,
@@ -19,6 +20,7 @@ import type {
   TurfBookingDoc,
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
+import { allocate } from "../turf/rules.js";
 import { whenText } from "../turf/slots.js";
 import { bpsAt, financialYear, gstRules, gstSeller, nextInvoiceNumber, rateFor, STATE_CODES, stateOfGstin, stateOfPlace, taxOf } from "./gst.js";
 
@@ -150,6 +152,7 @@ async function remember(db: Database, type: SourceType, id: ObjectId, refs: Invo
   else if (type === "stay_reservation") await db.staysReservations.updateOne({ _id: id }, update, { session });
   else if (type === "shop_order") await db.shopOrders.updateOne({ _id: id }, update, { session });
   else if (type === "gig_order") await db.gigOrders.updateOne({ _id: id }, update, { session });
+  else if (type === "salon_booking" || type === "clinic_booking") await db.apptBookings.updateOne({ _id: id }, update, { session });
   else await db.eventOrders.updateOne({ _id: id }, update, { session });
 }
 
@@ -437,6 +440,50 @@ export async function invoiceTurfBooking(db: Database, booking: TurfBookingDoc, 
           };
         });
       },
+      platformFee: booking.price.platformFee,
+      ruxstarDiscount: booking.price.coupon?.fundedBy === "ruxstar" ? discount : 0,
+    },
+    session,
+  );
+}
+
+export async function invoiceApptBooking(db: Database, booking: ApptBookingDoc, session: ClientSession): Promise<InvoiceRefDoc[]> {
+  const business = await db.businesses.findOne({ _id: booking.businessId }, { session });
+  const place = await db.apptPlaces.findOne({ _id: booking.placeId }, { session, projection: { venue: 1 } });
+  const customer = await db.users.findOne({ _id: booking.customerId }, { session, projection: { name: 1 } });
+  // A salon's or clinic's service is supplied where it is.
+  const state = stateOfPlace(place?.venue.city, place?.venue.pincode) ?? business?.location?.state ?? null;
+  const discount = booking.price.discount ?? 0;
+  const vendorFunded = booking.price.coupon?.fundedBy === "vendor";
+  const offs = allocate(vendorFunded ? discount : 0, booking.services.map((s) => s.price));
+  const type = booking.module === "salon" ? ("salon_booking" as const) : ("clinic_booking" as const);
+  return issue(
+    db,
+    {
+      module: booking.module,
+      source: { type, id: booking._id, orderNo: booking.orderNo },
+      business,
+      businessId: booking.businessId,
+      businessName: business?.name ?? booking.businessName,
+      vendorId: booking.vendorId,
+      customerId: booking.customerId,
+      buyer: party({ name: customer?.name ?? booking.customerName, legalName: null, gstin: null, address: null, state: null }),
+      supplyState: state,
+      feeState: null,
+      lines: (rules) =>
+        booking.services.map((s, i) => {
+          const rate = rateFor(rules, s.category);
+          return {
+            description: `${s.name} with ${booking.staffName}, ${booking.placeName}: ${whenText(booking.startAt, booking.endAt)}`,
+            code: rate.code,
+            codeKind: rate.codeKind,
+            quantity: 1,
+            unitPrice: s.price,
+            discount: offs[i]!,
+            value: s.price - offs[i]!,
+            rateBps: bpsAt(rate, s.price),
+          };
+        }),
       platformFee: booking.price.platformFee,
       ruxstarDiscount: booking.price.coupon?.fundedBy === "ruxstar" ? discount : 0,
     },

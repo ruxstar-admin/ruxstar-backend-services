@@ -32,7 +32,17 @@ export const Photo = Strict({
 export const PostBusiness = Strict({
   id: ObjectIdString,
   name: Type.String(),
-  module: Type.Union([Type.Literal("pod"), Type.Literal("events"), Type.Literal("coaching"), Type.Literal("stays"), Type.Literal("turf"), Type.Literal("shop"), Type.Literal("gigs")]),
+  module: Type.Union([
+    Type.Literal("pod"),
+    Type.Literal("events"),
+    Type.Literal("coaching"),
+    Type.Literal("stays"),
+    Type.Literal("turf"),
+    Type.Literal("shop"),
+    Type.Literal("gigs"),
+    Type.Literal("salon"),
+    Type.Literal("clinic"),
+  ]),
   orderable: Type.Boolean({ description: "A live print shop: show Order, which opens its order page" }),
 });
 

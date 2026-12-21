@@ -55,6 +55,8 @@ export const ModuleName = Type.Union([
   Type.Literal("coaching"),
   Type.Literal("stays"),
   Type.Literal("turf"),
+  Type.Literal("salon"),
+  Type.Literal("clinic"),
   Type.Literal("shop"),
   Type.Literal("gigs"),
   Type.Literal("delivery"),

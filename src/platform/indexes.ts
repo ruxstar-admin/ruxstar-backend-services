@@ -2,7 +2,7 @@ import { MongoBulkWriteError } from "mongodb";
 import type { Database, ModuleSettingsDoc, SwitchableModule } from "./db.js";
 import { stamp } from "./db.js";
 
-export const SWITCHABLE_MODULES: readonly SwitchableModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "delivery", "ledger"];
+export const SWITCHABLE_MODULES: readonly SwitchableModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "delivery", "ledger"];
 /** Notifications are deleted after this many days. */
 export const NOTIFICATION_DAYS = 90;
 
@@ -331,6 +331,32 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.gigQuotes.createIndex({ messageId: 1 }, { unique: true }),
     db.gigQuotes.createIndex({ status: 1, expiresAt: 1 }),
     db.gigQuotes.createIndex({ vendorId: 1, createdAt: -1 }),
+    // Salon and clinic appointments: places for the listing (by module, city or category), the owner's and the console's lists;
+    // services and staff in their place's order; one document per staff member and quarter hour, which is what stops
+    // overlaps; and appointments by customer, place and staff, plus the timers (holds, shares due, refunds to retry).
+    db.apptPlaces.createIndex({ module: 1, status: 1, publishedAt: -1, _id: -1 }),
+    db.apptPlaces.createIndex({ module: 1, status: 1, city: 1, publishedAt: -1, _id: -1 }),
+    db.apptPlaces.createIndex({ module: 1, status: 1, categories: 1, publishedAt: -1, _id: -1 }),
+    db.apptPlaces.createIndex({ module: 1, businessId: 1, createdAt: 1 }),
+    db.apptPlaces.createIndex({ module: 1, createdAt: -1, _id: -1 }),
+    db.apptPlaces.createIndex({ module: 1, status: 1, createdAt: -1, _id: -1 }),
+    db.apptServices.createIndex({ placeId: 1, order: 1 }),
+    db.apptStaff.createIndex({ placeId: 1, order: 1 }),
+    db.apptSlots.createIndex({ staffId: 1, startAt: 1 }, { unique: true }),
+    db.apptSlots.createIndex({ placeId: 1, startAt: 1 }),
+    db.apptSlots.createIndex({ bookingId: 1 }, { partialFilterExpression: { bookingId: { $type: "objectId" } } }),
+    db.apptBookings.createIndex({ orderNo: 1 }, { unique: true }),
+    db.apptBookings.createIndex({ "payment.gatewayOrderId": 1 }, { unique: true, partialFilterExpression: { "payment.gatewayOrderId": { $type: "string" } } }),
+    db.apptBookings.createIndex({ customerId: 1, module: 1, createdAt: -1, _id: -1 }),
+    db.apptBookings.createIndex({ customerId: 1, module: 1, status: 1, endAt: 1 }),
+    db.apptBookings.createIndex({ placeId: 1, createdAt: -1, _id: -1 }),
+    db.apptBookings.createIndex({ placeId: 1, startAt: 1 }),
+    db.apptBookings.createIndex({ placeId: 1, status: 1, endAt: 1 }),
+    db.apptBookings.createIndex({ staffId: 1, status: 1, endAt: 1 }),
+    db.apptBookings.createIndex({ status: 1, holdUntil: 1 }),
+    db.apptBookings.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.apptBookings.createIndex({ vendorId: 1, releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.apptBookings.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),
     // GST documents: one per order part or refund, numbers unique per series, an order's documents, and the lists for
     // customers, vendors (all businesses or one) and the console (everything, one kind, or found by number or order),
     // each also by module. The `from`/`to` filters are ranges on `issuedAt`, the sort key, so they use the same indexes.
@@ -358,6 +384,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.turfBookings.createIndex({ createdAt: -1, _id: -1 }),
     db.turfBookings.createIndex({ status: 1, lastEndsAt: 1 }),
     db.staysReservations.createIndex({ createdAt: -1, _id: -1 }),
+    db.apptBookings.createIndex({ module: 1, createdAt: -1 }),
+    db.apptBookings.createIndex({ module: 1, status: 1, endAt: 1 }),
     db.deliveryJobs.createIndex({ createdAt: -1 }),
     db.ledgerEntries.createIndex({ accountId: 1, kind: 1, at: 1 }),
     db.ledgerEntries.createIndex({ bucket: 1, "source.type": 1, accountId: 1, signedPaise: 1 }, { name: "pending_by_source" }),

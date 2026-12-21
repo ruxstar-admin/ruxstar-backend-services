@@ -3,7 +3,9 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { ModuleSettingsDoc } from "../../platform/db.js";
+import type { ApptModule, ModuleSettingsDoc } from "../../platform/db.js";
+import { APPT_MODULES, apptRulesOf, apptRulesProblem, rulesKey, WORDS } from "../appointments/rules.js";
+import { apptConsole } from "./appointments.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -40,7 +42,7 @@ import shop from "./shop.js";
 import gigs from "./gigs.js";
 import users from "./users.js";
 
-const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "delivery", "ledger"];
+const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "delivery", "ledger"];
 /** Vendors' withdrawals are set on the ledger module, delivery partners' on the delivery module. */
 export const PAYOUT_MODULES: string[] = ["ledger", "delivery"];
 
@@ -67,6 +69,8 @@ const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
   staysRules: doc.module === "stays" ? { ...DEFAULT_STAYS_RULES, ...doc.staysRules } : null,
   shopRules: doc.module === "shop" ? { ...DEFAULT_SHOP_RULES, ...doc.shopRules } : null,
   gigsRules: doc.module === "gigs" ? gigsRulesOf(doc.gigsRules) : null,
+  salonRules: doc.module === "salon" ? apptRulesOf("salon", doc.salonRules) : null,
+  clinicRules: doc.module === "clinic" ? apptRulesOf("clinic", doc.clinicRules) : null,
   permissionCatalog: doc.permissionCatalog,
   updatedAt: doc.updatedAt.toISOString(),
 });
@@ -92,6 +96,8 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(stays);
   await app.register(shop);
   await app.register(gigs);
+  await app.register(apptConsole("salon"));
+  await app.register(apptConsole("clinic"));
   await app.register(consoleInvoices);
   await app.register(auditLog);
 
@@ -189,9 +195,22 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
             { path: "body/minPayout", message: "At least ₹1 more than the fee" },
           ]);
         }
-        const { eventRules, coachingRules, turfRules: _turf, staysRules: _stays, shopRules, gigsRules: _gigs, ...rest } = changes;
+        for (const m of APPT_MODULES) {
+          const key = rulesKey(m);
+          if (changes[key] !== undefined && module !== m) {
+            throw new AppError("VALIDATION_FAILED", `${WORDS[m].label} rules are set on the ${m} module.`, [{ path: `body/${key}`, message: `${WORDS[m].label} only` }]);
+          }
+        }
+        const apptKey = module === "salon" || module === "clinic" ? rulesKey(module) : null;
+        const apptRules = apptKey && changes[apptKey] ? { ...apptRulesOf(module as ApptModule, before[apptKey]), ...changes[apptKey] } : null;
+        const apptProblem = apptRules ? apptRulesProblem(apptRules) : null;
+        if (apptProblem) {
+          throw new AppError("VALIDATION_FAILED", apptProblem.message, [{ path: `body/${apptKey}/${apptProblem.field}`, message: apptProblem.message }]);
+        }
+        const { eventRules, coachingRules, turfRules: _turf, staysRules: _stays, shopRules, gigsRules: _gigs, salonRules: _salon, clinicRules: _clinic, ...rest } = changes;
         const next = {
           ...rest,
+          ...(apptKey && apptRules ? { [apptKey]: apptRules } : {}),
           ...(gigsRules ? { gigsRules } : {}),
           ...(shopRules ? { shopRules: { ...DEFAULT_SHOP_RULES, ...before.shopRules, ...shopRules } } : {}),
           ...(eventRules ? { eventRules: { ...DEFAULT_EVENT_RULES, ...before.eventRules, ...eventRules } } : {}),

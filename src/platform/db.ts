@@ -135,7 +135,7 @@ export interface KycCaseDoc extends Stamped {
 }
 
 /** The modules a vendor can open a business in. Each business is in exactly one. */
-export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs";
+export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic";
 
 export interface BusinessPhoto extends PostPhoto {
   id: string;
@@ -548,7 +548,9 @@ export type NotificationType =
   | "shop.ordered"
   | "shop.updated"
   | "gigs.ordered"
-  | "gigs.updated";
+  | "gigs.updated"
+  | "appointment.booked"
+  | "appointment.updated";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -574,7 +576,8 @@ export interface NotificationDoc {
    * order at the shop's desk. `gig` opens a gig's page, `gig_order` a customer's freelance order, `vendor_gig_order` the same
    * order for the freelancer, `freelance` the freelancer's own Freelancing home (its id is the business),
    * `freelance_payments` Payments in Freelancing for someone whose only businesses are freelancer ones (its id is the payout),
-   * and `chat` a chat (a custom offer in it).
+   * and `chat` a chat (a custom offer in it). `salon` and `clinic` open a salon's or clinic's page, `salon_order` and
+   * `clinic_order` a customer's appointment there, and `vendor_salon` and `vendor_clinic` the place's day board for its owner or team.
    */
   link: {
     screen:
@@ -614,7 +617,13 @@ export interface NotificationDoc {
       | "gig_order"
       | "vendor_gig_order"
       | "freelance"
-      | "freelance_payments";
+      | "freelance_payments"
+      | "salon"
+      | "salon_order"
+      | "vendor_salon"
+      | "clinic"
+      | "clinic_order"
+      | "vendor_clinic";
     id: string;
   };
   readAt: Date | null;
@@ -689,6 +698,10 @@ export interface ModuleSettingsDoc extends Stamped {
   shopRules?: ShopRules;
   /** The freelancers module only. Missing: the defaults in the gigs module. */
   gigsRules?: GigsRules;
+  /** The salon module only. Missing: the defaults in the appointments module. */
+  salonRules?: ApptRules;
+  /** The clinic module only. Missing: the defaults in the appointments module. */
+  clinicRules?: ApptRules;
   deliveryEnabled: boolean;
   permissionCatalog: string[];
   updatedBy: ObjectId | null;
@@ -748,6 +761,30 @@ export interface TurfRules {
   maxGrounds: number;
   maxCourts: number;
   maxAddOns: number;
+}
+
+/** What Ruxstar sets for salons, and separately for clinics. Owners pick each place's refund hours within the limits. */
+export interface ApptRules {
+  /** New places start with these: a full refund this many hours or more before the appointment, `halfPercent` from `refundHalfHours`. */
+  refundFullHours: number;
+  refundHalfHours: number;
+  halfPercent: number;
+  /** An owner's full-refund hours stay between these. */
+  minFullHours: number;
+  maxFullHours: number;
+  /** Unpaid appointments hold the staff member's time this long for the checkout. */
+  holdMinutes: number;
+  /** How far ahead an appointment can be, in days. */
+  bookAheadDays: number;
+  /** The soonest an appointment can start, in minutes from now. */
+  leadMinutes: number;
+  /** Services in one appointment, done back to back. */
+  maxServicesPerBooking: number;
+  /** The longest gap a place can leave after each appointment. */
+  maxBufferMinutes: number;
+  maxPlaces: number;
+  maxServices: number;
+  maxStaff: number;
 }
 
 /** What Ruxstar sets for PG and hostel stays. Owners can only make the refund rule stricter. */
@@ -1062,7 +1099,10 @@ export interface LedgerEntryDoc {
   accountId: string;
   bucket: "pending" | "withdrawable";
   signedPaise: number;
-  source: { type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "payout"; id: ObjectId };
+  source: {
+    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "payout";
+    id: ObjectId;
+  };
   at: Date;
 }
 
@@ -1156,7 +1196,7 @@ export interface EventOrderDoc extends Stamped {
 
 export type InvoiceKind = "tax_invoice" | "bill_of_supply" | "credit_note";
 /** Modules with GST rules. `turf` and `ecommerce` have defaults ready for when they are built. */
-export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs";
+export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic";
 
 /** A rate for one module, or for one product or kind of business in it. Units priced at or below `lowRate.upTo` use its rate. */
 export interface GstRate {
@@ -1237,7 +1277,11 @@ export interface InvoiceDoc extends Stamped {
   /** `supply`: what was bought; `fee`: Ruxstar's platform fee. */
   role: "supply" | "fee";
   module: GstModule;
-  source: { type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order"; id: ObjectId; orderNo: number };
+  source: {
+    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking";
+    id: ObjectId;
+    orderNo: number;
+  };
   businessId: ObjectId;
   businessName: string;
   vendorId: ObjectId;
@@ -1682,6 +1726,185 @@ export interface TurfBookingDoc extends Stamped {
   reason: string | null;
   /** The end of the next date whose share is still pending; null when none is. */
   releaseAt: Date | null;
+  invoices?: InvoiceRefDoc[];
+}
+
+/** Salons and clinics: two modules on one appointments engine. Every document of it says which. */
+export type ApptModule = "salon" | "clinic";
+export type ApptActor = "customer" | "vendor" | "staff" | "system";
+
+export type ApptAmenity =
+  | "parking"
+  | "wheelchair"
+  | "air_conditioning"
+  | "wifi"
+  | "waiting_area"
+  | "washrooms"
+  | "drinking_water"
+  | "cards_upi"
+  | "pharmacy"
+  | "lab"
+  | "home_visits"
+  | "emergency";
+
+/** Opening or working hours for one weekday, 0 Sunday … 6 Saturday; a missing day is closed. `close` may be "24:00". */
+export interface ApptHours {
+  day: number;
+  open: string;
+  close: string;
+}
+
+/** A salon, spa or clinic at one address: its services, the people who do them, and their hours. Customers book a time with one of them. */
+export interface ApptPlaceDoc extends Stamped {
+  _id: ObjectId;
+  module: ApptModule;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  businessName: string;
+  name: string;
+  description: string | null;
+  venue: { address: string; city: string; pincode: string | null; point: { lat: number; lng: number } | null };
+  /** The venue's city in lower case, for the listing. */
+  city: string;
+  amenities: ApptAmenity[];
+  photos: BusinessPhoto[];
+  hours: ApptHours[];
+  /** Minutes kept free after each appointment, for cleaning up or notes. */
+  bufferMinutes: number;
+  /** This place's refund tiers, within Ruxstar's limits. Each appointment keeps the ones it was booked under. */
+  refunds: { fullHours: number; halfHours: number };
+  /** Salons: who it serves. Null for clinics. */
+  audience: "women" | "men" | "unisex" | null;
+  /** Clinics: the registration number under the state's clinical establishments rules. Null for salons. */
+  registration: string | null;
+  /** The categories of its live services, and the lowest price among them, kept for the listing. */
+  categories: string[];
+  priceFrom: number | null;
+  status: "draft" | "live" | "removed";
+  publishedAt: Date | null;
+  removal: { actorId: ObjectId; reason: string; at: Date } | null;
+}
+
+/** Something a place offers: a haircut, a facial, a consultation. */
+export interface ApptServiceDoc extends Stamped {
+  _id: ObjectId;
+  placeId: ObjectId;
+  module: ApptModule;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  name: string;
+  description: string | null;
+  /** A key from the module's categories. */
+  category: string;
+  /** A multiple of 15. */
+  minutes: number;
+  price: number;
+  /** Who can do it; empty for everyone at the place. */
+  staffIds: ObjectId[];
+  /** `paused`: shown but not bookable. `removed`: deleted by the owner, kept for old appointments. */
+  status: "live" | "paused" | "removed";
+  order: number;
+}
+
+/** A stylist, therapist or doctor at a place. Not a Ruxstar account: a name and hours customers book against. */
+export interface ApptStaffDoc extends Stamped {
+  _id: ObjectId;
+  placeId: ObjectId;
+  module: ApptModule;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  name: string;
+  /** "Senior stylist", or a doctor's qualifications and speciality. */
+  title: string | null;
+  about: string | null;
+  /** When they work, inside the place's hours. */
+  hours: ApptHours[];
+  status: "live" | "paused" | "removed";
+  order: number;
+}
+
+/**
+ * Fifteen minutes of one staff member's time that isn't free: held for a checkout, booked, or blocked by the place. The unique
+ * staff member and start is what stops two appointments overlapping. Free time has no document.
+ */
+export interface ApptSlotDoc {
+  _id: ObjectId;
+  staffId: ObjectId;
+  placeId: ObjectId;
+  businessId: ObjectId;
+  startAt: Date;
+  endAt: Date;
+  status: "held" | "booked" | "blocked";
+  bookingId: ObjectId | null;
+  holdUntil: Date | null;
+  note: string | null;
+  by: ObjectId | null;
+  createdAt: Date;
+}
+
+export type ApptBookingStatus = "awaiting_payment" | "confirmed" | "cancelled";
+
+/** Who a clinic appointment is for. Only the customer and the clinic see it. */
+export interface ApptPatient {
+  name: string;
+  age: number;
+  gender: "female" | "male" | "other";
+  forSelf: boolean;
+  /** What it's about, in the customer's words. */
+  reason: string | null;
+}
+
+/**
+ * One appointment: services back to back with one staff member, paid in full up front. Refunded by the place's tiers when
+ * the customer cancels and in full when the place or Ruxstar does; the place's share waits until it ends.
+ */
+export interface ApptBookingDoc extends Stamped {
+  _id: ObjectId;
+  orderNo: number;
+  module: ApptModule;
+  placeId: ObjectId;
+  staffId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  customerId: ObjectId;
+  customerName: string;
+  placeName: string;
+  staffName: string;
+  businessName: string;
+  /** The customer let the place pick whoever was free. */
+  anyStaff: boolean;
+  services: { id: ObjectId; name: string; category: string; minutes: number; price: number }[];
+  minutes: number;
+  startAt: Date;
+  endAt: Date;
+  /** Where the staff member's held time ends: the appointment and the place's buffer after it. */
+  heldUntil: Date;
+  note: string | null;
+  patient: ApptPatient | null;
+  price: {
+    items: number;
+    platformFee: number;
+    total: number;
+    commissionBps: number;
+    commission: number;
+    discount?: number;
+    coupon?: { id: ObjectId; code: string; fundedBy: "ruxstar" | "vendor" } | null;
+  };
+  /** Paise: the place's share and Ruxstar's, of `price.total`. */
+  vendorShare: number;
+  ruxstarShare: number;
+  refundRule: { fullHours: number; halfHours: number; halfPercent: number };
+  status: ApptBookingStatus;
+  timeline: { status: ApptBookingStatus; at: Date; by: ApptActor }[];
+  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  holdUntil: Date | null;
+  refunds: { refundId: string; amount: number; reason: string; by: ApptActor; status: "pending" | "done"; at: Date }[];
+  cancellation: { by: ApptActor; actorId: ObjectId | null; reason: string; percent: number; refund: number; vendorBack: number; at: Date } | null;
+  arrival: { status: "arrived" | "no_show"; by: ObjectId; at: Date } | null;
+  reason: string | null;
+  /** When the place's share moves to withdrawable: the end, while it's paid and not settled. */
+  releaseAt: Date | null;
+  releasedAt: Date | null;
   invoices?: InvoiceRefDoc[];
 }
 
@@ -2281,11 +2504,28 @@ export type TeamPermission =
   | "store.cancel"
   | "store.returns"
   | "store.products"
-  | "store.stock";
+  | "store.stock"
+  | "salon.bookings"
+  | "salon.block"
+  | "salon.cancel"
+  | "salon.arrivals"
+  | "clinic.bookings"
+  | "clinic.block"
+  | "clinic.cancel"
+  | "clinic.arrivals";
 
 /** Modules whose orders can be reviewed. */
-export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs";
-export type ReviewOrderType = "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order";
+export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic";
+export type ReviewOrderType =
+  | "pod_order"
+  | "event_order"
+  | "coaching_order"
+  | "turf_booking"
+  | "stay_reservation"
+  | "shop_order"
+  | "gig_order"
+  | "salon_booking"
+  | "clinic_booking";
 
 /**
  * A customer's review of one finished order at any business (decisions 55 and A6): 1 to 5 stars and an optional note, written
@@ -2307,7 +2547,7 @@ export interface ReviewDoc extends Stamped {
   /** Missing means `pod_order`. */
   orderType?: ReviewOrderType;
   /** The event, course or ground reviewed; null or missing for print. */
-  listing?: { type: "event" | "course" | "ground" | "property" | "product" | "gig"; id: ObjectId } | null;
+  listing?: { type: "event" | "course" | "ground" | "property" | "product" | "gig" | "place"; id: ObjectId } | null;
   /** The whole order when `orderId` is one line of it: a local shop's products are reviewed one by one. */
   parentId?: ObjectId;
   rating: number;
@@ -2656,6 +2896,21 @@ export class Database {
   }
   get coachingCertificates() {
     return this.db.collection<CoachingCertificateDoc>("coaching_certificates");
+  }
+  get apptPlaces() {
+    return this.db.collection<ApptPlaceDoc>("appt_places");
+  }
+  get apptServices() {
+    return this.db.collection<ApptServiceDoc>("appt_services");
+  }
+  get apptStaff() {
+    return this.db.collection<ApptStaffDoc>("appt_staff");
+  }
+  get apptSlots() {
+    return this.db.collection<ApptSlotDoc>("appt_slots");
+  }
+  get apptBookings() {
+    return this.db.collection<ApptBookingDoc>("appt_bookings");
   }
   get turfSports() {
     return this.db.collection<TurfSportDoc>("turf_sports");

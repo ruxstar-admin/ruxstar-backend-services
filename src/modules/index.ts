@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import account from "./account/index.js";
+import { apptRoutes } from "./appointments/index.js";
 import coaching from "./coaching/index.js";
 import delivery from "./delivery/index.js";
 import employment from "./employment/index.js";
@@ -16,7 +17,7 @@ import support from "./support/index.js";
 import turf from "./turf/index.js";
 import vendor from "./vendor/index.js";
 
-/** The 17 resources, each mounted at `/v1/<name>`. A module is added here once it has routes. */
+/** The 19 resources, each mounted at `/v1/<name>`. A module is added here once it has routes. */
 export const RESOURCES = [
   "account",
   "kyc",
@@ -30,6 +31,8 @@ export const RESOURCES = [
   "turf",
   "shop",
   "gigs",
+  "salon",
+  "clinic",
   "employment",
   "delivery",
   "ledger",
@@ -52,6 +55,8 @@ const MODULES: Partial<Record<Resource, FastifyPluginAsync>> = {
   turf,
   shop,
   gigs,
+  salon: apptRoutes("salon") as FastifyPluginAsync,
+  clinic: apptRoutes("clinic") as FastifyPluginAsync,
   employment,
   delivery,
   support,

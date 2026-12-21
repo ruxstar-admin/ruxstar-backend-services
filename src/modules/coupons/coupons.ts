@@ -80,7 +80,7 @@ interface History {
 
 async function historyOf(db: Database, customerId: ObjectId, couponIds: ObjectId[]): Promise<History> {
   const unpaidFilter = { customerId, status: "awaiting_payment" as const, "price.coupon.id": { $in: couponIds }, createdAt: { $gt: new Date(Date.now() - UNPAID_HOLD_MS) } };
-  const [redemptions, unpaid, unpaidClasses, unpaidTickets, unpaidSlots, unpaidStays, unpaidCarts, unpaidGigs, orderedFrom, enrolledAt, bookedAt, playedAt, stayedAt, boughtAt, hiredFrom] = await Promise.all([
+  const [redemptions, unpaid, unpaidClasses, unpaidTickets, unpaidSlots, unpaidStays, unpaidCarts, unpaidGigs, unpaidAppts, orderedFrom, enrolledAt, bookedAt, playedAt, stayedAt, boughtAt, hiredFrom, visited] = await Promise.all([
     db.couponRedemptions.find({ couponId: { $in: couponIds }, customerId }, { projection: { couponId: 1 } }).toArray(),
     db.podOrders.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
     db.coachingOrders.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
@@ -89,6 +89,7 @@ async function historyOf(db: Database, customerId: ObjectId, couponIds: ObjectId
     db.staysReservations.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
     db.shopOrders.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
     db.gigOrders.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
+    db.apptBookings.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
     db.podOrders.distinct("shopId", { customerId, status: { $in: PAID } }),
     db.coachingOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
     db.eventOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
@@ -96,14 +97,15 @@ async function historyOf(db: Database, customerId: ObjectId, couponIds: ObjectId
     db.staysReservations.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
     db.shopOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
     db.gigOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
+    db.apptBookings.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
   ]);
   const ids = [
     ...redemptions.map((r) => r.couponId),
-    ...[...unpaid, ...unpaidClasses, ...unpaidTickets, ...unpaidSlots, ...unpaidStays, ...unpaidCarts, ...unpaidGigs].map((o) => o.price.coupon!.id),
+    ...[...unpaid, ...unpaidClasses, ...unpaidTickets, ...unpaidSlots, ...unpaidStays, ...unpaidCarts, ...unpaidGigs, ...unpaidAppts].map((o) => o.price.coupon!.id),
   ];
   return {
     uses: (couponId) => ids.filter((id) => id.equals(couponId)).length,
-    orderedFrom: [...orderedFrom, ...enrolledAt, ...bookedAt, ...playedAt, ...stayedAt, ...boughtAt, ...hiredFrom],
+    orderedFrom: [...orderedFrom, ...enrolledAt, ...bookedAt, ...playedAt, ...stayedAt, ...boughtAt, ...hiredFrom, ...visited],
   };
 }
 
@@ -115,6 +117,8 @@ const WHERE: Partial<Record<SwitchableModule, string>> = {
   stays: "PG and hostel stays",
   shop: "local shop orders",
   gigs: "freelance orders",
+  salon: "salon appointments",
+  clinic: "clinic appointments",
 };
 
 function problemOf(coupon: CouponDoc, ctx: CouponContext, history: History, now: Date): Problem | null {
@@ -371,7 +375,7 @@ async function modulesOf(db: Database, businessIds: ObjectId[]): Promise<Switcha
   return COUPON_MODULES.filter((m) => modules.includes(m));
 }
 /** Modules whose orders take coupons. A new module adds itself here once its checkout calls `checkCode`, `redeem` and `giveBack`. */
-export const COUPON_MODULES: SwitchableModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs"];
+export const COUPON_MODULES: SwitchableModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic"];
 
 /** A vendor's own businesses that take coupons, by id, for the coupon's `businessIds`. `freelanceOnly` allows only freelancer ones. */
 export async function vendorShops(db: Database, vendorId: ObjectId, ids: string[], freelanceOnly = false): Promise<ObjectId[]> {
@@ -380,7 +384,7 @@ export async function vendorShops(db: Database, vendorId: ObjectId, ids: string[
   const found = await db.businesses
     .find({ _id: { $in: objectIds }, ownerId: vendorId, module: { $in: modules as BusinessDoc["module"][] } }, { projection: { _id: 1 } })
     .toArray();
-  const message = freelanceOnly ? "Pick one of your freelancer profiles." : "Pick one of your print shops, events, coaching, turf, stays, local shop or freelancer businesses.";
+  const message = freelanceOnly ? "Pick one of your freelancer profiles." : "Pick one of your print shops, events, coaching, turf, stays, local shop, freelancer, salon or clinic businesses.";
   ids.forEach((id, i) => {
     if (!found.some((b) => b._id.toHexString() === id)) throw invalid(`body/businessIds/${i}`, message);
   });

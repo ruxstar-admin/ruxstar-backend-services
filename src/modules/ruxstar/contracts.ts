@@ -72,6 +72,25 @@ export const TurfRules = Strict(
   { description: "The turf module only" },
 );
 
+export const ApptRules = Strict(
+  {
+    refundFullHours: Type.Integer({ minimum: 0, maximum: 168, description: "New places' default: a full refund when the customer cancels this many hours or more before the appointment" }),
+    refundHalfHours: Type.Integer({ minimum: 0, maximum: 168, description: "New places' default: `halfPercent` back from this many hours until the full-refund hours. At most `refundFullHours`" }),
+    halfPercent: Type.Integer({ minimum: 0, maximum: 100, description: "The share refunded in the middle tier" }),
+    minFullHours: Type.Integer({ minimum: 0, maximum: 168, description: "Owners pick their full-refund hours between this and `maxFullHours`" }),
+    maxFullHours: Type.Integer({ minimum: 0, maximum: 168 }),
+    holdMinutes: Type.Integer({ minimum: 5, maximum: 60, description: "An unpaid appointment holds the staff member's time this long for the checkout" }),
+    bookAheadDays: Type.Integer({ minimum: 1, maximum: 180, description: "How far ahead an appointment can be" }),
+    leadMinutes: Type.Integer({ minimum: 0, maximum: 1440, description: "The soonest an appointment can start, in minutes from now" }),
+    maxServicesPerBooking: Type.Integer({ minimum: 1, maximum: 10, description: "Services in one appointment, done back to back" }),
+    maxBufferMinutes: Type.Integer({ minimum: 0, maximum: 120, description: "The longest gap a place can keep after each appointment" }),
+    maxPlaces: Type.Integer({ minimum: 1, maximum: 100, description: "Places per business" }),
+    maxServices: Type.Integer({ minimum: 1, maximum: 200, description: "Services per place" }),
+    maxStaff: Type.Integer({ minimum: 1, maximum: 200, description: "Staff per place" }),
+  },
+  { description: "The salon or clinic module only" },
+);
+
 export const StaysRules = Strict(
   {
     refundDays: Type.Integer({ minimum: 0, maximum: 60, description: "A full refund when the customer cancels at least this many days before move-in. Properties can only be stricter" }),
@@ -189,6 +208,8 @@ export const ModuleSettings = Strict({
   staysRules: Nullable(StaysRules),
   shopRules: Nullable(ShopRules),
   gigsRules: Nullable(GigsRules),
+  salonRules: Nullable(ApptRules),
+  clinicRules: Nullable(ApptRules),
   permissionCatalog: Type.Array(Type.String()),
   updatedAt: DateTime,
 });
@@ -248,6 +269,20 @@ export const ModuleSettingsPatch = Strict(
         additionalProperties: false,
         minProperties: 1,
         description: "Freelancers only. Send only what changes. Orders made keep their package, price and days; gigs outside new limits keep selling until edited.",
+      }),
+    ),
+    salonRules: Type.Optional(
+      Type.Partial(ApptRules, {
+        additionalProperties: false,
+        minProperties: 1,
+        description: "Salons only. Send only what changes. A salon outside new refund limits is held to them from its next appointment; appointments made keep their rule.",
+      }),
+    ),
+    clinicRules: Type.Optional(
+      Type.Partial(ApptRules, {
+        additionalProperties: false,
+        minProperties: 1,
+        description: "Clinics only. Send only what changes. A clinic outside new refund limits is held to them from its next appointment; appointments made keep their rule.",
       }),
     ),
   },
@@ -331,6 +366,8 @@ const statsModule = (description: string) =>
       Type.Literal("stays"),
       Type.Literal("shop"),
       Type.Literal("gigs"),
+      Type.Literal("salon"),
+      Type.Literal("clinic"),
       Type.Literal("delivery"),
     ],
     { description },
@@ -374,9 +411,10 @@ const StatsModuleBlock = Strict({
   listings: Nullable(
     Strict(
       {
-        kind: Type.Union([Type.Literal("event"), Type.Literal("course"), Type.Literal("ground"), Type.Literal("property"), Type.Literal("product"), Type.Literal("gig")], {
-          description: "What the module lists: events, courses, grounds, PG / hostel properties, shop products or freelancers' gigs",
-        }),
+        kind: Type.Union(
+          [Type.Literal("event"), Type.Literal("course"), Type.Literal("ground"), Type.Literal("property"), Type.Literal("product"), Type.Literal("gig"), Type.Literal("place")],
+          { description: "What the module lists: events, courses, grounds, PG / hostel properties, shop products, freelancers' gigs, or salons and clinics (place)" },
+        ),
         live: counted("Published listings, past events included"),
         takenDown: counted("Taken down by the Ruxstar team (events: cancelled by staff)"),
       },

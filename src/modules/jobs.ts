@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Config } from "../config.js";
 import { requireDatabase } from "../platform/context.js";
 import { AppError } from "../platform/errors.js";
+import { sweepAppointments } from "./appointments/orders.js";
 import { sweepCoaching } from "./coaching/orders.js";
 import { sweepRiderPay } from "./delivery/pay.js";
 import { sweepOffers } from "./delivery/trips.js";
@@ -55,12 +56,13 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       const stays = await sweepStays(app, db);
       const shop = await sweepShop(app, db);
       const gigs = await sweepGigs(app, db);
+      const appts = await sweepAppointments(app, db);
       const payouts = await sweepPayouts(app, db);
       request.log.info(
-        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, riderPay, payouts, offers },
-        "Order, ticket, class, slot, stay, shop and freelance timers, delivery offers, partners' pay and payouts swept",
+        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, riderPay, payouts, offers },
+        "Order, ticket, class, slot, stay, shop, freelance and appointment timers, delivery offers, partners' pay and payouts swept",
       );
-      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, riderPay, payouts, offers };
+      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, riderPay, payouts, offers };
     });
   };
 }

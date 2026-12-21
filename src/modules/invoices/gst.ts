@@ -2,7 +2,7 @@ import type { ClientSession } from "mongodb";
 import type { Database, GstModule, GstRate, GstRules, GstSeller } from "../../platform/db.js";
 import { INDIA } from "../vendor/india.js";
 
-export const GST_MODULES: readonly GstModule[] = ["pod", "events", "coaching", "stays", "turf", "ecommerce", "gigs"];
+export const GST_MODULES: readonly GstModule[] = ["pod", "events", "coaching", "stays", "turf", "ecommerce", "gigs", "salon", "clinic"];
 
 const rate = (code: string, codeKind: GstRate["codeKind"], rateBps: number, lowRate: GstRate["lowRate"] = null): GstRate => ({ code, codeKind, rateBps, lowRate });
 const item = (key: string, label: string, r: GstRate) => ({ key, label, ...r });
@@ -64,6 +64,14 @@ export const DEFAULT_GST_RULES: Record<GstModule, GstRules> = {
       item("websites", "Websites and apps", rate("998314", "sac", 1800)),
     ],
   },
+  // Hairdressing and beauty at 18%; spa and massage under cosmetic and wellness. Items are keyed by salon category.
+  salon: {
+    ...BASE,
+    ...rate("999721", "sac", 1800),
+    items: [item("spa", "Spa & massage", rate("999722", "sac", 1800)), item("skin", "Skin & facials", rate("999722", "sac", 1800))],
+  },
+  // Health care by a clinical establishment or registered practitioner is exempt, so clinics issue bills of supply.
+  clinic: { ...BASE, ...rate("999312", "sac", 0) },
 };
 
 export const DEFAULT_GST_SELLER: GstSeller = { legalName: "Ruxstar", tradeName: "Ruxstar", gstin: null, address: null, feeCode: "998599", feeRateBps: 1800 };

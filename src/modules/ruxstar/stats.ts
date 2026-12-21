@@ -15,7 +15,7 @@ const IST_MS = 5.5 * 60 * 60_000;
 /** How long one server keeps a number before counting it again. */
 export const STATS_TTL_MS = 60_000;
 
-const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "delivery"];
+const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic", "delivery"];
 /** Freelance orders paid and not yet completed or cancelled. */
 export const OPEN_GIG_ORDERS = ["paid", "in_progress", "delivered", "disputed"] as const;
 type BusinessModule = Exclude<StatsModule, "delivery">;
@@ -32,6 +32,8 @@ const SOURCE_MODULE: Record<LedgerEntryDoc["source"]["type"], BusinessModule | n
   stay_reservation: "stays",
   shop_order: "shop",
   gig_order: "gigs",
+  salon_booking: "salon",
+  clinic_booking: "clinic",
   payout: null,
 };
 
@@ -116,6 +118,9 @@ async function listings(d: Database, module: StatsModule): Promise<ModuleBlock["
       return pair("product", d.shopProducts.countDocuments({ status: "live" }), d.shopProducts.countDocuments({ status: "removed" }));
     case "gigs":
       return pair("gig", d.gigs.countDocuments({ status: "live" }), d.gigs.countDocuments({ status: "removed" }));
+    case "salon":
+    case "clinic":
+      return pair("place", d.apptPlaces.countDocuments({ module, status: "live" }), d.apptPlaces.countDocuments({ module, status: "removed" }));
     default:
       return null;
   }
@@ -153,6 +158,9 @@ async function openCount(d: Database, module: StatsModule, now: Date): Promise<n
       return d.shopOrders.countDocuments({ status: { $in: ["paid", "accepted", "packed", "out_for_delivery", "ready_for_pickup"] } });
     case "gigs":
       return d.gigOrders.countDocuments({ status: { $in: [...OPEN_GIG_ORDERS] } });
+    case "salon":
+    case "clinic":
+      return d.apptBookings.countDocuments({ module, status: "confirmed", endAt: { $gt: now } });
     case "delivery":
       return d.deliveryJobs.countDocuments({ status: { $in: ["offered", "accepted", "picked_up"] } });
   }
@@ -175,6 +183,9 @@ async function orders(d: Database, module: StatsModule, p: Periods, now: Date): 
         return placed(d.shopOrders, p);
       case "gigs":
         return placed(d.gigOrders, p, { "payment.paidAt": { $type: "date" } });
+      case "salon":
+      case "clinic":
+        return placed(d.apptBookings, p, { module, "payment.paidAt": { $type: "date" } });
       case "delivery":
         return placed(d.deliveryJobs, p, {});
     }

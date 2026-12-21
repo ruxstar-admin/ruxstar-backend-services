@@ -10,6 +10,8 @@ export const CATEGORIES: readonly { module: BusinessModule; label: string; descr
   { module: "shop", label: "Local shops", description: "Sell products in your city, delivered or picked up" },
   // Listed for its state and labels only: freelancers start at POST /v1/gigs/me, and POST /v1/vendor/businesses refuses it.
   { module: "gigs", label: "Freelancers", description: "Design, editing, writing and other work sold as fixed packages" },
+  { module: "salon", label: "Salon & spa", description: "Hair, beauty, grooming and spa services booked by appointment" },
+  { module: "clinic", label: "Hospitals & clinics", description: "Doctor consultations booked by appointment" },
 ];
 
 export const BUSINESS_TYPES = [
@@ -31,6 +33,14 @@ export const BUSINESS_TYPES = [
   "bakery",
   "general_store",
   "freelancer",
+  "salon",
+  "spa",
+  "barber",
+  "beauty_parlour",
+  "clinic",
+  "dental",
+  "hospital",
+  "diagnostic",
 ] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
@@ -205,6 +215,78 @@ export const TYPES: readonly {
     namePlaceholder: "e.g. Asha Rao",
     detailHint: "Made with Start freelancing, one per person; it isn't added here.",
   },
+  {
+    id: "salon",
+    module: "salon",
+    label: "Salon",
+    description: "Haircuts, colour, styling and beauty services",
+    examples: "Unisex salon, hair studio, beauty salon",
+    namePlaceholder: "e.g. Glow Unisex Salon",
+    detailHint: "The name customers know your salon by. Stylists, services and hours come after this step.",
+  },
+  {
+    id: "spa",
+    module: "salon",
+    label: "Spa & wellness",
+    description: "Massages, body treatments and relaxation",
+    examples: "Day spa, ayurvedic spa, wellness centre",
+    namePlaceholder: "e.g. Serene Day Spa",
+    detailHint: "The name customers know your spa by. Therapists, treatments and hours come after this step.",
+  },
+  {
+    id: "barber",
+    module: "salon",
+    label: "Barber shop",
+    description: "Haircuts, shaves and beard grooming",
+    examples: "Barber shop, men's grooming lounge",
+    namePlaceholder: "e.g. Sharp Cuts Barbers",
+    detailHint: "The name customers know your shop by. Barbers, services and hours come after this step.",
+  },
+  {
+    id: "beauty_parlour",
+    module: "salon",
+    label: "Beauty parlour",
+    description: "Threading, waxing, facials, makeup and bridal",
+    examples: "Ladies' parlour, bridal studio, nail studio",
+    namePlaceholder: "e.g. Roop Beauty Parlour",
+    detailHint: "The name customers know your parlour by. Staff, services and hours come after this step.",
+  },
+  {
+    id: "clinic",
+    module: "clinic",
+    label: "Clinic",
+    description: "A doctor's or a group practice's consultations",
+    examples: "General physician, skin clinic, child specialist, physiotherapy",
+    namePlaceholder: "e.g. Sunrise Family Clinic",
+    detailHint: "The name patients know your clinic by. Doctors, consultations and hours come after this step.",
+  },
+  {
+    id: "dental",
+    module: "clinic",
+    label: "Dental clinic",
+    description: "Check-ups, cleaning and dental treatment",
+    examples: "Dental clinic, orthodontist",
+    namePlaceholder: "e.g. Bright Smile Dental",
+    detailHint: "The name patients know your clinic by. Dentists, consultations and hours come after this step.",
+  },
+  {
+    id: "hospital",
+    module: "clinic",
+    label: "Hospital",
+    description: "Out-patient consultations across departments",
+    examples: "Multi-speciality hospital, nursing home",
+    namePlaceholder: "e.g. City Care Hospital",
+    detailHint: "The name patients know your hospital by. Doctors, departments and OPD hours come after this step.",
+  },
+  {
+    id: "diagnostic",
+    module: "clinic",
+    label: "Diagnostic centre",
+    description: "Consultations at a lab or scan centre",
+    examples: "Diagnostic centre, polyclinic",
+    namePlaceholder: "e.g. Precision Diagnostics",
+    detailHint: "The name patients know your centre by. Doctors, consultations and hours come after this step.",
+  },
 ];
 
 export const typeOf = (id: BusinessType) => TYPES.find((t) => t.id === id)!;
@@ -217,6 +299,8 @@ export const DEFAULT_TYPE: Record<BusinessModule, BusinessType> = {
   turf: "turf",
   shop: "general_store",
   gigs: "freelancer",
+  salon: "salon",
+  clinic: "clinic",
 };
 
 const APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];

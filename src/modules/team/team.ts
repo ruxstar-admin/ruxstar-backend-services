@@ -97,6 +97,20 @@ const CATALOGS: Partial<Record<BusinessDoc["module"], PermissionInfo[]>> = {
     { key: "store.products", label: "Add and change products", hint: "Titles, photos, options, prices and stock", needs: "store.stock" },
     { key: "reviews.reply", label: "Reply to reviews", hint: "Answer customers' reviews of the shop", needs: null },
   ].map(info),
+  salon: [
+    { key: "salon.bookings", label: "See appointments", hint: "The day's board for every stylist, and who booked, with their phone numbers", needs: null },
+    { key: "salon.block", label: "Block and unblock time", hint: "For breaks, leave or walk-ins", needs: "salon.bookings" },
+    { key: "salon.cancel", label: "Cancel appointments", hint: "The customer gets a full refund, platform fee included", needs: "salon.bookings" },
+    { key: "salon.arrivals", label: "Mark arrived or no-show", hint: null, needs: "salon.bookings" },
+    { key: "reviews.reply", label: "Reply to reviews", hint: "Answer customers' reviews of the business", needs: null },
+  ].map(info),
+  clinic: [
+    { key: "clinic.bookings", label: "See appointments", hint: "The day's board for every doctor, and who booked, with patient details and phone numbers", needs: null },
+    { key: "clinic.block", label: "Block and unblock time", hint: "For breaks, leave, surgeries or walk-ins", needs: "clinic.bookings" },
+    { key: "clinic.cancel", label: "Cancel appointments", hint: "The patient gets a full refund, platform fee included", needs: "clinic.bookings" },
+    { key: "clinic.arrivals", label: "Mark arrived or no-show", hint: null, needs: "clinic.bookings" },
+    { key: "reviews.reply", label: "Reply to reviews", hint: "Answer patients' reviews of the business", needs: null },
+  ].map(info),
 };
 
 /** Every permission once, for labelling places at any kind of business. */

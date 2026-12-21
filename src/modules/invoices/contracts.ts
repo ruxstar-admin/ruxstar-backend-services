@@ -8,7 +8,17 @@ export const InvoiceKind = Type.Union([Type.Literal("tax_invoice"), Type.Literal
   description: "tax_invoice: a sale with GST. bill_of_supply: a sale without GST, when the seller has no GSTIN. credit_note: money refunded against an invoice.",
 });
 export const GstModuleName = Type.Union(
-  [Type.Literal("pod"), Type.Literal("events"), Type.Literal("coaching"), Type.Literal("stays"), Type.Literal("turf"), Type.Literal("ecommerce"), Type.Literal("gigs")],
+  [
+    Type.Literal("pod"),
+    Type.Literal("events"),
+    Type.Literal("coaching"),
+    Type.Literal("stays"),
+    Type.Literal("turf"),
+    Type.Literal("ecommerce"),
+    Type.Literal("gigs"),
+    Type.Literal("salon"),
+    Type.Literal("clinic"),
+  ],
   { description: "ecommerce is local shops; gigs is freelancers" },
 );
 const Issuer = Type.Union([Type.Literal("vendor"), Type.Literal("ruxstar")], { description: "Whose document it is: the business's, or Ruxstar's" });
@@ -71,6 +81,8 @@ export const Invoice = Strict({
       Type.Literal("stay_reservation"),
       Type.Literal("shop_order"),
       Type.Literal("gig_order"),
+      Type.Literal("salon_booking"),
+      Type.Literal("clinic_booking"),
     ]),
     id: ObjectIdString,
     orderNo: Type.Integer(),
