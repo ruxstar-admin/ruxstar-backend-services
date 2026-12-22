@@ -8,20 +8,28 @@ import type { PrintFileStore } from "../src/adapters/print-files.js";
 import type { PushMessage, PushSender } from "../src/adapters/push.js";
 import type { SmsSender } from "../src/adapters/sms.js";
 import { FakeVerifier, type Verifier } from "../src/adapters/verification.js";
-import { ObjectId } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 import { buildApp, type App } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { signAccessToken } from "../src/platform/auth.js";
-import { createDatabase, stamp, type Database, type UserRoles } from "../src/platform/db.js";
+import { createDatabase, Database, stamp, type UserRoles } from "../src/platform/db.js";
 import { AppError } from "../src/platform/errors.js";
 import { ensurePlatformIndexes, seedModuleSettings } from "../src/platform/indexes.js";
 
 /** Stands in for Cloud Scheduler's Google ID token on /jobs routes. */
 export const JOB_TOKEN = "test-job-token";
 
+/**
+ * A client for building every index at once. Hundreds of builds queue for connections, and that wait is capped by
+ * server selection's limit, not timeoutMS, so the app's client runs out of time on the last ones.
+ */
+export const indexBuilder = (uri: string, dbName: string) =>
+  new Database(() => new MongoClient(uri, { appName: "ruxstar-test-setup", maxPoolSize: 50, serverSelectionTimeoutMS: 120_000, timeoutMS: 120_000 }), dbName);
+
 export interface Stack {
   app: App;
   db: Database;
+  mongoUri: string;
   /** The last code texted to each number, keyed by E.164. */
   texts: Map<string, string>;
   /** Every text sent, and a switch that makes the next send fail like a provider outage. */
@@ -67,7 +75,12 @@ export async function startStack(
   });
   const db = createDatabase(config.mongo!.uri, config.mongo!.db);
   await db.client.connect();
-  await ensurePlatformIndexes(db);
+  const builder = indexBuilder(config.mongo!.uri, config.mongo!.db);
+  try {
+    await ensurePlatformIndexes(builder);
+  } finally {
+    await builder.close();
+  }
   await seedModuleSettings(db);
   db.ready = true;
 
@@ -151,6 +164,7 @@ export async function startStack(
   return {
     app,
     db,
+    mongoUri: config.mongo!.uri,
     texts,
     sms: smsLog,
     emails,
