@@ -276,6 +276,14 @@ describe("gyms", () => {
     expect((await join(await person(), liveId, { plan: "trial" })).json().error.details[0].path).toBe("body/plan");
     expect(await stack.db.auditLogs.countDocuments({ action: { $in: ["gym.create", "gym.publish", "gym.update", "gym.delete"] } })).toBe(5);
 
+    const address = { address: "Road 3, Madhapur", city: "Hyderabad", pincode: "500081" };
+    const kept = await call("PATCH", `/vendor/gym/gyms/${liveId}`, owner.token, { venue: address });
+    expect(kept.json().data.venue).toMatchObject({ address: "Road 3, Madhapur", point: MADHAPUR });
+    expect((await stack.db.gyms.findOne({ _id: new ObjectId(liveId) }))?.geo).toBeDefined();
+    const unpinned = await call("PATCH", `/vendor/gym/gyms/${liveId}`, owner.token, { venue: { ...address, point: null } });
+    expect(unpinned.json().data.venue.point).toBeNull();
+    expect((await stack.db.gyms.findOne({ _id: new ObjectId(liveId) }))?.geo).toBeUndefined();
+
     await stack.db.moduleSettings.updateOne({ module: "gym" }, { $set: { live: false } });
     forgetModuleState();
     expect((await anon("/gym")).json().data).toEqual([]);

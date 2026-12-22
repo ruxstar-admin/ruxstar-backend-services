@@ -204,7 +204,10 @@ const gymManage: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const before = await owned(request, request.params.id);
-      const shaped = shapeGym({ ...fieldsOf(before), ...request.body } as GymFields, await gymSettings(db()), before);
+      const venue = request.body.venue;
+      // An address sent without `point` keeps the pin; `point: null` takes it off.
+      const body = venue && venue.point === undefined ? { ...request.body, venue: { ...venue, point: before.venue.point } } : request.body;
+      const shaped = shapeGym({ ...fieldsOf(before), ...body } as GymFields, await gymSettings(db()), before);
       const diff = diffOf(before as unknown as Record<string, unknown>, shaped as unknown as Record<string, unknown>);
       if (!Object.keys(diff).length) return ok(request, await view(before));
       if (before.status === "live" && diff.plans && !shaped.plans.length) throw invalid("body/plans", "A published gym keeps its plans. Turn them off with `enabled` instead.");
