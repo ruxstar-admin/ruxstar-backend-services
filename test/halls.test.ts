@@ -261,6 +261,8 @@ describe("function halls and banquets", () => {
     expect((await anon("/halls?city=pune")).json().data).toEqual([]);
     expect((await anon("/halls?guests=600")).json().data).toEqual([]);
     expect((await anon("/halls?q=lotus&guests=400")).json().data).toHaveLength(1);
+    expect((await anon("/halls?maxPrice=3999999")).json().data).toEqual([]);
+    expect((await anon("/halls?maxPrice=4000000")).json().data).toHaveLength(1);
     expect((await anon("/halls/rules")).json().data).toMatchObject({ advancePercent: 25, balanceDueDays: 7, refundFullDays: 30, holdMinutes: 15, platformFee: 500, commissionBps: 1000 });
     const detail = (await anon(`/halls/${s.venueId}`)).json().data;
     expect(detail).toMatchObject({

@@ -120,6 +120,7 @@ export const VenuesQuery = Strict({
   city: Type.Optional(Type.String({ minLength: 2, maxLength: 60 })),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the venue's or business's name" })),
   guests: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000, description: "Venues with a hall that takes this many" })),
+  maxPrice: Type.Optional(Type.Integer({ minimum: 100, description: "Paise. Venues whose cheapest session costs at most this" })),
   date: Type.Optional(Day),
 });
 

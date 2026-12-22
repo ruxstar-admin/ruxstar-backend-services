@@ -290924,6 +290924,16 @@
           },
           {
             "schema": {
+              "type": "integer",
+              "minimum": 100
+            },
+            "in": "query",
+            "name": "maxPrice",
+            "required": false,
+            "description": "Paise. Venues whose cheapest session costs at most this"
+          },
+          {
+            "schema": {
               "type": "string",
               "format": "date",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
