@@ -145,7 +145,7 @@ export const paymentTxn = (booking: Pick<HallBookingDoc, "_id">, payment: Pick<H
 export function hallLedger(
   booking: HallBookingDoc,
   at: Date,
-  move: { kind: "payment"; payment: HallPaymentDoc } | { kind: "refund"; refund: number; vendorBack: number } | { kind: "release" },
+  move: { kind: "payment"; payment: HallPaymentDoc } | { kind: "refund"; refund: number; vendorBack: number; txnId?: string } | { kind: "release" },
 ): LedgerEntryDoc[] {
   const id = booking._id.toHexString();
   let txnId: string;
@@ -158,7 +158,7 @@ export function hallLedger(
       ["gateway", "withdrawable", -move.payment.amount],
     ];
   } else if (move.kind === "refund") {
-    txnId = `refund:${id}:1`;
+    txnId = move.txnId ?? `refund:${id}:1`;
     rows = [
       [vendorAccount(booking), "pending", -move.vendorBack],
       ["ruxstar", "pending", -(move.refund - move.vendorBack)],

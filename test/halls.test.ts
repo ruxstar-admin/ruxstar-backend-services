@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { FakeGateway } from "../src/adapters/payments.js";
 import { addDays, dayOf } from "../src/modules/coaching/rules.js";
 import { termsFor } from "../src/modules/halls/orders.js";
 import { refundPercent, refundText, supplyPartOf } from "../src/modules/halls/rules.js";
@@ -422,10 +423,39 @@ describe("function halls and banquets", () => {
     expect(statement[0].invoice.number).not.toBe(statement[1].invoice.number);
 
     const done = await call("POST", `/halls/desk/orders/${booking.id}/cancel`, owner.token, { reason: "The hall is flooded after the storm." });
-    expect(done.json().data).toMatchObject({ status: "cancelled", refund: { percent: 100, amount: 17_500_500 }, cancelledBy: "venue", refunds: [{ amount: 4_375_500 }, { amount: 13_125_000 }] });
+    expect(done.json().data).toMatchObject({ status: "cancelled", refund: { percent: 100, amount: 17_500_500 }, cancelledBy: "venue", refunds: [{ amount: 13_125_000 }, { amount: 4_375_500 }] });
     const credits = (await invoicesOf(booking.id)).filter((d) => d.kind === "credit_note").map((d) => d.totals.total);
     expect(credits.sort((a, b) => a - b)).toEqual([500, 4_375_000, 13_125_000]);
     expect(await vendorBalance(owner)).toBe(0);
+  });
+
+  it("takes a part refund out of the balance first, and refunds in full a balance paid after the booking was cancelled", async () => {
+    const owner = await vendor();
+    const s = await setup(owner);
+    const customer = await person();
+    const gateway = stack.app.payments as FakeGateway;
+
+    const first = await bookPaid(customer, s.hallId, evening(s, 60));
+    await pay((await call("POST", `/halls/orders/${first.id}/pay-balance`, customer.token, { returnTo: BACK })).json().data.checkoutUrl);
+    await startsIn(first.id, 10 * DAY);
+    const half = (await call("POST", `/halls/orders/${first.id}/cancel`, customer.token, {})).json().data;
+    expect(half).toMatchObject({ refund: { percent: 50, amount: 3_000_250 }, refunds: [{ amount: 3_000_250 }] });
+    expect([...gateway.refunds.values()].at(-1)).toEqual({ orderId: `rxh_${first.id}_b1`, amount: 3_000_250 });
+
+    const second = await bookPaid(customer, s.hallId, evening(s, 61));
+    expect((await call("POST", `/halls/orders/${second.id}/pay-balance`, customer.token, { returnTo: BACK })).statusCode).toBe(200);
+    expect((await call("POST", `/halls/desk/orders/${second.id}/cancel`, owner.token, { reason: "The hall is closed for repairs." })).json().data.refunds).toEqual([
+      expect.objectContaining({ amount: 1_500_500 }),
+    ]);
+    gateway.markPaid(`rxh_${second.id}_b1`);
+    const late = (await call("GET", `/halls/orders/${second.id}`, customer.token)).json().data;
+    expect(late).toMatchObject({ status: "cancelled", refunds: [{ amount: 1_500_500 }, { amount: 4_500_000 }] });
+    expect(gateway.refunds.get(`rfh_${second.id}_late1`)).toEqual({ orderId: `rxh_${second.id}_b1`, amount: 4_500_000 });
+    expect((await notesFor(customer.userId)).at(-1)).toMatchObject({ title: `#${second.orderNo}: payment refunded` });
+    expect((await call("GET", `/halls/orders/${second.id}`, customer.token)).json().data.refunds).toHaveLength(2);
+    const lateEntries = await stack.db.ledgerEntries.find({ "source.id": new ObjectId(second.id), txnId: { $in: [`payment:${second.id}:balance`, `refund:${second.id}:late1`] } }).toArray();
+    expect(lateEntries.reduce((sum, e) => sum + e.signedPaise, 0)).toBe(0);
+    expect(lateEntries.filter((e) => e.accountId === "gateway").map((e) => e.signedPaise).sort((a, b) => a - b)).toEqual([-4_500_000, 4_500_000]);
   });
 
   it("asks for everything up front when the event is within the balance's due days", async () => {

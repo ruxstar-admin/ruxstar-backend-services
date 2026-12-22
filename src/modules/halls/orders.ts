@@ -414,6 +414,45 @@ export async function recordBalance(app: FastifyInstance, db: Database, booking:
   return b;
 }
 
+/** A balance that went through after its booking was cancelled comes in and goes straight back, all of it. Safe to repeat. */
+async function refundLateBalance(app: FastifyInstance, db: Database, booking: HallBookingDoc, gatewayOrderId: string, paymentId: string | null): Promise<HallBookingDoc> {
+  const now = new Date();
+  const id = booking._id.toHexString();
+  const after = await db.transaction(async (session) => {
+    const current = await db.hallBookings.findOne({ _id: booking._id }, { session });
+    const at = current ? current.payments.findIndex((p) => p.gatewayOrderId === gatewayOrderId) : -1;
+    if (!current || current.status !== "cancelled" || at < 0 || current.payments[at]!.paidAt) return null;
+    const payment = { ...current.payments[at]!, paymentId, paidAt: now };
+    const refund = {
+      refundId: `rfh_${id}_late${at}`,
+      gatewayOrderId,
+      amount: payment.amount,
+      reason: "Paid after the booking was cancelled.",
+      by: "system" as const,
+      status: "pending" as const,
+      at: now,
+    };
+    const done = await db.hallBookings.findOneAndUpdate(
+      { _id: current._id, updatedAt: current.updatedAt },
+      { $set: { [`payments.${at}.paymentId`]: paymentId, [`payments.${at}.paidAt`]: now, updatedAt: now }, $push: { refunds: refund } },
+      { session, returnDocument: "after" },
+    );
+    if (!done) throw new AppError("CONFLICT");
+    const back = { kind: "refund" as const, refund: payment.amount, vendorBack: payment.vendorPart, txnId: `refund:${id}:late${at}` };
+    for (const entry of [...hallLedger(done, now, { kind: "payment", payment }), ...hallLedger(done, now, back)]) await db.ledgerEntries.insertOne(entry, { session });
+    return { done, amount: payment.amount };
+  });
+  if (!after) return (await db.hallBookings.findOne({ _id: booking._id })) ?? booking;
+  await notifyHalls(db, app.log, {
+    actor: booking.customerId,
+    type: "hall.updated",
+    title: `#${booking.orderNo}: payment refunded`,
+    body: `${rupees(after.amount)} came in for ${booking.hallName} after the booking was cancelled, so all of it is being refunded.`,
+    to: [{ userId: booking.customerId, link: bookingLink(booking) }],
+  });
+  return askHallRefund(app, db, after.done);
+}
+
 /** Whether a paid booking can be cancelled now: for the customer, before it starts; for the venue, before it ends. */
 export function cancellable(b: Pick<HallBookingDoc, "status" | "startAt" | "endAt" | "releasedAt">, kind: HallActor, now = new Date()): boolean {
   return b.status === "confirmed" && !b.releasedAt && (kind === "customer" ? b.startAt > now : b.endAt > now);
@@ -489,11 +528,14 @@ async function dropUnpaid(app: FastifyInstance, db: Database, booking: HallBooki
   return after;
 }
 
-/** A refund out of each payment in turn, the advance first: Cashfree refunds against the order that took the money. */
+/**
+ * A refund out of each payment in turn, the latest first: Cashfree refunds against the order that took the money, and an
+ * older payment is the one nearer the end of its refund window.
+ */
 function refundEntries(b: HallBookingDoc, refund: number, reason: string, by: HallActor, now: Date): HallBookingDoc["refunds"] {
   let left = refund;
   const out: HallBookingDoc["refunds"] = [];
-  for (const p of paidPayments(b)) {
+  for (const p of [...paidPayments(b)].reverse()) {
     const amount = Math.min(left, p.amount);
     if (amount <= 0) break;
     left -= amount;
@@ -616,6 +658,12 @@ export async function syncHallPayment(app: FastifyInstance, db: Database, bookin
       if (answer?.status === "paid") return recordBalance(app, db, booking, p.gatewayOrderId, answer.paymentId);
     }
     return askHallRefund(app, db, booking);
+  }
+  if (booking.status === "cancelled") {
+    for (const p of booking.payments.filter((x) => x.kind === "balance" && !x.paidAt)) {
+      const answer = await app.payments.status(p.gatewayOrderId).catch(() => null);
+      if (answer?.status === "paid") booking = await refundLateBalance(app, db, booking, p.gatewayOrderId, answer.paymentId);
+    }
   }
   if (booking.status !== "awaiting_payment") return askHallRefund(app, db, booking);
   let answer: Awaited<ReturnType<typeof app.payments.status>>;
