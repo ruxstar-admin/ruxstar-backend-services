@@ -150,7 +150,7 @@ async function remember(db: Database, type: SourceType, id: ObjectId, refs: Invo
   else if (type === "coaching_order") await db.coachingOrders.updateOne({ _id: id }, update, { session });
   else if (type === "turf_booking") await db.turfBookings.updateOne({ _id: id }, update, { session });
   else if (type === "stay_reservation") await db.staysReservations.updateOne({ _id: id }, update, { session });
-  else if (type === "shop_order") await db.shopOrders.updateOne({ _id: id }, update, { session });
+  else if (type === "shop_order" || type === "grocery_order") await db.shopOrders.updateOne({ _id: id }, update, { session });
   else if (type === "gig_order") await db.gigOrders.updateOne({ _id: id }, update, { session });
   else if (type === "salon_booking" || type === "clinic_booking") await db.apptBookings.updateOne({ _id: id }, update, { session });
   else await db.eventOrders.updateOne({ _id: id }, update, { session });
@@ -546,11 +546,12 @@ export async function invoiceShopOrder(db: Database, order: ShopOrderDoc, sessio
   const discount = order.price.discount;
   const vendorFunded = order.price.coupon?.fundedBy === "vendor";
   const offs = vendorFunded ? spread(order.lines.map((l) => l.unitPrice * l.quantity), discount) : order.lines.map(() => 0);
+  const grocery = order.module === "grocery";
   return issue(
     db,
     {
-      module: "ecommerce",
-      source: { type: "shop_order", id: order._id, orderNo: order.orderNo },
+      module: grocery ? "grocery" : "ecommerce",
+      source: { type: grocery ? "grocery_order" : "shop_order", id: order._id, orderNo: order.orderNo },
       business,
       businessId: order.businessId,
       businessName: business?.name ?? order.businessName,
@@ -560,9 +561,8 @@ export async function invoiceShopOrder(db: Database, order: ShopOrderDoc, sessio
       supplyState: state,
       feeState: state,
       lines: (rules) => {
-        const base = rateFor(rules, null);
         const lines = order.lines.map((l, i): DraftLine => {
-          const rate = { ...base, ...(l.tax.hsn ? { code: l.tax.hsn, codeKind: "hsn" as const } : {}), ...(l.tax.rateBps !== null ? { rateBps: l.tax.rateBps, lowRate: null } : {}) };
+          const rate = { ...rateFor(rules, l.category ?? null), ...(l.tax.hsn ? { code: l.tax.hsn, codeKind: "hsn" as const } : {}), ...(l.tax.rateBps !== null ? { rateBps: l.tax.rateBps, lowRate: null } : {}) };
           const value = l.unitPrice * l.quantity;
           const options = l.options.map((o) => o.value).join(", ");
           return {
@@ -655,13 +655,14 @@ function share(lines: InvoiceLineDoc[], amount: number): number[] {
 /**
  * Issues credit notes for a refund, inside its transaction. `amount` null credits what is left of every document on the
  * order (a full refund); a number credits that much of the sale, as partial refunds come out of the vendor's share, and
- * `fee` that much of Ruxstar's platform fee invoice.
+ * `fee` that much of Ruxstar's platform fee invoice. `lines` credits those lines of the sale (by their place on it) in
+ * full instead, for items refunded one by one.
  */
 export async function creditOrder(
   db: Database,
   type: SourceType,
   id: ObjectId,
-  refund: { id: string; reason: string | null; amount: number | null; fee?: number },
+  refund: { id: string; reason: string | null; amount: number | null; fee?: number; lines?: number[] },
   session: ClientSession,
 ): Promise<InvoiceRefDoc[]> {
   const invoices = await db.invoices.find({ "source.id": id, kind: { $ne: "credit_note" } }, { session }).sort({ issuedAt: 1, _id: 1 }).toArray();
@@ -671,13 +672,17 @@ export async function creditOrder(
   let feeLeft = refund.amount === null ? Infinity : (refund.fee ?? 0);
   for (const invoice of invoices) {
     const fee = invoice.role === "fee";
-    const value = Math.min(fee ? feeLeft : left, invoice.totals.total - invoice.credited);
+    const picked = !fee && refund.lines ? refund.lines.filter((i) => i < invoice.lines.length) : null;
+    const wanted = picked ? picked.reduce((s, i) => s + invoice.lines[i]!.total, 0) : fee ? feeLeft : left;
+    const value = Math.min(wanted, invoice.totals.total - invoice.credited);
     if (value <= 0) continue;
     if (fee) feeLeft -= value;
-    else left -= value;
+    else if (!picked) left -= value;
     const whole = invoice.credited === 0 && value === invoice.totals.total;
-    const parts = share(invoice.lines, value);
+    const pickedParts = picked ? share(picked.map((i) => invoice.lines[i]!), value) : [];
+    const parts = picked ? invoice.lines.map((_, i) => (picked.includes(i) ? pickedParts[picked.indexOf(i)]! : 0)) : share(invoice.lines, value);
     const lines = invoice.lines.flatMap((line, i): InvoiceLineDoc[] => {
+      if (picked && !whole && parts[i] === line.total) return [line];
       const part = whole ? line.total : parts[i]!;
       if (part <= 0) return [];
       const taxed = taxOf(part, line.rateBps, invoice.supply);

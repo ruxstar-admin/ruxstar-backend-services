@@ -123,6 +123,22 @@ export const ShopRules = Strict(
   { description: "The shop module only" },
 );
 
+export const GroceryRules = Strict(
+  {
+    returnDays: Type.Integer({ minimum: 1, maximum: 30, description: "Stores that take returns take non-perishable items back for this many days after delivery. Perishables never" }),
+    releaseHours: Type.Integer({ minimum: 1, maximum: 720, description: "The store's money is released this long after delivery, or when the return window ends if that is later" }),
+    holdMinutes: Type.Integer({ minimum: 5, maximum: 60, description: "An unpaid order's checkout, and its delivery slot place, last this long" }),
+    acceptHours: Type.Integer({ minimum: 1, maximum: 72, description: "A paid order the store hasn't accepted in this long is cancelled and fully refunded" }),
+    maxProducts: Type.Integer({ minimum: 1, maximum: 10000, description: "Products per store" }),
+    maxPacks: Type.Integer({ minimum: 1, maximum: 20, description: "Pack sizes on one product, such as 500 g and 1 kg" }),
+    maxLines: Type.Integer({ minimum: 1, maximum: 50, description: "Lines in one order" }),
+    maxQuantity: Type.Integer({ minimum: 1, maximum: 100, description: "Of one pack in one order" }),
+    slotDays: Type.Integer({ minimum: 1, maximum: 7, description: "Delivery slots can be picked today and this many days in all" }),
+    maxSlots: Type.Integer({ minimum: 1, maximum: 200, description: "Delivery slots a store sets in its week" }),
+  },
+  { description: "The grocery module only" },
+);
+
 export const GigCategory = Strict({
   key: Type.String({ pattern: "^[a-z][a-z0-9_]{1,29}$", description: "Stays the same for ever; gigs, orders and GST items use it" }),
   label: Type.String({ minLength: 1, maxLength: 40 }),
@@ -207,6 +223,7 @@ export const ModuleSettings = Strict({
   turfRules: Nullable(TurfRules),
   staysRules: Nullable(StaysRules),
   shopRules: Nullable(ShopRules),
+  groceryRules: Nullable(GroceryRules),
   gigsRules: Nullable(GigsRules),
   salonRules: Nullable(ApptRules),
   clinicRules: Nullable(ApptRules),
@@ -262,6 +279,13 @@ export const ModuleSettingsPatch = Strict(
         additionalProperties: false,
         minProperties: 1,
         description: "Local shops only. Send only what changes. Orders made keep their return days.",
+      }),
+    ),
+    groceryRules: Type.Optional(
+      Type.Partial(GroceryRules, {
+        additionalProperties: false,
+        minProperties: 1,
+        description: "Groceries only. Send only what changes. Orders made keep their return days and slots.",
       }),
     ),
     gigsRules: Type.Optional(
@@ -365,6 +389,7 @@ const statsModule = (description: string) =>
       Type.Literal("turf"),
       Type.Literal("stays"),
       Type.Literal("shop"),
+      Type.Literal("grocery"),
       Type.Literal("gigs"),
       Type.Literal("salon"),
       Type.Literal("clinic"),
@@ -413,7 +438,7 @@ const StatsModuleBlock = Strict({
       {
         kind: Type.Union(
           [Type.Literal("event"), Type.Literal("course"), Type.Literal("ground"), Type.Literal("property"), Type.Literal("product"), Type.Literal("gig"), Type.Literal("place")],
-          { description: "What the module lists: events, courses, grounds, PG / hostel properties, shop products, freelancers' gigs, or salons and clinics (place)" },
+          { description: "What the module lists: events, courses, grounds, PG / hostel properties, shop or grocery products, freelancers' gigs, or salons and clinics (place)" },
         ),
         live: counted("Published listings, past events included"),
         takenDown: counted("Taken down by the Ruxstar team (events: cancelled by staff)"),
@@ -455,7 +480,7 @@ export const StatsResult = Envelope(
           { description: "Needs users.view" },
         ),
       ),
-      modules: Type.Array(StatsModuleBlock, { description: "Print, events, coaching, turf, stays, shop, freelancers and delivery, in that order; just one with `module`" }),
+      modules: Type.Array(StatsModuleBlock, { description: "Print, events, coaching, turf, stays, shop, grocery, freelancers, salons, clinics and delivery, in that order; just one with `module`" }),
       money: Nullable(
         Strict(
           {

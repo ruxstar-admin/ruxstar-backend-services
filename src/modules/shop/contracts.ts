@@ -37,7 +37,7 @@ export const ShopRulesOne = Envelope(
 
 // Shops and products, as customers see them.
 
-const ShopSetupView = Strict({
+export const ShopSetupView = Strict({
   delivery: Type.Boolean({ description: "Delivers in its city" }),
   pickup: Type.Boolean({ description: "Customers can collect from the shop" }),
   radiusKm: Nullable(Type.Integer(), { description: "Road km it delivers to; null for anywhere in its city" }),
@@ -84,6 +84,13 @@ export const StoreDetail = Strict({
 });
 export const StoreOne = Envelope(StoreDetail);
 
+export const GroceryUnit = Type.Union([Type.Literal("g"), Type.Literal("kg"), Type.Literal("ml"), Type.Literal("l"), Type.Literal("pc")], {
+  description: "Grams, kilograms, millilitres, litres, or pieces (a pack of so many)",
+});
+export const Pack = Strict(
+  { quantity: Type.Number({ exclusiveMinimum: 0, maximum: 100_000 }), unit: GroceryUnit, label: Type.String({ description: "Such as 500 g, 1 kg, 1 L or Pack of 6" }) },
+  { description: "Grocery only: the fixed pack this variant is sold in" },
+);
 export const Variant = Strict({
   id: ObjectIdString,
   values: Type.Array(Type.String(), { description: "One per option, in the options' order; empty without options" }),
@@ -91,7 +98,15 @@ export const Variant = Strict({
   mrp: Nullable(Paise, { description: "The printed MRP, when given; at least the price" }),
   stock: Type.Integer({ description: "Left to sell; stock only goes down when an order is paid" }),
   sku: Nullable(Type.String()),
+  pack: Type.Optional(Pack),
 });
+export const GroceryInfo = Strict(
+  {
+    category: Type.String({ description: "A key of the grocery categories" }),
+    perishable: Type.Boolean({ description: "Fresh or perishable: it can't be returned" }),
+  },
+  { description: "Grocery products only" },
+);
 const productFields = {
   id: ObjectIdString,
   title: Type.String(),
@@ -102,6 +117,7 @@ const productFields = {
   mrpFrom: Nullable(Paise, { description: "The MRP of the cheapest variant" }),
   inStock: Type.Boolean({ description: "Some variant has stock" }),
   rating: Rating,
+  grocery: Type.Optional(GroceryInfo),
 };
 export const ProductCard = Strict(productFields);
 export type ProductCard = Static<typeof ProductCard>;
@@ -237,9 +253,15 @@ const OrderLine = Strict({
   mrp: Nullable(Paise),
   quantity: Type.Integer(),
   total: Paise,
+  category: Type.Optional(Type.String({ description: "Grocery only: the product's category" })),
+  perishable: Type.Optional(Type.Boolean({ description: "Grocery only: fresh or perishable, so it can't be returned" })),
+  unavailable: Type.Optional(Type.Boolean({ description: "Grocery only: the store didn't have it when packing, and it was refunded" })),
 });
 const Refund = Strict({
-  kind: Type.Union([Type.Literal("full"), Type.Literal("return")]),
+  kind: Type.Union([Type.Literal("full"), Type.Literal("return"), Type.Literal("line")], {
+    description: "full: the order was cancelled. return: returned items. line: grocery lines the store didn't have",
+  }),
+  lineIds: Type.Optional(Type.Array(ObjectIdString, { description: "line refunds: the lines" })),
   amount: Paise,
   reason: Nullable(Type.String()),
   status: Type.Union([Type.Literal("pending"), Type.Literal("done")]),
@@ -269,6 +291,22 @@ const deliveryCore = {
   rider: Nullable(Rider, { description: "Once someone accepted it" }),
 };
 
+export const OrderSlot = Type.Union(
+  [
+    Strict({
+      kind: Type.Literal("slot"),
+      slotId: Type.String(),
+      date: Type.String({ description: "YYYY-MM-DD, India time" }),
+      start: Type.String({ description: "HH:MM" }),
+      end: Type.String({ description: "HH:MM" }),
+      startAt: DateTime,
+      endAt: DateTime,
+    }),
+    Strict({ kind: Type.Literal("asap") }),
+  ],
+  { description: "Grocery deliveries: the delivery window picked, or as soon as possible" },
+);
+
 const orderFields = {
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -276,6 +314,7 @@ const orderFields = {
   business: Business,
   lines: Type.Array(OrderLine),
   method: Method,
+  slot: Type.Optional(Nullable(OrderSlot)),
   address: Nullable(Strict({ ...OrderAddress.properties, point: Nullable(Point) }), { description: "Null for pickup" }),
   pickupAt: Nullable(Strict({ address: Type.String(), point: Nullable(Point), phone: Nullable(Type.String()) }), { description: "Pickup: where to collect it" }),
   price: Strict({ items: Paise, delivery: Paise, deliveryKm: Nullable(Type.Integer()), platformFee: Paise, discount: Paise, total: Paise }),
@@ -344,6 +383,7 @@ export const DeskOrder = Strict({
   releaseAt: Nullable(DateTime),
   next: Type.Array(Status, { description: "The steps you can move it to now" }),
   canCancel: Type.Boolean({ description: "Paid and not delivered; always a full refund" }),
+  canMarkUnavailable: Type.Optional(Type.Boolean({ description: "Grocery only: paid or accepted, so lines can be marked unavailable and refunded" })),
 });
 export type DeskOrder = Static<typeof DeskOrder>;
 export const DeskOrderOne = Envelope(DeskOrder);
@@ -368,6 +408,10 @@ export const DecideReturnBody = Strict({
   note: Type.Optional(Type.String({ maxLength: 500, description: "The customer is told; needed to reject" })),
 });
 export const ReceivedBody = Strict({ note: Type.Optional(Type.String({ maxLength: 500 })) });
+export const UnavailableBody = Strict({
+  lineIds: Type.Array(ObjectIdString, { minItems: 1, maxItems: 50, uniqueItems: true, description: "The order's lines you don't have" }),
+  note: Type.Optional(Type.String({ maxLength: 500, description: "Shown to the customer" })),
+});
 
 export const DeskStore = Strict({
   id: ObjectIdString,

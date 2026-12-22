@@ -380,9 +380,10 @@ export function jobView(job: DeliveryJobDoc, riderId: ObjectId): Job {
 export async function offersFor(db: Database, riderId: ObjectId, now = new Date()) {
   const state = await db.riderStates.findOne({ _id: riderId });
   const rules = await deliveryRules(db);
-  const kinds = rules.partners && rules.shopPartners ? {} : rules.partners ? { orderType: { $exists: false } } : { orderType: "shop_order" as const };
+  const stores = rules.shopPartners || rules.groceryPartners;
+  const kinds = rules.partners && stores ? {} : rules.partners ? { orderType: { $exists: false } } : { orderType: "shop_order" as const };
   const partner =
-    state?.online && state.city && (rules.partners || rules.shopPartners)
+    state?.online && state.city && (rules.partners || stores)
       ? { carrier: "partner" as const, status: "offered" as const, city: state.city, offerUntil: { $gt: now }, passedBy: { $ne: riderId }, ...kinds }
       : null;
   const team = { carrier: "team" as const, status: "offered" as const, riderId };

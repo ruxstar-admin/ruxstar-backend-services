@@ -38,7 +38,8 @@ import turf from "../turf/manage.js";
 import stays from "../stays/manage.js";
 import shop from "../shop/manage.js";
 import { apptManage } from "../appointments/manage.js";
-import { emptyShop } from "../shop/rules.js";
+import { emptyGrocery, emptyShop } from "../shop/rules.js";
+import grocery from "../grocery/manage.js";
 import { INDIA } from "./india.js";
 import orders from "./orders.js";
 import { vendorInvoices } from "../invoices/routes.js";
@@ -67,6 +68,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(turf);
   await app.register(stays);
   await app.register(shop);
+  await app.register(grocery, { prefix: "/grocery" });
   await app.register(apptManage("salon"), { prefix: "/salon" });
   await app.register(apptManage("clinic"), { prefix: "/clinic" });
   await app.register(activity);
@@ -196,6 +198,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
         location,
         pod: module === "pod" ? emptyPod() : null,
         ...(module === "shop" ? { shop: emptyShop() } : {}),
+        ...(module === "grocery" ? { shop: emptyShop(), grocery: emptyGrocery() } : {}),
         gstin: null,
         photos: [],
         status: "draft",

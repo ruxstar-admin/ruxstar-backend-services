@@ -9,7 +9,7 @@ import { cityKey, dropCode, endBeforePickup, OFFER_FANOUT, riderProfile } from "
 import { notifyRider, notifyShop } from "../notifications/notify.js";
 import { HOLD_MS, rupees } from "../pod/orders.js";
 import { itemsText, moveShopOrder, shopPeople, unitsOf } from "./orders.js";
-import { riderHeldOf, shopRiderPayLedger, vendorLeftOf } from "./rules.js";
+import { eventOf, moduleOfDoc, riderHeldOf, shopRiderPayLedger, vendorLeftOf } from "./rules.js";
 
 type By = { actor: AuditLogDoc["actor"]; ip: string | null };
 const riderActor = (riderId: ObjectId): AuditLogDoc["actor"] => ({ id: riderId, kind: "user" });
@@ -23,8 +23,9 @@ async function shopOf(db: Database, o: ShopOrderDoc) {
 function partnerQuote(o: ShopOrderDoc, shop: Awaited<ReturnType<typeof shopOf>>, rules: DeliveryRules) {
   const distanceKm = roadKm(shop.location?.point, o.address?.point);
   const pay = rateFor(rules.riderRate, distanceKm);
-  const reason = !rules.shopPartners
-    ? "Ruxstar delivery partners aren't available for local shops yet."
+  const grocery = moduleOfDoc(o) === "grocery";
+  const reason = !(grocery ? rules.groceryPartners : rules.shopPartners)
+    ? `Ruxstar delivery partners aren't available for ${grocery ? "grocery stores" : "local shops"} yet.`
     : !shop.location?.point
       ? "Pin your shop on the map in its details to use Ruxstar partners."
       : !o.address?.point
@@ -65,7 +66,7 @@ export async function shopDeliveryOptions(db: Database, o: ShopOrderDoc) {
   );
   const quote = partnerQuote(o, shop, rules);
   const city = cityKey(shop.location?.city);
-  const online = rules.shopPartners && city ? await db.riderStates.countDocuments({ online: true, city }) : 0;
+  const online = (moduleOfDoc(o) === "grocery" ? rules.groceryPartners : rules.shopPartners) && city ? await db.riderStates.countDocuments({ online: true, city }) : 0;
   const problem = assignProblem(o);
   return {
     orderStatus: o.status,
@@ -226,7 +227,10 @@ export async function cancelShopTrip(app: FastifyInstance, db: Database, o: Shop
 
 /** The shop and its order desk hear about the delivery. */
 export async function tellStore(app: FastifyInstance, db: Database, job: Pick<DeliveryJobDoc, "orderId" | "shopId" | "vendorId">, actor: ObjectId, title: string, body: string) {
-  await notifyShop(db, app.log, { actor, type: "shop.updated", title, body, to: await shopPeople(db, { _id: job.orderId, businessId: job.shopId, vendorId: job.vendorId }) });
+  const o = await db.shopOrders.findOne({ _id: job.orderId }, { projection: { module: 1 } });
+  const module = moduleOfDoc(o ?? {});
+  const to = await shopPeople(db, { _id: job.orderId, businessId: job.shopId, vendorId: job.vendorId, module });
+  await notifyShop(db, app.log, { actor, type: eventOf(module, "updated"), title, body, to });
 }
 
 /** A partner offer nobody took in time goes back to the shop. */

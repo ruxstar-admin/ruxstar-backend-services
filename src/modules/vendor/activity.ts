@@ -205,6 +205,8 @@ export function lineOf(e: Entry, refs: Refs): string {
       return d.return?.to === "approved" ? `Accepted the return of order ${no}` : `Turned down the return of order ${no}`;
     case "shop_order.return_refund":
       return `Refunded the return of order ${no}`;
+    case "shop_order.unavailable":
+      return `Refunded items the store didn't have in order ${no}`;
     case "shop_product.create":
       return `Added the product ${String(d.title?.to ?? "")}`;
     case "shop_product.update":
@@ -217,6 +219,8 @@ export function lineOf(e: Entry, refs: Refs): string {
       return `Ruxstar took down a product${reason}`;
     case "shop.setup":
       return "Changed delivery, pickup or returns";
+    case "grocery.setup":
+      return d.slots ? "Changed the delivery slots" : "Changed delivery, slots, pickup or returns";
     case "freelancer.start":
       return "Started freelancing";
     case "freelancer.update":

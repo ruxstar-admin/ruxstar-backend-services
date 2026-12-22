@@ -116,6 +116,7 @@ const WHERE: Partial<Record<SwitchableModule, string>> = {
   turf: "turf bookings",
   stays: "PG and hostel stays",
   shop: "local shop orders",
+  grocery: "grocery orders",
   gigs: "freelance orders",
   salon: "salon appointments",
   clinic: "clinic appointments",
@@ -375,7 +376,7 @@ async function modulesOf(db: Database, businessIds: ObjectId[]): Promise<Switcha
   return COUPON_MODULES.filter((m) => modules.includes(m));
 }
 /** Modules whose orders take coupons. A new module adds itself here once its checkout calls `checkCode`, `redeem` and `giveBack`. */
-export const COUPON_MODULES: SwitchableModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic"];
+export const COUPON_MODULES: SwitchableModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "grocery", "gigs", "salon", "clinic"];
 
 /** A vendor's own businesses that take coupons, by id, for the coupon's `businessIds`. `freelanceOnly` allows only freelancer ones. */
 export async function vendorShops(db: Database, vendorId: ObjectId, ids: string[], freelanceOnly = false): Promise<ObjectId[]> {
@@ -384,7 +385,7 @@ export async function vendorShops(db: Database, vendorId: ObjectId, ids: string[
   const found = await db.businesses
     .find({ _id: { $in: objectIds }, ownerId: vendorId, module: { $in: modules as BusinessDoc["module"][] } }, { projection: { _id: 1 } })
     .toArray();
-  const message = freelanceOnly ? "Pick one of your freelancer profiles." : "Pick one of your print shops, events, coaching, turf, stays, local shop, freelancer, salon or clinic businesses.";
+  const message = freelanceOnly ? "Pick one of your freelancer profiles." : "Pick one of your print shops, events, coaching, turf, stays, local shop, grocery, freelancer, salon or clinic businesses.";
   ids.forEach((id, i) => {
     if (!found.some((b) => b._id.toHexString() === id)) throw invalid(`body/businessIds/${i}`, message);
   });

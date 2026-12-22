@@ -21,7 +21,7 @@ import { releaseStayShares } from "../stays/orders.js";
 import { vendorShareOf as stayShare } from "../stays/rules.js";
 import { vendorLeftOf } from "../gigs/rules.js";
 import { releaseShopShares } from "../shop/orders.js";
-import { vendorLeftOf as storeShareLeft } from "../shop/rules.js";
+import { moduleOfDoc, refundOfTxn, vendorLeftOf as storeShareLeft } from "../shop/rules.js";
 import { vendorShare as coachingShare } from "../coaching/rules.js";
 import { releaseEventShares } from "../events/orders.js";
 import { invoiceRefs } from "../invoices/views.js";
@@ -335,7 +335,9 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
         cursor: request.query.cursor,
         limit: request.query.limit,
       });
-      const ids = (type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "payout") =>
+      const ids = (
+        type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "grocery_order" | "gig_order" | "salon_booking" | "clinic_booking" | "payout",
+      ) =>
         items.filter((e) => e.source.type === type).map((e) => e.source.id);
       const [orders, payouts, eventOrders, coachingOrders, turfBookings, stayReservations, storeOrders, gigOrders, apptBookings] = await Promise.all([
         database.podOrders
@@ -375,8 +377,8 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
           .toArray(),
         database.shopOrders
           .find(
-            { _id: { $in: ids("shop_order") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, lines: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
+            { _id: { $in: [...ids("shop_order"), ...ids("grocery_order")] } },
+            { projection: { module: 1, orderNo: 1, businessId: 1, businessName: 1, lines: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
           )
           .toArray(),
         database.gigOrders
@@ -545,19 +547,18 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
             },
           ];
         }
-        if (entry.source.type === "shop_order") {
+        if (entry.source.type === "shop_order" || entry.source.type === "grocery_order") {
           const order = storeOrders.find((o) => o._id.equals(entry.source.id));
           if (!order) return [];
           const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" ? "delivery" : "refund";
-          // A return's refund line carries its refund id: `refund:<order>:<refundId>`; a full refund's is `refund:<order>`.
-          const refundId = entry.txnId.split(":")[2];
-          const refund = kind === "refund" ? (order.refunds.find((r) => (refundId ? r.refundId === refundId : r.kind === "full")) ?? null) : null;
+          // A return's refund line carries its refund id, a grocery line refund its number; a full refund's is `refund:<order>`.
+          const refund = kind === "refund" ? refundOfTxn(order, entry.txnId) : null;
           const first = order.lines[0]!;
           return [
             {
               ...base,
               kind,
-              module: "shop",
+              module: moduleOfDoc(order),
               order: {
                 id: order._id.toHexString(),
                 orderNo: order.orderNo,

@@ -24,6 +24,7 @@ export const BusinessModule = Type.Union(
     Type.Literal("stays"),
     Type.Literal("turf"),
     Type.Literal("shop"),
+    Type.Literal("grocery"),
     Type.Literal("gigs"),
     Type.Literal("salon"),
     Type.Literal("clinic"),
@@ -31,6 +32,7 @@ export const BusinessModule = Type.Union(
   {
     description:
       "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. " +
+      "grocery is grocery stores that deliver in slots or as soon as possible. " +
       "gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment",
   },
 );
