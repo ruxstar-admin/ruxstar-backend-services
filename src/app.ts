@@ -41,6 +41,7 @@ import type { Database } from "./platform/db.js";
 import { AppError, registerErrorHandling } from "./platform/errors.js";
 import { EventBus } from "./platform/events.js";
 import { registerIdempotency } from "./platform/idempotency.js";
+import { registerModuleSwitch } from "./platform/module-switch.js";
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -150,6 +151,7 @@ export async function buildApp({
   registerErrorHandling(app);
   registerClientCheck(app);
   registerAuth(app);
+  registerModuleSwitch(app);
   registerIdempotency(app);
 
   await app.register(cookie);

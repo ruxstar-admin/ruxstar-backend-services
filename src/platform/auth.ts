@@ -25,7 +25,7 @@ export async function signAccessToken(
     .sign(secret);
 }
 
-function readToken(request: FastifyRequest): string | null {
+export function readToken(request: FastifyRequest): string | null {
   const header = request.headers.authorization;
   if (header?.startsWith("Bearer ")) return header.slice(7).trim() || null;
   return request.cookies?.[ACCESS_COOKIE] ?? null;

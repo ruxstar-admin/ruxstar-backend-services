@@ -712,9 +712,17 @@ export interface ModuleSettingsDoc extends Stamped {
   clinicRules?: ApptRules;
   /** The halls module only. Missing: the defaults in the halls module. */
   hallsRules?: HallsRules;
+  /** People who can use the module while it's switched off, as Ruxstar staff always can. Missing: nobody else. */
+  testers?: ModuleTester[];
   deliveryEnabled: boolean;
   permissionCatalog: string[];
   updatedBy: ObjectId | null;
+}
+
+export interface ModuleTester {
+  userId: ObjectId;
+  addedBy: ObjectId;
+  addedAt: Date;
 }
 
 /** What Ruxstar sets for every event. */

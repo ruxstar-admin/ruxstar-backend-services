@@ -38,6 +38,7 @@ import staff from "./staff.js";
 import consoleStats from "./stats.js";
 import supportDesk from "./support-desk.js";
 import teams from "./teams.js";
+import testers from "./testers.js";
 import turf from "./turf.js";
 import stays from "./stays.js";
 import shop from "./shop.js";
@@ -104,6 +105,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(hallsConsole);
   await app.register(consoleInvoices);
   await app.register(auditLog);
+  await app.register(testers);
 
   app.get(
     "/modules",

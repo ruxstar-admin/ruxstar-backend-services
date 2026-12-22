@@ -9,7 +9,7 @@ import { stamp, type BusinessDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
-import { isModuleLive } from "../../platform/module-switch.js";
+import { isModuleLive, testedModules } from "../../platform/module-switch.js";
 import { deliveryRules } from "../delivery/rates.js";
 import { Done } from "../social/contracts.js";
 import { POST_PHOTO_MAX_BYTES } from "../social/photos.js";
@@ -104,17 +104,21 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request, reply) => {
       publicCache(request, reply);
-      const [docs, rules] = await Promise.all([
+      const [docs, rules, tested] = await Promise.all([
         db().moduleSettings.find({ module: { $in: CATEGORIES.map((c) => c.module) } }).toArray(),
         deliveryRules(db()),
+        testedModules(db()),
       ]);
       return ok(request, {
         categories: CATEGORIES.map((category) => {
           const doc = docs.find((d) => d.module === category.module);
+          const beta = tested.includes(category.module);
+          const live = Boolean(doc?.live) || beta;
           return {
             ...category,
-            live: doc?.live ?? false,
-            signupsOpen: Boolean(doc?.live && doc.signupsOpen),
+            live,
+            beta,
+            signupsOpen: Boolean(live && (doc?.signupsOpen || beta)),
             gstinRequired: Boolean(doc?.gstinRequired),
             types: TYPES.filter((t) => t.module === category.module).map(({ module: _module, ...type }) => type),
           };
@@ -149,12 +153,14 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const [docs, live, gstin] = await Promise.all([
+      const [docs, live, tested, gstin] = await Promise.all([
         db().businesses.find({ ownerId: request.auth!.userId }).sort({ createdAt: -1 }).limit(MAX_BUSINESSES).toArray(),
         liveModules(db()),
+        testedModules(db()),
         gstinModules(db()),
       ]);
-      return page(request, docs.map((doc) => businessView(doc, live.has(doc.module), gstin.has(doc.module))), null);
+      const open = (module: BusinessDoc["module"]) => live.has(module) || tested.includes(module);
+      return page(request, docs.map((doc) => businessView(doc, open(doc.module), gstin.has(doc.module))), null);
     },
   );
 
@@ -182,8 +188,8 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
       if (typeOf(type).module !== module) throw new AppError("VALIDATION_FAILED", undefined, [{ path: "body/type", message: "Pick a type in this category." }]);
       const location = toLocation(request.body.location);
       const settings = await database.moduleSettings.findOne({ module });
-      if (!settings?.live) throw new AppError("MODULE_OFF");
-      if (!settings.signupsOpen) throw new AppError("SIGNUPS_CLOSED");
+      if (!settings || !(await isModuleLive(database, module))) throw new AppError("MODULE_OFF");
+      if (!settings.signupsOpen && settings.live) throw new AppError("SIGNUPS_CLOSED");
       if ((await database.businesses.countDocuments({ ownerId })) >= MAX_BUSINESSES) {
         throw new AppError("CONFLICT", `You can have up to ${MAX_BUSINESSES} businesses.`);
       }

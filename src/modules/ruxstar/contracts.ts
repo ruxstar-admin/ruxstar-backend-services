@@ -240,6 +240,14 @@ export const ModuleSettings = Strict({
 export type ModuleSettings = Static<typeof ModuleSettings>;
 
 export const ModuleParams = Strict({ module: ModuleName });
+export const TesterParams = Strict({ module: ModuleName, userId: ObjectIdString });
+
+export const ModuleTester = Strict({
+  user: Strict({ id: ObjectIdString, name: Type.String(), username: Type.String(), phone: Type.String(), avatarUrl: Nullable(Type.String()) }),
+  addedAt: DateTime,
+});
+export type ModuleTester = Static<typeof ModuleTester>;
+export const ModuleTesterList = ListEnvelope(ModuleTester);
 
 export const ModuleSettingsPatch = Strict(
   {

@@ -238,7 +238,8 @@ export const Catalog = Envelope(
         module: BusinessModule,
         label: Type.String(),
         description: Type.String(),
-        live: Type.Boolean(),
+        live: Type.Boolean({ description: "Open to whoever is asking: switched on, or switched off but they test it" }),
+        beta: Type.Boolean({ description: "Switched off for everyone else: open only because whoever is asking is Ruxstar staff or one of its testers" }),
         signupsOpen: Type.Boolean({ description: "Whether new businesses can be created in it" }),
         gstinRequired: Type.Boolean({ description: "Publishing needs a verified GSTIN" }),
         types: Type.Array(
