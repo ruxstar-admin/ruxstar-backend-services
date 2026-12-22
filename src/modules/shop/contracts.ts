@@ -511,7 +511,7 @@ export const ConsoleStore = Strict({
   createdAt: DateTime,
 });
 export const ConsoleStoreList = ListEnvelope(ConsoleStore);
-export const ConsoleStoreOne = Envelope(Strict({ store: ConsoleStore, setup: Nullable(ShopSetupView), openOrders: Type.Integer(), openReturns: Type.Integer() }));
+export const ConsoleStoreDetail = Strict({ store: ConsoleStore, setup: Nullable(ShopSetupView), openOrders: Type.Integer(), openReturns: Type.Integer() });
 export const ConsoleStoresQuery = Strict({
   ...PageQuery,
   city: Type.Optional(Type.String({ minLength: 2, maxLength: 60 })),

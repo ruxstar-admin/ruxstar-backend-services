@@ -413811,7 +413811,8 @@
                         "store",
                         "setup",
                         "openOrders",
-                        "openReturns"
+                        "openReturns",
+                        "grocery"
                       ],
                       "properties": {
                         "store": {
@@ -414033,6 +414034,97 @@
                         },
                         "openReturns": {
                           "type": "integer"
+                        },
+                        "grocery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "slots",
+                                "cutoffMinutes",
+                                "asap",
+                                "hours"
+                              ],
+                              "properties": {
+                                "slots": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "day",
+                                      "start",
+                                      "end",
+                                      "capacity"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "day": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 6,
+                                        "description": "0 is Sunday"
+                                      },
+                                      "start": {
+                                        "type": "string",
+                                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                        "description": "HH:MM, India time"
+                                      },
+                                      "end": {
+                                        "type": "string",
+                                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                        "description": "HH:MM; before `start` runs past midnight"
+                                      },
+                                      "capacity": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 500,
+                                        "description": "Orders the store takes in it"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "description": "The store's week of delivery windows"
+                                },
+                                "cutoffMinutes": {
+                                  "type": "integer",
+                                  "description": "A slot stops taking orders this long before it starts"
+                                },
+                                "asap": {
+                                  "type": "boolean",
+                                  "description": "Takes orders to deliver as soon as possible"
+                                },
+                                "hours": {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                      "description": "HH:MM, India time"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                      "description": "HH:MM, India time"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "description": "When ASAP orders are taken, while the store is open; `to` before `from` runs past midnight"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A grocery store's delivery windows and ASAP; null for local shops"
                         }
                       },
                       "additionalProperties": false
@@ -422969,7 +423061,8 @@
                         "store",
                         "setup",
                         "openOrders",
-                        "openReturns"
+                        "openReturns",
+                        "grocery"
                       ],
                       "properties": {
                         "store": {
@@ -423191,6 +423284,97 @@
                         },
                         "openReturns": {
                           "type": "integer"
+                        },
+                        "grocery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "slots",
+                                "cutoffMinutes",
+                                "asap",
+                                "hours"
+                              ],
+                              "properties": {
+                                "slots": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "day",
+                                      "start",
+                                      "end",
+                                      "capacity"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "day": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 6,
+                                        "description": "0 is Sunday"
+                                      },
+                                      "start": {
+                                        "type": "string",
+                                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                        "description": "HH:MM, India time"
+                                      },
+                                      "end": {
+                                        "type": "string",
+                                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                        "description": "HH:MM; before `start` runs past midnight"
+                                      },
+                                      "capacity": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 500,
+                                        "description": "Orders the store takes in it"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "description": "The store's week of delivery windows"
+                                },
+                                "cutoffMinutes": {
+                                  "type": "integer",
+                                  "description": "A slot stops taking orders this long before it starts"
+                                },
+                                "asap": {
+                                  "type": "boolean",
+                                  "description": "Takes orders to deliver as soon as possible"
+                                },
+                                "hours": {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                      "description": "HH:MM, India time"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                      "description": "HH:MM, India time"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "description": "When ASAP orders are taken, while the store is open; `to` before `from` runs past midnight"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A grocery store's delivery windows and ASAP; null for local shops"
                         }
                       },
                       "additionalProperties": false

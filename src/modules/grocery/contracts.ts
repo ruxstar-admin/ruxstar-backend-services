@@ -1,7 +1,7 @@
 import { Type, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, Paise, Strict } from "../../contracts/common.js";
 import { GroceryRules } from "../ruxstar/contracts.js";
-import { DESCRIPTION_MAX, GroceryUnit, PlaceOrderBody, ProductsQuery, ShopSetupBody, ShopSetupView, StoreDetail, TITLE_MAX } from "../shop/contracts.js";
+import { ConsoleStoreDetail, DESCRIPTION_MAX, GroceryUnit, PlaceOrderBody, ProductsQuery, ShopSetupBody, ShopSetupView, StoreDetail, TITLE_MAX } from "../shop/contracts.js";
 import { MAX_PRICE, MAX_STOCK } from "../shop/rules.js";
 
 const Nullable = <T extends TSchema>(schema: T, options?: { description: string }) => Type.Union([schema, Type.Null()], options);
@@ -29,6 +29,11 @@ export const GroceryDelivery = Strict({
   asap: Type.Boolean({ description: "Takes orders to deliver as soon as possible" }),
   hours: Hours,
 });
+
+/** The console's view of one store, shop or grocery. */
+export const ConsoleStoreOne = Envelope(
+  Strict({ ...ConsoleStoreDetail.properties, grocery: Nullable(GroceryDelivery, { description: "A grocery store's delivery windows and ASAP; null for local shops" }) }),
+);
 
 export const SlotOptionView = Strict({
   slotId: Type.String(),

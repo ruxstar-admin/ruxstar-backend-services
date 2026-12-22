@@ -182,6 +182,7 @@ describe("grocery", () => {
   interface Order {
     id: string;
     orderNo: number;
+    returnRule: string;
     price: { items: number; delivery: number; platformFee: number; discount: number; total: number };
     lines: { id: string; title: string }[];
   }
@@ -652,10 +653,16 @@ describe("grocery", () => {
     const milk = await product(owner, bizId, MILK);
     const customer = await person();
     const order = await paid(customer, bizId, { lines: [line(rice, "1 kg")] });
+    expect(order.returnRule).toMatch(/^Return non-perishable items within 2 days of delivery; .*The store pays/);
 
     expect((await call("GET", "/ruxstar/grocery/stores", admin.token)).json().data).toMatchObject([{ id: bizId, products: 2, orders: 1, suspended: false }]);
     expect((await call("GET", "/ruxstar/shop/stores", admin.token)).json().data).toMatchObject([{ id: shopId, products: 1, orders: 0 }]);
-    expect((await call("GET", `/ruxstar/grocery/stores/${bizId}`, admin.token)).json().data).toMatchObject({ setup: { delivery: true }, openOrders: 1 });
+    expect((await call("GET", `/ruxstar/grocery/stores/${bizId}`, admin.token)).json().data).toMatchObject({
+      setup: { delivery: true },
+      grocery: { slots: expect.any(Array), cutoffMinutes: expect.any(Number), asap: expect.any(Boolean) },
+      openOrders: 1,
+    });
+    expect((await call("GET", `/ruxstar/shop/stores/${shopId}`, admin.token)).json().data).toMatchObject({ grocery: null });
     expect((await call("GET", `/ruxstar/shop/stores/${bizId}`, admin.token)).statusCode).toBe(404);
     expect((await call("GET", "/ruxstar/grocery/products", admin.token)).json().data).toHaveLength(2);
     expect((await call("GET", "/ruxstar/shop/products", admin.token)).json().data).toHaveLength(1);

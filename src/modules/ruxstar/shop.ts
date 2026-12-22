@@ -10,6 +10,7 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
+import { ConsoleStoreOne } from "../grocery/contracts.js";
 import { notifyShop } from "../notifications/notify.js";
 import { escapeRegex } from "../pod/shops.js";
 import {
@@ -25,7 +26,6 @@ import {
   ConsoleProductsQuery,
   ConsoleReturnBody,
   ConsoleStoreList,
-  ConsoleStoreOne,
   ConsoleStoresQuery,
   CreateBannedBody,
   IdParams,
@@ -34,7 +34,7 @@ import {
 } from "../shop/contracts.js";
 import { cancelShopOrder, decideReturn, freshShop, refundReturn, storeLink, type By } from "../shop/orders.js";
 import { loadBanned } from "../shop/products.js";
-import { eventOf, moduleOfDoc, ofModule, say, shopSettings, type ShopSettings } from "../shop/rules.js";
+import { emptyGrocery, eventOf, moduleOfDoc, ofModule, say, shopSettings, type ShopSettings } from "../shop/rules.js";
 import { consoleOrderViews, setupView, storeCard, vendorProduct } from "../shop/views.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -131,7 +131,8 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
           db().shopOrders.countDocuments({ businessId: doc._id, status: { $in: [...OPEN] } }),
           db().shopOrders.countDocuments({ businessId: doc._id, "return.status": { $in: ["requested", "approved"] } }),
         ]);
-        return ok(request, { store: store!, setup: setupView(doc), openOrders, openReturns });
+        const grocery = module === "grocery" ? (doc.grocery ?? emptyGrocery()) : null;
+        return ok(request, { store: store!, setup: setupView(doc), grocery, openOrders, openReturns });
       },
     );
 

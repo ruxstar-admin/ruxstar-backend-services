@@ -15,8 +15,8 @@ export const addressOf = (l: BusinessLocation | null | undefined) =>
   l ? [l.doorNo, l.building, l.street, l.area, l.city, l.pincode].filter(Boolean).join(", ") : "";
 
 /** The shop's return rule as customers read it. */
-export const shopReturnText = (shop: Pick<BusinessDoc, "shop">, settings: Pick<ShopSettings, "returnDays">) =>
-  returnText(shop.shop?.returns ? { days: settings.returnDays } : null);
+export const shopReturnText = (shop: Pick<BusinessDoc, "shop" | "module">, settings: Pick<ShopSettings, "returnDays">) =>
+  returnText(shop.shop?.returns ? { days: settings.returnDays } : null, shop.module === "grocery" ? "grocery" : "shop");
 
 export function storeCard(doc: BusinessDoc, settings: ShopSettings): StoreCard {
   return {
@@ -168,7 +168,7 @@ function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | u
     paidAt: iso(o.payment.paidAt),
     acceptBy: o.status === "paid" ? iso(o.acceptBy) : null,
     deliveredAt: iso(o.deliveredAt),
-    returnRule: returnText(o.returnRule),
+    returnRule: returnText(o.returnRule, moduleOfDoc(o)),
     returnUntil: iso(o.returnUntil),
     return: o.return
       ? {

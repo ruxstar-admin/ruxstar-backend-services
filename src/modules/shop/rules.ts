@@ -165,8 +165,13 @@ export function releaseAtOf(order: Pick<ShopOrderDoc, "returnRule">, deliveredAt
 }
 
 /** "Return within 2 days of delivery" or "No returns". */
-export const returnText = (rule: ShopOrderDoc["returnRule"]) =>
-  rule ? `Return within ${rule.days} day${rule.days === 1 ? "" : "s"} of delivery. The shop pays the trip back if it sent the wrong or a damaged item.` : "No returns.";
+export const returnText = (rule: ShopOrderDoc["returnRule"], module: ShopModule = "shop") => {
+  if (!rule) return "No returns.";
+  const days = `${rule.days} day${rule.days === 1 ? "" : "s"}`;
+  return module === "grocery"
+    ? `Return non-perishable items within ${days} of delivery; fresh and perishable items can't be returned. The store pays the trip back if it sent the wrong or a damaged item.`
+    : `Return within ${days} of delivery. The shop pays the trip back if it sent the wrong or a damaged item.`;
+};
 
 // Money.
 
