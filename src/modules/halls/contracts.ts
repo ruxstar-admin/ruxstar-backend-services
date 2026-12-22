@@ -276,6 +276,10 @@ export const MyBookingsQuery = Strict({
   ...PageQuery,
   view: Type.Optional(Type.Union([Type.Literal("current"), Type.Literal("past")], { default: "current", description: "current: still to come, or unpaid" })),
 });
+export const MyVisitsQuery = Strict({
+  ...PageQuery,
+  view: Type.Optional(Type.Union([Type.Literal("current"), Type.Literal("past")], { default: "current", description: "current: requested or accepted, from today on" })),
+});
 
 // Site visits.
 

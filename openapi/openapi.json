@@ -282136,7 +282136,7 @@
     },
     "/v1/halls/visits": {
       "get": {
-        "summary": "Your site visit requests, newest first",
+        "summary": "Your site visit requests, newest first: current ones, or past and closed ones",
         "tags": [
           "halls"
         ],
@@ -282182,7 +282182,7 @@
             "in": "query",
             "name": "view",
             "required": false,
-            "description": "current: still to come, or unpaid"
+            "description": "current: requested or accepted, from today on"
           }
         ],
         "security": [

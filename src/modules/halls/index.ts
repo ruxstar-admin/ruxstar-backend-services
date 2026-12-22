@@ -4,7 +4,7 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { publicCache, requireAuth, signedInIfPossible } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { Database, HallBookingDoc, HallVenueDoc } from "../../platform/db.js";
+import type { Database, HallBookingDoc, HallVenueDoc, HallVisitDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -27,6 +27,7 @@ import {
   CheckoutLinkOne,
   IdParams,
   MyBookingsQuery,
+  MyVisitsQuery,
   OffersBody,
   OffersOne,
   PayBody,
@@ -49,6 +50,8 @@ import { bookableHall, bookingViews, hallReviewable, hallsOf, venueCards, venueD
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
 const tags = ["halls"];
+/** Pages of venues read for one answer when filters drop some, so a narrow date can't cost a scan of every venue. */
+const MAX_ROUNDS = 5;
 
 /** A venue's page is public while it's live and its business isn't suspended; drafts and Ruxstar's take-downs aren't. */
 async function publicVenue(db: Database, id: ObjectId): Promise<boolean> {
@@ -150,12 +153,12 @@ const halls: FastifyPluginAsyncTypebox = async (app) => {
         const found = { $regex: escapeRegex(q.trim()), $options: "i" };
         filters.push({ $or: [{ name: found }, { businessName: found }] });
       }
-      const { items, nextCursor } = await findPage(db().hallVenues, { filter: { $and: filters }, sortField: "publishedAt", cursor, limit });
-      const held = await db()
-        .businesses.find({ _id: { $in: items.map((v) => v.businessId) }, suspension: { $exists: true } }, { projection: { _id: 1 } })
-        .toArray();
-      let shown = items.filter((v) => !held.some((h) => h._id.equals(v.businessId)));
-      if (date && shown.length) {
+      async function bookable(items: HallVenueDoc[]): Promise<HallVenueDoc[]> {
+        const held = await db()
+          .businesses.find({ _id: { $in: items.map((v) => v.businessId) }, suspension: { $exists: true } }, { projection: { _id: 1 } })
+          .toArray();
+        const shown = items.filter((v) => !held.some((h) => h._id.equals(v.businessId)));
+        if (!date || !shown.length) return shown;
         const now = new Date();
         const ids = shown.map((v) => v._id);
         const [hallDocs, taken] = await Promise.all([
@@ -166,7 +169,19 @@ const halls: FastifyPluginAsyncTypebox = async (app) => {
           hall.sessions.some(
             (s) => timesOf(s, date).startAt > now && HALVES[s.session].every((half) => !taken.some((t) => t.hallId.equals(hall._id) && t.half === half && standing(t, now))),
           );
-        shown = shown.filter((v) => hallDocs.some((h) => h.venueId.equals(v._id) && free(h)));
+        return shown.filter((v) => hallDocs.some((h) => h.venueId.equals(v._id) && free(h)));
+      }
+      // Reads on until the page is full, so a page cut short by the filters doesn't look like the end.
+      const want = limit ?? 20;
+      const shown: HallVenueDoc[] = [];
+      let next = cursor;
+      let nextCursor: string | null = null;
+      for (let round = 0; round < MAX_ROUNDS && shown.length < want; round++) {
+        const found = await findPage(db().hallVenues, { filter: { $and: filters }, sortField: "publishedAt", cursor: next, limit: want - shown.length });
+        shown.push(...(await bookable(found.items)));
+        nextCursor = found.nextCursor;
+        if (!nextCursor) break;
+        next = nextCursor;
       }
       return page(request, await venueCards(db(), shown), nextCursor);
     },
@@ -292,11 +307,17 @@ const halls: FastifyPluginAsyncTypebox = async (app) => {
     "/visits",
     {
       preHandler: requireAuth,
-      schema: { tags, summary: "Your site visit requests, newest first", querystring: MyBookingsQuery, response: { 200: VisitList, ...Errors }, security },
+      schema: { tags, summary: "Your site visit requests, newest first: current ones, or past and closed ones", querystring: MyVisitsQuery, response: { 200: VisitList, ...Errors }, security },
     },
     async (request) => {
-      const { items, nextCursor } = await findPage(db().hallVisits, { filter: { customerId: request.auth!.userId }, sortField: "createdAt", cursor: request.query.cursor, limit: request.query.limit });
       const now = new Date();
+      const customerId = request.auth!.userId;
+      const today = dayOf(now);
+      const filter: Filter<HallVisitDoc> =
+        (request.query.view ?? "current") === "current"
+          ? { customerId, open: true, day: { $gte: today } }
+          : { customerId, $or: [{ open: { $exists: false } }, { day: { $lt: today } }] };
+      const { items, nextCursor } = await findPage(db().hallVisits, { filter, sortField: "createdAt", cursor: request.query.cursor, limit: request.query.limit });
       return page(request, items.map((v) => visitView(v, now)), nextCursor);
     },
   );

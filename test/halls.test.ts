@@ -281,6 +281,9 @@ describe("function halls and banquets", () => {
     expect(await freeOn(s.hallId, day(10))).toEqual({ morning: false, evening: false, full_day: false });
     expect((await anon(`/halls?date=${day(10)}`)).json().data).toEqual([]);
     expect((await anon(`/halls?date=${day(11)}`)).json().data).toHaveLength(1);
+    const newer = await setup(await vendor());
+    expect((await book(await person(), newer.hallId, { date: day(11), session: "full_day", packageId: newer.hallOnly })).statusCode).toBe(201);
+    expect((await anon(`/halls?date=${day(11)}&limit=1`)).json().data.map((v: { id: string }) => v.id)).toEqual([s.venueId]);
 
     await stack.db.moduleSettings.updateOne({ module: "halls" }, { $set: { live: false } });
     forgetModuleState();
@@ -676,11 +679,14 @@ describe("function halls and banquets", () => {
     expect((await notesFor(visitor.userId)).at(-1)!.title).toBe("Site visit cancelled: Lotus Convention");
 
     const again = (await call("POST", `/halls/${s.venueId}/visits`, customer.token, { ...ask, date: day(6) })).json().data;
+    expect((await call("GET", "/halls/visits", customer.token)).json().data.map((v: { id: string }) => v.id)).toEqual([again.id]);
+    expect((await call("GET", "/halls/visits?view=past", customer.token)).json().data.map((v: { id: string }) => v.id)).toEqual([visit.id]);
     expect((await call("POST", `/halls/desk/visits/${again.id}/decline`, owner.token, { note: "No" })).statusCode).toBe(400);
     const declined = await call("POST", `/halls/desk/visits/${again.id}/decline`, owner.token, { note: "We're closed for renovation that week." });
     expect(declined.json().data).toMatchObject({ status: "declined", note: "We're closed for renovation that week.", canCancel: false });
     expect((await notesFor(customer.userId)).at(-1)!.body).toContain("closed for renovation");
-    expect((await call("GET", "/halls/visits", customer.token)).json().data.map((v: { status: string }) => v.status)).toEqual(["declined", "cancelled"]);
+    expect((await call("GET", "/halls/visits", customer.token)).json().data).toEqual([]);
+    expect((await call("GET", "/halls/visits?view=past", customer.token)).json().data.map((v: { status: string }) => v.status)).toEqual(["declined", "cancelled"]);
     expect((await call("POST", `/halls/visits/${again.id}/cancel`, customer.token)).json().error.code).toBe("ORDER_STATE");
     expect(await stack.db.auditLogs.countDocuments({ action: { $in: ["hall_visit.accept", "hall_visit.decline"] } })).toBe(2);
   });

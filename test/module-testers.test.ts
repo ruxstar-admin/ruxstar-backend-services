@@ -3,7 +3,9 @@ import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { signIn, startStack, web, type Stack, type User } from "./helpers.js";
+import { signIn, startStack, web, type Stack } from "./helpers.js";
+
+type User = Awaited<ReturnType<typeof signIn>>;
 
 describe("module testers", () => {
   let stack: Stack;
