@@ -18,6 +18,8 @@ import { DEFAULT_TURF_RULES, turfRulesProblem, turfRulesView } from "../turf/rul
 import { DEFAULT_STAYS_RULES, staysRulesProblem } from "../stays/rules.js";
 import { DEFAULT_SHOP_RULES } from "../shop/rules.js";
 import { gigsRulesOf, gigsRulesProblem } from "../gigs/rules.js";
+import { hallsRulesOf, hallsRulesProblem } from "../halls/rules.js";
+import hallsConsole from "./halls.js";
 import { consoleInvoices } from "../invoices/routes.js";
 import { ModuleParams, ModuleSettingsList, ModuleSettingsOne, ModuleSettingsPatch, type ModuleSettings } from "./contracts.js";
 import auditLog from "./audit-log.js";
@@ -42,7 +44,7 @@ import shop from "./shop.js";
 import gigs from "./gigs.js";
 import users from "./users.js";
 
-const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "delivery", "ledger"];
+const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "delivery", "ledger"];
 /** Vendors' withdrawals are set on the ledger module, delivery partners' on the delivery module. */
 export const PAYOUT_MODULES: string[] = ["ledger", "delivery"];
 
@@ -71,6 +73,7 @@ const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
   gigsRules: doc.module === "gigs" ? gigsRulesOf(doc.gigsRules) : null,
   salonRules: doc.module === "salon" ? apptRulesOf("salon", doc.salonRules) : null,
   clinicRules: doc.module === "clinic" ? apptRulesOf("clinic", doc.clinicRules) : null,
+  hallsRules: doc.module === "halls" ? hallsRulesOf(doc.hallsRules) : null,
   permissionCatalog: doc.permissionCatalog,
   updatedAt: doc.updatedAt.toISOString(),
 });
@@ -98,6 +101,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(gigs);
   await app.register(apptConsole("salon"));
   await app.register(apptConsole("clinic"));
+  await app.register(hallsConsole);
   await app.register(consoleInvoices);
   await app.register(auditLog);
 
@@ -207,9 +211,29 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (apptProblem) {
           throw new AppError("VALIDATION_FAILED", apptProblem.message, [{ path: `body/${apptKey}/${apptProblem.field}`, message: apptProblem.message }]);
         }
-        const { eventRules, coachingRules, turfRules: _turf, staysRules: _stays, shopRules, gigsRules: _gigs, salonRules: _salon, clinicRules: _clinic, ...rest } = changes;
+        if (changes.hallsRules !== undefined && module !== "halls") {
+          throw new AppError("VALIDATION_FAILED", "Function hall rules are set on the halls module.", [{ path: "body/hallsRules", message: "Function halls only" }]);
+        }
+        const hallsRules = changes.hallsRules ? { ...hallsRulesOf(before.hallsRules), ...changes.hallsRules } : null;
+        const hallsProblem = hallsRules ? hallsRulesProblem(hallsRules) : null;
+        if (hallsProblem) {
+          throw new AppError("VALIDATION_FAILED", hallsProblem.message, [{ path: `body/hallsRules/${hallsProblem.field}`, message: hallsProblem.message }]);
+        }
+        const {
+          eventRules,
+          coachingRules,
+          turfRules: _turf,
+          staysRules: _stays,
+          shopRules,
+          gigsRules: _gigs,
+          salonRules: _salon,
+          clinicRules: _clinic,
+          hallsRules: _halls,
+          ...rest
+        } = changes;
         const next = {
           ...rest,
+          ...(hallsRules ? { hallsRules } : {}),
           ...(apptKey && apptRules ? { [apptKey]: apptRules } : {}),
           ...(gigsRules ? { gigsRules } : {}),
           ...(shopRules ? { shopRules: { ...DEFAULT_SHOP_RULES, ...before.shopRules, ...shopRules } } : {}),

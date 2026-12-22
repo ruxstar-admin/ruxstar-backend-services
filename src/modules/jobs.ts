@@ -9,6 +9,7 @@ import { sweepRiderPay } from "./delivery/pay.js";
 import { sweepOffers } from "./delivery/trips.js";
 import { sweepEvents } from "./events/orders.js";
 import { sweepGigs } from "./gigs/orders.js";
+import { sweepHalls } from "./halls/orders.js";
 import { sweepOrders } from "./pod/order-rules.js";
 import { sweepShop } from "./shop/orders.js";
 import { sweepStays } from "./stays/orders.js";
@@ -57,12 +58,13 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       const shop = await sweepShop(app, db);
       const gigs = await sweepGigs(app, db);
       const appts = await sweepAppointments(app, db);
+      const halls = await sweepHalls(app, db);
       const payouts = await sweepPayouts(app, db);
       request.log.info(
-        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, riderPay, payouts, offers },
-        "Order, ticket, class, slot, stay, shop, freelance and appointment timers, delivery offers, partners' pay and payouts swept",
+        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, riderPay, payouts, offers },
+        "Order, ticket, class, slot, stay, shop, freelance, appointment and hall timers, delivery offers, partners' pay and payouts swept",
       );
-      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, riderPay, payouts, offers };
+      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, riderPay, payouts, offers };
     });
   };
 }

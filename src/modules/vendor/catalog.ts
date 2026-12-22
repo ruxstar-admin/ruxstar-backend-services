@@ -12,6 +12,7 @@ export const CATEGORIES: readonly { module: BusinessModule; label: string; descr
   { module: "gigs", label: "Freelancers", description: "Design, editing, writing and other work sold as fixed packages" },
   { module: "salon", label: "Salon & spa", description: "Hair, beauty, grooming and spa services booked by appointment" },
   { module: "clinic", label: "Hospitals & clinics", description: "Doctor consultations booked by appointment" },
+  { module: "halls", label: "Function halls & banquets", description: "Halls for weddings, parties and events, booked by the date and session" },
 ];
 
 export const BUSINESS_TYPES = [
@@ -41,6 +42,10 @@ export const BUSINESS_TYPES = [
   "dental",
   "hospital",
   "diagnostic",
+  "function_hall",
+  "banquet_hall",
+  "convention_centre",
+  "party_hall",
 ] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
@@ -287,6 +292,42 @@ export const TYPES: readonly {
     namePlaceholder: "e.g. Precision Diagnostics",
     detailHint: "The name patients know your centre by. Doctors, consultations and hours come after this step.",
   },
+  {
+    id: "function_hall",
+    module: "halls",
+    label: "Function hall",
+    description: "A hall for weddings, receptions and family functions",
+    examples: "Kalyana mandapam, marriage hall, community hall",
+    namePlaceholder: "e.g. Sri Lakshmi Function Hall",
+    detailHint: "The name guests know your hall by. Venues, halls, sessions and packages come after this step.",
+  },
+  {
+    id: "banquet_hall",
+    module: "halls",
+    label: "Banquet hall",
+    description: "Banquets with catering for weddings, parties and corporate events",
+    examples: "Hotel banquet, banquet and lawn",
+    namePlaceholder: "e.g. Grand Royal Banquets",
+    detailHint: "The name guests know your banquets by. Venues, halls, sessions and packages come after this step.",
+  },
+  {
+    id: "convention_centre",
+    module: "halls",
+    label: "Convention centre",
+    description: "Large halls for conferences, exhibitions and big weddings",
+    examples: "Convention centre, exhibition hall",
+    namePlaceholder: "e.g. Pearl Convention Centre",
+    detailHint: "The name people know your centre by. Venues, halls, sessions and packages come after this step.",
+  },
+  {
+    id: "party_hall",
+    module: "halls",
+    label: "Party hall",
+    description: "Smaller halls for birthdays, get-togethers and small events",
+    examples: "Party hall, rooftop party venue",
+    namePlaceholder: "e.g. Celebrations Party Hall",
+    detailHint: "The name guests know your hall by. Venues, halls, sessions and packages come after this step.",
+  },
 ];
 
 export const typeOf = (id: BusinessType) => TYPES.find((t) => t.id === id)!;
@@ -301,6 +342,7 @@ export const DEFAULT_TYPE: Record<BusinessModule, BusinessType> = {
   gigs: "freelancer",
   salon: "salon",
   clinic: "clinic",
+  halls: "function_hall",
 };
 
 const APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];

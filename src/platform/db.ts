@@ -135,7 +135,7 @@ export interface KycCaseDoc extends Stamped {
 }
 
 /** The modules a vendor can open a business in. Each business is in exactly one. */
-export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic";
+export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic" | "halls";
 
 export interface BusinessPhoto extends PostPhoto {
   id: string;
@@ -550,7 +550,10 @@ export type NotificationType =
   | "gigs.ordered"
   | "gigs.updated"
   | "appointment.booked"
-  | "appointment.updated";
+  | "appointment.updated"
+  | "hall.booked"
+  | "hall.updated"
+  | "hall.visit";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -578,6 +581,8 @@ export interface NotificationDoc {
    * `freelance_payments` Payments in Freelancing for someone whose only businesses are freelancer ones (its id is the payout),
    * and `chat` a chat (a custom offer in it). `salon` and `clinic` open a salon's or clinic's page, `salon_order` and
    * `clinic_order` a customer's appointment there, and `vendor_salon` and `vendor_clinic` the place's day board for its owner or team.
+   * `halls` opens a function hall venue's page, `hall_order` a customer's hall booking, and `vendor_halls` the venue's calendar
+   * for its owner or team.
    */
   link: {
     screen:
@@ -623,7 +628,10 @@ export interface NotificationDoc {
       | "vendor_salon"
       | "clinic"
       | "clinic_order"
-      | "vendor_clinic";
+      | "vendor_clinic"
+      | "halls"
+      | "hall_order"
+      | "vendor_halls";
     id: string;
   };
   readAt: Date | null;
@@ -702,6 +710,8 @@ export interface ModuleSettingsDoc extends Stamped {
   salonRules?: ApptRules;
   /** The clinic module only. Missing: the defaults in the appointments module. */
   clinicRules?: ApptRules;
+  /** The halls module only. Missing: the defaults in the halls module. */
+  hallsRules?: HallsRules;
   deliveryEnabled: boolean;
   permissionCatalog: string[];
   updatedBy: ObjectId | null;
@@ -785,6 +795,33 @@ export interface ApptRules {
   maxPlaces: number;
   maxServices: number;
   maxStaff: number;
+}
+
+/** What Ruxstar sets for function halls. Owners pick each venue's advance, balance due days and refund days within the limits. */
+export interface HallsRules {
+  /** New venues start with this share of the booking paid online up front, and the limits owners pick theirs between. */
+  advancePercent: number;
+  minAdvancePercent: number;
+  maxAdvancePercent: number;
+  /** New venues start with the balance due this many days before the event, and the limits owners pick theirs between. */
+  balanceDueDays: number;
+  minBalanceDueDays: number;
+  maxBalanceDueDays: number;
+  /** New venues start with these: a full refund this many days or more before the event, `halfPercent` from `refundHalfDays`. */
+  refundFullDays: number;
+  refundHalfDays: number;
+  halfPercent: number;
+  /** An owner's full-refund days stay between these. */
+  minFullDays: number;
+  maxFullDays: number;
+  /** Unpaid bookings hold the hall this long for the checkout of the advance. */
+  holdMinutes: number;
+  /** How far ahead an event can be, in days. */
+  bookAheadDays: number;
+  maxVenues: number;
+  maxHalls: number;
+  maxPackages: number;
+  maxAddOns: number;
 }
 
 /** What Ruxstar sets for PG and hostel stays. Owners can only make the refund rule stricter. */
@@ -1100,7 +1137,18 @@ export interface LedgerEntryDoc {
   bucket: "pending" | "withdrawable";
   signedPaise: number;
   source: {
-    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "payout";
+    type:
+      | "pod_order"
+      | "event_order"
+      | "coaching_order"
+      | "turf_booking"
+      | "stay_reservation"
+      | "shop_order"
+      | "gig_order"
+      | "salon_booking"
+      | "clinic_booking"
+      | "hall_booking"
+      | "payout";
     id: ObjectId;
   };
   at: Date;
@@ -1196,7 +1244,7 @@ export interface EventOrderDoc extends Stamped {
 
 export type InvoiceKind = "tax_invoice" | "bill_of_supply" | "credit_note";
 /** Modules with GST rules. `turf` and `ecommerce` have defaults ready for when they are built. */
-export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic";
+export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic" | "halls";
 
 /** A rate for one module, or for one product or kind of business in it. Units priced at or below `lowRate.upTo` use its rate. */
 export interface GstRate {
@@ -1278,7 +1326,7 @@ export interface InvoiceDoc extends Stamped {
   role: "supply" | "fee";
   module: GstModule;
   source: {
-    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking";
+    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking";
     id: ObjectId;
     orderNo: number;
   };
@@ -1908,6 +1956,233 @@ export interface ApptBookingDoc extends Stamped {
   invoices?: InvoiceRefDoc[];
 }
 
+/** A hall is booked for a date and a session: the morning, the evening, or the whole day (both halves). */
+export type HallSession = "morning" | "evening" | "full_day";
+export type HallHalf = "am" | "pm";
+export type HallActor = "customer" | "vendor" | "staff" | "system";
+
+export type HallAmenity =
+  | "parking"
+  | "valet"
+  | "air_conditioning"
+  | "power_backup"
+  | "wheelchair"
+  | "lift"
+  | "stage"
+  | "sound_system"
+  | "dining_hall"
+  | "kitchen"
+  | "bridal_room"
+  | "guest_rooms"
+  | "lawn"
+  | "wifi";
+
+/** One session a hall offers: its clock times in India and its price, with a Saturday and Sunday price if it differs. */
+export interface HallSessionPrice {
+  session: HallSession;
+  start: string;
+  end: string;
+  price: number;
+  weekendPrice: number | null;
+}
+
+/** A package customers pick at booking: the hall alone, or catering by the plate. Bookings keep a copy of the one they picked. */
+export interface HallPackage {
+  id: ObjectId;
+  kind: "hall_only" | "catering";
+  name: string;
+  /** Catering only; null for hall only. */
+  food: "veg" | "non_veg" | "both" | null;
+  platePrice: number | null;
+  minPlates: number | null;
+  menu: string | null;
+  status: "live" | "paused";
+  order: number;
+}
+
+/** Something extra at a flat price, once per booking: decoration, a DJ, rooms for the family. */
+export interface HallAddOn {
+  id: ObjectId;
+  name: string;
+  description: string | null;
+  price: number;
+  status: "live" | "paused";
+  order: number;
+}
+
+/** A function hall or banquet venue at one address, with its halls, packages and add-ons, and its own payment and refund terms. */
+export interface HallVenueDoc extends Stamped {
+  _id: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  businessName: string;
+  name: string;
+  description: string | null;
+  venue: { address: string; city: string; pincode: string | null; point: { lat: number; lng: number } | null };
+  /** The venue's city in lower case, for the listing. */
+  city: string;
+  amenities: HallAmenity[];
+  photos: BusinessPhoto[];
+  packages: HallPackage[];
+  addOns: HallAddOn[];
+  /** The share of a booking paid online up front, within Ruxstar's limits. */
+  advancePercent: number;
+  /** The balance is due this many days before the event. */
+  balanceDueDays: number;
+  /** This venue's refund tiers in days, within Ruxstar's limits. Each booking keeps the ones it was booked under. */
+  refunds: { fullDays: number; halfDays: number };
+  /** The largest floating capacity and the lowest session price among its live halls, kept for the listing. */
+  capacity: number;
+  priceFrom: number | null;
+  status: "draft" | "live" | "removed";
+  publishedAt: Date | null;
+  removal: { actorId: ObjectId; reason: string; at: Date } | null;
+}
+
+/** One hall at a venue: its capacity and the sessions it is booked in. */
+export interface HallDoc extends Stamped {
+  _id: ObjectId;
+  venueId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  name: string;
+  description: string | null;
+  photos: BusinessPhoto[];
+  seated: number;
+  floating: number;
+  sessions: HallSessionPrice[];
+  /** `paused`: shown but not bookable. `removed`: deleted by the owner, kept for old bookings. */
+  status: "live" | "paused" | "removed";
+  order: number;
+}
+
+/**
+ * Half a day of one hall that isn't free: held for a checkout, booked, or blocked by the venue. A morning takes the `am` half,
+ * an evening the `pm` half and a full day both. The unique hall, day and half is what stops two bookings overlapping.
+ */
+export interface HallSlotDoc {
+  _id: ObjectId;
+  hallId: ObjectId;
+  venueId: ObjectId;
+  businessId: ObjectId;
+  /** YYYY-MM-DD in India. */
+  day: string;
+  half: HallHalf;
+  /** The session booked or blocked, which may take both halves. */
+  session: HallSession;
+  status: "held" | "booked" | "blocked";
+  bookingId: ObjectId | null;
+  holdUntil: Date | null;
+  note: string | null;
+  by: ObjectId | null;
+  createdAt: Date;
+}
+
+export type HallBookingStatus = "awaiting_payment" | "confirmed" | "cancelled";
+
+/** One online payment on a booking: the advance (or everything, when the event is too near), then the balance. */
+export interface HallPaymentDoc {
+  kind: "advance" | "balance" | "full";
+  gatewayOrderId: string;
+  sessionId: string;
+  amount: number;
+  /** What of `amount` is the venue's share. */
+  vendorPart: number;
+  paymentId: string | null;
+  paidAt: Date | null;
+  createdAt: Date;
+}
+
+/**
+ * A hall booked for one date and session, with a package and add-ons. The advance is paid online at booking and the balance
+ * online before the event. Refunded by the venue's day tiers when the customer cancels, or doesn't pay the balance and the
+ * venue cancels, and in full when the venue or Ruxstar cancels; the venue's share waits until the event ends.
+ */
+export interface HallBookingDoc extends Stamped {
+  _id: ObjectId;
+  orderNo: number;
+  venueId: ObjectId;
+  hallId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  customerId: ObjectId;
+  customerName: string;
+  venueName: string;
+  hallName: string;
+  businessName: string;
+  day: string;
+  session: HallSession;
+  halves: HallHalf[];
+  startAt: Date;
+  endAt: Date;
+  guests: number | null;
+  package: { id: ObjectId; kind: HallPackage["kind"]; name: string; food: HallPackage["food"]; platePrice: number | null; plates: number; menu: string | null } | null;
+  addOns: { id: ObjectId; name: string; price: number }[];
+  note: string | null;
+  price: {
+    hall: number;
+    catering: number;
+    addOns: number;
+    items: number;
+    platformFee: number;
+    total: number;
+    commissionBps: number;
+    commission: number;
+    discount?: number;
+    coupon?: { id: ObjectId; code: string; fundedBy: "ruxstar" | "vendor" } | null;
+  };
+  /** Paise: the venue's share and Ruxstar's, of `price.total`. */
+  vendorShare: number;
+  ruxstarShare: number;
+  /** What is paid online up front (the platform fee and the advance share of the rest) and what later; the balance is 0 when it's all up front. */
+  advance: number;
+  balance: number;
+  /** When the balance must be paid by; null when it's all up front. */
+  balanceDueAt: Date | null;
+  refundRule: { fullDays: number; halfDays: number; halfPercent: number };
+  status: HallBookingStatus;
+  timeline: { status: HallBookingStatus | "balance_paid"; at: Date; by: HallActor }[];
+  payments: HallPaymentDoc[];
+  /** Paise paid so far, and what of it is the venue's. */
+  paid: number;
+  vendorPaid: number;
+  holdUntil: Date | null;
+  /** Balance reminders sent, once each. */
+  reminders: { kind: "due_soon" | "due"; at: Date }[];
+  refunds: { refundId: string; gatewayOrderId: string; amount: number; reason: string; by: HallActor; status: "pending" | "done"; at: Date }[];
+  cancellation: { by: HallActor; actorId: ObjectId | null; reason: string; percent: number; refund: number; vendorBack: number; unpaidBalance: boolean; at: Date } | null;
+  reason: string | null;
+  /** When the venue's share moves to withdrawable: the end, while it's paid and not settled. */
+  releaseAt: Date | null;
+  releasedAt: Date | null;
+  invoices?: InvoiceRefDoc[];
+}
+
+/** A customer asking to see a venue before booking. Free; the venue accepts (maybe at another time) or declines. */
+export interface HallVisitDoc extends Stamped {
+  _id: ObjectId;
+  venueId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  customerId: ObjectId;
+  customerName: string;
+  venueName: string;
+  /** Shown to the venue. */
+  phone: string;
+  message: string | null;
+  /** What the customer asked for, and what was agreed when accepted. */
+  asked: { day: string; from: string; to: string };
+  day: string;
+  from: string;
+  to: string;
+  status: "requested" | "accepted" | "declined" | "cancelled";
+  /** True while requested, or accepted and still to come: one open visit per customer and venue. */
+  open?: true;
+  note: string | null;
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+}
+
 /** A facility a PG or hostel can list. Ruxstar keeps the list; inactive ones stay on properties that have them but can't be picked. */
 export interface StayFacilityDoc extends Stamped {
   /** Lower case letters and underscores, for example `power_backup`. Never changes. */
@@ -2512,10 +2787,14 @@ export type TeamPermission =
   | "clinic.bookings"
   | "clinic.block"
   | "clinic.cancel"
-  | "clinic.arrivals";
+  | "clinic.arrivals"
+  | "halls.bookings"
+  | "halls.block"
+  | "halls.cancel"
+  | "halls.visits";
 
 /** Modules whose orders can be reviewed. */
-export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic";
+export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic" | "halls";
 export type ReviewOrderType =
   | "pod_order"
   | "event_order"
@@ -2525,7 +2804,8 @@ export type ReviewOrderType =
   | "shop_order"
   | "gig_order"
   | "salon_booking"
-  | "clinic_booking";
+  | "clinic_booking"
+  | "hall_booking";
 
 /**
  * A customer's review of one finished order at any business (decisions 55 and A6): 1 to 5 stars and an optional note, written
@@ -2547,7 +2827,7 @@ export interface ReviewDoc extends Stamped {
   /** Missing means `pod_order`. */
   orderType?: ReviewOrderType;
   /** The event, course or ground reviewed; null or missing for print. */
-  listing?: { type: "event" | "course" | "ground" | "property" | "product" | "gig" | "place"; id: ObjectId } | null;
+  listing?: { type: "event" | "course" | "ground" | "property" | "product" | "gig" | "place" | "venue"; id: ObjectId } | null;
   /** The whole order when `orderId` is one line of it: a local shop's products are reviewed one by one. */
   parentId?: ObjectId;
   rating: number;
@@ -2911,6 +3191,21 @@ export class Database {
   }
   get apptBookings() {
     return this.db.collection<ApptBookingDoc>("appt_bookings");
+  }
+  get hallVenues() {
+    return this.db.collection<HallVenueDoc>("hall_venues");
+  }
+  get halls() {
+    return this.db.collection<HallDoc>("halls");
+  }
+  get hallSlots() {
+    return this.db.collection<HallSlotDoc>("hall_slots");
+  }
+  get hallBookings() {
+    return this.db.collection<HallBookingDoc>("hall_bookings");
+  }
+  get hallVisits() {
+    return this.db.collection<HallVisitDoc>("hall_visits");
   }
   get turfSports() {
     return this.db.collection<TurfSportDoc>("turf_sports");

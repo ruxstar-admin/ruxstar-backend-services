@@ -17,6 +17,9 @@ import { releaseTurfShares } from "../turf/orders.js";
 import { keptOf } from "../turf/rules.js";
 import { releaseApptShares } from "../appointments/orders.js";
 import { keptOf as apptKept } from "../appointments/rules.js";
+import { releaseHallShares } from "../halls/orders.js";
+import { keptOf as hallKept } from "../halls/rules.js";
+import { bookingWhen } from "../halls/sessions.js";
 import { releaseStayShares } from "../stays/orders.js";
 import { vendorShareOf as stayShare } from "../stays/rules.js";
 import { vendorLeftOf } from "../gigs/rules.js";
@@ -162,8 +165,9 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
       await releaseStayShares(app, db(), { vendorId }, now);
       await releaseShopShares(app, db(), { vendorId }, now);
       await releaseApptShares(app, db(), { vendorId }, now);
+      await releaseHallShares(app, db(), { vendorId }, now);
       await settleDue(app, db(), vendorId, now);
-      const [method, payouts, paid, ledger, holding, tickets, places, slots, stays, stores, gigs, appts, rules] = await Promise.all([
+      const [method, payouts, paid, ledger, holding, tickets, places, slots, stays, stores, gigs, appts, hallBookings, rules] = await Promise.all([
         db().payoutMethods.findOne({ userId: vendorId }),
         db()
           .payouts.find({ vendorId, ...payeeFilter("vendor") })
@@ -218,6 +222,11 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
           .toArray(),
         db()
           .apptBookings.find({ vendorId, releaseAt: { $type: "date" } }, { projection: { orderNo: 1, vendorShare: 1, ruxstarShare: 1, cancellation: 1, releaseAt: 1 } })
+          .sort({ releaseAt: 1 })
+          .limit(20)
+          .toArray(),
+        db()
+          .hallBookings.find({ vendorId, releaseAt: { $type: "date" } }, { projection: { orderNo: 1, paid: 1, vendorPaid: 1, cancellation: 1, releaseAt: 1 } })
           .sort({ releaseAt: 1 })
           .limit(20)
           .toArray(),
@@ -279,6 +288,9 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
           ...appts
             .filter((b) => apptKept(b).vendor > 0)
             .map((b) => ({ orderId: b._id.toHexString(), orderNo: b.orderNo, amount: apptKept(b).vendor, availableAt: b.releaseAt!.toISOString(), held: false })),
+          ...hallBookings
+            .filter((b) => hallKept(b).vendor > 0)
+            .map((b) => ({ orderId: b._id.toHexString(), orderNo: b.orderNo, amount: hallKept(b).vendor, availableAt: b.releaseAt!.toISOString(), held: false })),
         ]
           .sort((a, b) => a.availableAt.localeCompare(b.availableAt))
           .slice(0, 20),
@@ -335,9 +347,9 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
         cursor: request.query.cursor,
         limit: request.query.limit,
       });
-      const ids = (type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "payout") =>
+      const ids = (type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking" | "payout") =>
         items.filter((e) => e.source.type === type).map((e) => e.source.id);
-      const [orders, payouts, eventOrders, coachingOrders, turfBookings, stayReservations, storeOrders, gigOrders, apptBookings] = await Promise.all([
+      const [orders, payouts, eventOrders, coachingOrders, turfBookings, stayReservations, storeOrders, gigOrders, apptBookings, hallBookings] = await Promise.all([
         database.podOrders
           .find(
             { _id: { $in: ids("pod_order") } },
@@ -389,6 +401,12 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
           .find(
             { _id: { $in: [...ids("salon_booking"), ...ids("clinic_booking")] } },
             { projection: { orderNo: 1, module: 1, businessId: 1, businessName: 1, placeName: 1, staffName: 1, services: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
+          )
+          .toArray(),
+        database.hallBookings
+          .find(
+            { _id: { $in: ids("hall_booking") } },
+            { projection: { orderNo: 1, businessId: 1, businessName: 1, venueName: 1, hallName: 1, day: 1, session: 1, startAt: 1, endAt: 1, customerName: 1, "price.total": 1, payments: 1, refunds: 1, invoices: 1 } },
           )
           .toArray(),
       ]);
@@ -517,6 +535,37 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
               refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
               payout: null,
               invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+            },
+          ];
+        }
+        if (entry.source.type === "hall_booking") {
+          const order = hallBookings.find((o) => o._id.equals(entry.source.id));
+          if (!order) return [];
+          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+          // The advance and the balance are paid, and invoiced, apart: `payment:<booking>` and `payment:<booking>:balance`.
+          const balance = kind === "paid" && entry.txnId.endsWith(":balance");
+          const payment = order.payments.filter((p) => p.paidAt).find((p) => (p.kind === "balance") === balance) ?? null;
+          const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
+          const sales = (order.invoices ?? []).filter((r) => r.role === "supply" && r.kind !== "credit_note").sort((a, b) => a.issuedAt.getTime() - b.issuedAt.getTime());
+          const sale = balance ? sales[1] : sales[0];
+          return [
+            {
+              ...base,
+              kind,
+              module: "halls",
+              order: {
+                id: order._id.toHexString(),
+                orderNo: order.orderNo,
+                business: { id: order.businessId.toHexString(), name: order.businessName },
+                label: `${order.venueName}, ${order.hallName}: ${bookingWhen(order)}`,
+                customer: order.customerName,
+                total: order.price.total,
+                paymentId: payment?.paymentId ?? null,
+                paidAt: payment?.paidAt?.toISOString() ?? null,
+              },
+              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
+              payout: null,
+              invoice: kind === "paid" ? (sale ? invoiceRefs([sale])[0]! : null) : invoiceOf(order.invoices, kind, refund?.refundId ?? null),
             },
           ];
         }

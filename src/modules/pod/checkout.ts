@@ -14,6 +14,7 @@ import { syncShopPayment } from "../shop/orders.js";
 import { syncEventPayment } from "../events/orders.js";
 import { syncGigPayment } from "../gigs/orders.js";
 import { syncApptPayment } from "../appointments/orders.js";
+import { syncHallPayment } from "../halls/orders.js";
 import { checkoutTokenValid, fileLinkValid, photoLinkValid, rupees, signingKey, syncPayment, withOrder } from "./orders.js";
 
 const Params = Strict({ id: ObjectIdString });
@@ -190,6 +191,8 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
       if (gig) await syncGigPayment(app, db(), gig);
       const appt = tickets || place || slots || stay || store || gig ? null : await db().apptBookings.findOne({ "payment.gatewayOrderId": gatewayOrderId });
       if (appt) await syncApptPayment(app, db(), appt);
+      const hall = tickets || place || slots || stay || store || gig || appt ? null : await db().hallBookings.findOne({ "payments.gatewayOrderId": gatewayOrderId });
+      if (hall) await syncHallPayment(app, db(), hall);
     }
     return { ok: true };
   });

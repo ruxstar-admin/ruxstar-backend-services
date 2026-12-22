@@ -9,6 +9,8 @@ import type {
   GstModule,
   GstRules,
   GstSeller,
+  HallBookingDoc,
+  HallPaymentDoc,
   InvoiceDoc,
   InvoiceKind,
   InvoiceLineDoc,
@@ -20,6 +22,8 @@ import type {
   TurfBookingDoc,
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
+import { supplyPartOf } from "../halls/rules.js";
+import { bookingWhen } from "../halls/sessions.js";
 import { allocate } from "../turf/rules.js";
 import { whenText } from "../turf/slots.js";
 import { bpsAt, financialYear, gstRules, gstSeller, nextInvoiceNumber, rateFor, STATE_CODES, stateOfGstin, stateOfPlace, taxOf } from "./gst.js";
@@ -61,6 +65,8 @@ interface Context {
   platformFee: number;
   /** A Ruxstar coupon: the customer paid this much less and Ruxstar paid it to the seller. */
   ruxstarDiscount: number;
+  /** An order paid in parts gets a sale invoice for each; every part after the first is keyed by this. */
+  part?: string;
 }
 
 const party = (p: Omit<InvoiceParty, "stateCode">): InvoiceParty => ({ ...p, stateCode: p.state ? (STATE_CODES[p.state] ?? null) : null });
@@ -153,6 +159,7 @@ async function remember(db: Database, type: SourceType, id: ObjectId, refs: Invo
   else if (type === "shop_order") await db.shopOrders.updateOne({ _id: id }, update, { session });
   else if (type === "gig_order") await db.gigOrders.updateOne({ _id: id }, update, { session });
   else if (type === "salon_booking" || type === "clinic_booking") await db.apptBookings.updateOne({ _id: id }, update, { session });
+  else if (type === "hall_booking") await db.hallBookings.updateOne({ _id: id }, update, { session });
   else await db.eventOrders.updateOne({ _id: id }, update, { session });
 }
 
@@ -204,7 +211,7 @@ async function issue(db: Database, ctx: Context, session: ClientSession): Promis
     ];
     docs.push({
       _id: new ObjectId(),
-      key: `${ctx.source.type}:${ctx.source.id.toHexString()}:supply`,
+      key: `${ctx.source.type}:${ctx.source.id.toHexString()}:supply${ctx.part ? `:${ctx.part}` : ""}`,
       kind,
       ...(await number(db, issuer, kind, ctx.businessId, now, session)),
       issuer,
@@ -486,6 +493,81 @@ export async function invoiceApptBooking(db: Database, booking: ApptBookingDoc, 
         }),
       platformFee: booking.price.platformFee,
       ruxstarDiscount: booking.price.coupon?.fundedBy === "ruxstar" ? discount : 0,
+    },
+    session,
+  );
+}
+
+/**
+ * A hall booking is invoiced as each payment arrives: the advance for its share of the sale with the platform fee, the
+ * balance for the rest. A booking paid in full up front gets one invoice like any order.
+ */
+export async function invoiceHallBooking(db: Database, booking: HallBookingDoc, payment: HallPaymentDoc, session: ClientSession): Promise<InvoiceRefDoc[]> {
+  const business = await db.businesses.findOne({ _id: booking.businessId }, { session });
+  const venue = await db.hallVenues.findOne({ _id: booking.venueId }, { session, projection: { venue: 1 } });
+  const customer = await db.users.findOne({ _id: booking.customerId }, { session, projection: { name: 1 } });
+  // A hall, its catering and extras are supplied where the venue is.
+  const state = stateOfPlace(venue?.venue.city, venue?.venue.pincode) ?? business?.location?.state ?? null;
+  const discount = booking.price.discount ?? 0;
+  const vendorFunded = booking.price.coupon?.fundedBy === "vendor";
+  const value = supplyPartOf(booking, payment.kind);
+  const paying = payment.amount - (payment.kind === "balance" ? 0 : booking.price.platformFee);
+  const when = bookingWhen(booking);
+  const label = payment.kind === "advance" ? "Advance: " : payment.kind === "balance" ? "Balance: " : "";
+  return issue(
+    db,
+    {
+      module: "halls",
+      source: { type: "hall_booking", id: booking._id, orderNo: booking.orderNo },
+      business,
+      businessId: booking.businessId,
+      businessName: business?.name ?? booking.businessName,
+      vendorId: booking.vendorId,
+      customerId: booking.customerId,
+      buyer: party({ name: customer?.name ?? booking.customerName, legalName: null, gstin: null, address: null, state: null }),
+      supplyState: state,
+      feeState: null,
+      lines: (rules) => {
+        const base = rateFor(rules, null);
+        const catering = rateFor(rules, "catering");
+        const pkg = booking.package;
+        const full: { description: string; rate: typeof base; quantity: number; unitPrice: number }[] = [
+          { description: `${booking.hallName}, ${booking.venueName}: ${when}`, rate: base, quantity: 1, unitPrice: booking.price.hall },
+          ...(pkg && pkg.kind === "catering" && booking.price.catering > 0
+            ? [{ description: `Catering: ${pkg.name}, ${pkg.plates} plates`, rate: catering, quantity: pkg.plates, unitPrice: pkg.platePrice ?? 0 }]
+            : []),
+          ...booking.addOns.map((a) => ({ description: a.name, rate: base, quantity: 1, unitPrice: a.price })),
+        ];
+        const worth = full.map((l) => l.quantity * l.unitPrice);
+        if (payment.kind === "full") {
+          const offs = allocate(vendorFunded ? discount : 0, worth);
+          return full.map((l, i) => ({
+            description: l.description,
+            code: l.rate.code,
+            codeKind: l.rate.codeKind,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            discount: offs[i]!,
+            value: worth[i]! - offs[i]!,
+            rateBps: bpsAt(l.rate, l.unitPrice),
+          }));
+        }
+        // A part payment covers its share of every line.
+        const parts = allocate(value, worth);
+        return full.map((l, i) => ({
+          description: `${label}${l.description}`,
+          code: l.rate.code,
+          codeKind: l.rate.codeKind,
+          quantity: 1,
+          unitPrice: parts[i]!,
+          discount: 0,
+          value: parts[i]!,
+          rateBps: bpsAt(l.rate, l.unitPrice),
+        }));
+      },
+      platformFee: payment.kind === "balance" ? 0 : booking.price.platformFee,
+      ruxstarDiscount: booking.price.coupon?.fundedBy === "ruxstar" ? Math.max(0, value - paying) : 0,
+      ...(payment.kind === "balance" ? { part: "balance" } : {}),
     },
     session,
   );

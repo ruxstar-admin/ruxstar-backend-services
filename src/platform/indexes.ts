@@ -2,7 +2,7 @@ import { MongoBulkWriteError } from "mongodb";
 import type { Database, ModuleSettingsDoc, SwitchableModule } from "./db.js";
 import { stamp } from "./db.js";
 
-export const SWITCHABLE_MODULES: readonly SwitchableModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "delivery", "ledger"];
+export const SWITCHABLE_MODULES: readonly SwitchableModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "delivery", "ledger"];
 /** Notifications are deleted after this many days. */
 export const NOTIFICATION_DAYS = 90;
 
@@ -357,6 +357,37 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.apptBookings.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
     db.apptBookings.createIndex({ vendorId: 1, releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
     db.apptBookings.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),
+    // Function halls: venues for the listing (by city or capacity), the owner's and the console's lists; halls in their venue's
+    // order; one document per hall, day and half, which is what stops double bookings; bookings by customer, venue and hall,
+    // by any of their payments, plus the timers (holds, balances due, shares due, refunds to retry); and one open visit per
+    // customer and venue.
+    db.hallVenues.createIndex({ status: 1, publishedAt: -1, _id: -1 }),
+    db.hallVenues.createIndex({ status: 1, city: 1, publishedAt: -1, _id: -1 }),
+    db.hallVenues.createIndex({ businessId: 1, createdAt: 1 }),
+    db.hallVenues.createIndex({ createdAt: -1, _id: -1 }),
+    db.hallVenues.createIndex({ "packages.id": 1 }),
+    db.hallVenues.createIndex({ "addOns.id": 1 }),
+    db.halls.createIndex({ venueId: 1, order: 1 }),
+    db.hallSlots.createIndex({ hallId: 1, day: 1, half: 1 }, { unique: true }),
+    db.hallSlots.createIndex({ venueId: 1, day: 1 }),
+    db.hallSlots.createIndex({ bookingId: 1 }, { partialFilterExpression: { bookingId: { $type: "objectId" } } }),
+    db.hallBookings.createIndex({ orderNo: 1 }, { unique: true }),
+    db.hallBookings.createIndex({ "payments.gatewayOrderId": 1 }, { unique: true, partialFilterExpression: { "payments.gatewayOrderId": { $type: "string" } } }),
+    db.hallBookings.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
+    db.hallBookings.createIndex({ customerId: 1, status: 1, endAt: 1 }),
+    db.hallBookings.createIndex({ venueId: 1, createdAt: -1, _id: -1 }),
+    db.hallBookings.createIndex({ venueId: 1, day: 1 }),
+    db.hallBookings.createIndex({ venueId: 1, status: 1, endAt: 1 }),
+    db.hallBookings.createIndex({ hallId: 1, status: 1, endAt: 1 }),
+    db.hallBookings.createIndex({ status: 1, holdUntil: 1 }),
+    db.hallBookings.createIndex({ status: 1, balanceDueAt: 1 }, { partialFilterExpression: { balanceDueAt: { $type: "date" } } }),
+    db.hallBookings.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.hallBookings.createIndex({ vendorId: 1, releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.hallBookings.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),
+    db.hallBookings.createIndex({ createdAt: -1 }),
+    db.hallVisits.createIndex({ venueId: 1, customerId: 1 }, { unique: true, partialFilterExpression: { open: true } }),
+    db.hallVisits.createIndex({ venueId: 1, createdAt: -1, _id: -1 }),
+    db.hallVisits.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
     // GST documents: one per order part or refund, numbers unique per series, an order's documents, and the lists for
     // customers, vendors (all businesses or one) and the console (everything, one kind, or found by number or order),
     // each also by module. The `from`/`to` filters are ranges on `issuedAt`, the sort key, so they use the same indexes.

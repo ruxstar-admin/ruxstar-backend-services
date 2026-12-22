@@ -279,6 +279,46 @@ export function lineOf(e: Entry, refs: Refs): string {
       return d.price ? "Changed a service's price" : "Changed a service";
     case "appt_service.delete":
       return `Removed the service ${String(d.name?.from ?? "")}`;
+    case "hall_booking.cancel":
+      return `Cancelled booking ${no}${reason}`;
+    case "hall_booking.cancel_unpaid":
+      return `Cancelled booking ${no} for the unpaid balance${reason}`;
+    case "hall_date.block":
+      return `Blocked ${String(d.day?.to ?? "a date")} (${String(d.session?.to ?? "").replace("_", " ")})${typeof d.note?.to === "string" ? `: ${d.note.to}` : ""}`;
+    case "hall_date.unblock":
+      return `Unblocked ${String(d.day?.to ?? "a date")} (${String(d.session?.to ?? "").replace("_", " ")})`;
+    case "hall_venue.create":
+      return `Added the venue ${String(d.name?.to ?? "")}`;
+    case "hall_venue.update":
+      return "Changed a venue";
+    case "hall_venue.publish":
+      return "Published a venue";
+    case "hall_venue.delete":
+      return "Deleted a draft venue";
+    case "hall_venue.take_down":
+      return `Ruxstar took down a venue${reason}`;
+    case "hall.create":
+      return `Added the hall ${String(d.name?.to ?? "")}`;
+    case "hall.update":
+      return d.sessions ? "Changed a hall's sessions or prices" : "Changed a hall";
+    case "hall.delete":
+      return `Removed the hall ${String(d.name?.from ?? "")}`;
+    case "hall_package.create":
+      return `Added the package ${String(d.package?.to ?? "")}`;
+    case "hall_package.update":
+      return "Changed a package";
+    case "hall_package.delete":
+      return `Removed the package ${String(d.package?.from ?? "")}`;
+    case "hall_add_on.create":
+      return `Added the add-on ${String(d.addOn?.to ?? "")}`;
+    case "hall_add_on.update":
+      return "Changed an add-on";
+    case "hall_add_on.delete":
+      return `Removed the add-on ${String(d.addOn?.from ?? "")}`;
+    case "hall_visit.accept":
+      return d.when ? `Accepted a site visit, moved to ${String(d.when.to)}` : "Accepted a site visit";
+    case "hall_visit.decline":
+      return "Declined a site visit";
     default:
       return "Made a change";
   }
@@ -287,7 +327,7 @@ export function lineOf(e: Entry, refs: Refs): string {
 async function present(db: Database, business: { _id: ObjectId; ownerId: ObjectId }, items: Entry[]): Promise<ActivityEntry[]> {
   const targets = (type: string) => items.flatMap((e) => (e.target.type === type && typeof e.target.id !== "string" ? [e.target.id] : []));
   const actorIds = items.flatMap((e) => (e.actor.id ? [e.actor.id] : []));
-  const [orders, tickets, enrolments, bookings, reservations, storeOrders, gigOrders, appointments, coupons, places, crew] = await Promise.all([
+  const [orders, tickets, enrolments, bookings, reservations, storeOrders, gigOrders, appointments, hallBookings, coupons, places, crew] = await Promise.all([
     db.podOrders.find({ _id: { $in: targets("pod_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.eventOrders.find({ _id: { $in: targets("event_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.coachingOrders.find({ _id: { $in: targets("coaching_order") } }, { projection: { orderNo: 1 } }).toArray(),
@@ -296,6 +336,7 @@ async function present(db: Database, business: { _id: ObjectId; ownerId: ObjectI
     db.shopOrders.find({ _id: { $in: targets("shop_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.gigOrders.find({ _id: { $in: targets("gig_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.apptBookings.find({ _id: { $in: targets("appt_booking") } }, { projection: { orderNo: 1 } }).toArray(),
+    db.hallBookings.find({ _id: { $in: targets("hall_booking") } }, { projection: { orderNo: 1 } }).toArray(),
     db.coupons.find({ _id: { $in: targets("coupon") } }, { projection: { code: 1 } }).toArray(),
     db.employments.find({ _id: { $in: targets("employment") }, businessId: business._id }, { projection: { userId: 1 } }).toArray(),
     db.employments.find({ businessId: business._id, userId: { $in: actorIds } }, { projection: { userId: 1 } }).toArray(),
@@ -309,7 +350,7 @@ async function present(db: Database, business: { _id: ObjectId; ownerId: ObjectI
     return u?.name || (u?.username ? `@${u.username}` : "Someone");
   };
   const refs: Refs = {
-    orders: new Map([...orders, ...tickets, ...enrolments, ...bookings, ...reservations, ...storeOrders, ...gigOrders, ...appointments].map((o) => [o._id.toHexString(), o.orderNo])),
+    orders: new Map([...orders, ...tickets, ...enrolments, ...bookings, ...reservations, ...storeOrders, ...gigOrders, ...appointments, ...hallBookings].map((o) => [o._id.toHexString(), o.orderNo])),
     coupons: new Map(coupons.map((c) => [c._id.toHexString(), c.code])),
     people: new Map(places.map((p) => [p._id.toHexString(), nameOf(p.userId)])),
   };
