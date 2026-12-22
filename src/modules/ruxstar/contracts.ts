@@ -91,6 +91,24 @@ export const ApptRules = Strict(
   { description: "The salon or clinic module only" },
 );
 
+export const GymRules = Strict(
+  {
+    holdMinutes: Type.Integer({ minimum: 5, maximum: 60, description: "An unpaid membership waits this long for the checkout" }),
+    startAheadDays: Type.Integer({ minimum: 0, maximum: 90, description: "How far ahead a membership can start, in days from today" }),
+    freezeLeadDays: Type.Integer({ minimum: 0, maximum: 14, description: "A freeze starts at least this many days from today" }),
+    maxFreezeDays: Type.Integer({ minimum: 0, maximum: 180, description: "The most freeze days a gym can give with one plan" }),
+    maxTrialDays: Type.Integer({ minimum: 1, maximum: 30, description: "The longest a trial can be" }),
+    reminderDays: Type.Array(Type.Integer({ minimum: 1, maximum: 30 }), {
+      maxItems: 5,
+      uniqueItems: true,
+      description: "Members of month plans hear this many days before their membership ends; they also hear once it has ended",
+    }),
+    maxGyms: Type.Integer({ minimum: 1, maximum: 100, description: "Gyms per business" }),
+    maxTrainers: Type.Integer({ minimum: 0, maximum: 100, description: "Trainers per gym" }),
+  },
+  { description: "The gym module only" },
+);
+
 export const StaysRules = Strict(
   {
     refundDays: Type.Integer({ minimum: 0, maximum: 60, description: "A full refund when the customer cancels at least this many days before move-in. Properties can only be stricter" }),
@@ -210,6 +228,7 @@ export const ModuleSettings = Strict({
   gigsRules: Nullable(GigsRules),
   salonRules: Nullable(ApptRules),
   clinicRules: Nullable(ApptRules),
+  gymRules: Nullable(GymRules),
   permissionCatalog: Type.Array(Type.String()),
   updatedAt: DateTime,
 });
@@ -283,6 +302,13 @@ export const ModuleSettingsPatch = Strict(
         additionalProperties: false,
         minProperties: 1,
         description: "Clinics only. Send only what changes. A clinic outside new refund limits is held to them from its next appointment; appointments made keep their rule.",
+      }),
+    ),
+    gymRules: Type.Optional(
+      Type.Partial(GymRules, {
+        additionalProperties: false,
+        minProperties: 1,
+        description: "Gyms only. Send only what changes. Memberships bought keep their plan's freeze days; plans outside new limits keep selling until edited.",
       }),
     ),
   },
@@ -368,6 +394,7 @@ const statsModule = (description: string) =>
       Type.Literal("gigs"),
       Type.Literal("salon"),
       Type.Literal("clinic"),
+      Type.Literal("gym"),
       Type.Literal("delivery"),
     ],
     { description },
@@ -412,8 +439,8 @@ const StatsModuleBlock = Strict({
     Strict(
       {
         kind: Type.Union(
-          [Type.Literal("event"), Type.Literal("course"), Type.Literal("ground"), Type.Literal("property"), Type.Literal("product"), Type.Literal("gig"), Type.Literal("place")],
-          { description: "What the module lists: events, courses, grounds, PG / hostel properties, shop products, freelancers' gigs, or salons and clinics (place)" },
+          [Type.Literal("event"), Type.Literal("course"), Type.Literal("ground"), Type.Literal("property"), Type.Literal("product"), Type.Literal("gig"), Type.Literal("place"), Type.Literal("gym")],
+          { description: "What the module lists: events, courses, grounds, PG / hostel properties, shop products, freelancers' gigs, salons and clinics (place), or gyms" },
         ),
         live: counted("Published listings, past events included"),
         takenDown: counted("Taken down by the Ruxstar team (events: cancelled by staff)"),
@@ -429,7 +456,7 @@ const StatsModuleBlock = Strict({
         open: counted(
           "Still under way. Print and shop: paid and not yet delivered or cancelled. Events: confirmed ticket orders for events that " +
             "haven't ended. Coaching: confirmed batch enrolments in batches still running. Turf: confirmed bookings with a slot still to " +
-            "come. Stays: reservations confirmed or moved in. Freelancers: paid and not yet completed or cancelled. Delivery: trips offered, accepted or picked up.",
+            "come. Stays: reservations confirmed or moved in. Freelancers: paid and not yet completed or cancelled. Gyms: memberships confirmed and not yet ended. Delivery: trips offered, accepted or picked up.",
         ),
       },
       { description: "Orders and bookings. Needs orders.view." },

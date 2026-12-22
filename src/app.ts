@@ -31,6 +31,7 @@ import staysCheckout from "./modules/stays/checkout.js";
 import shopCheckout from "./modules/shop/checkout.js";
 import gigsCheckout from "./modules/gigs/checkout.js";
 import apptCheckout from "./modules/appointments/checkout.js";
+import gymCheckout from "./modules/gym/checkout.js";
 import chatPhotoLinks from "./modules/social/chat-photo-links.js";
 import supportPhotoLinks from "./modules/support/photo-links.js";
 import { registerAuth } from "./platform/auth.js";
@@ -195,6 +196,7 @@ export async function buildApp({
   await app.register(shopCheckout);
   await app.register(gigsCheckout);
   await app.register(apptCheckout);
+  await app.register(gymCheckout);
   await app.register(chatPhotoLinks);
   await app.register(kycPhotoLinks);
   await app.register(supportPhotoLinks);

@@ -50,6 +50,9 @@ export const TeamPermission = Type.Union(
     Type.Literal("clinic.block"),
     Type.Literal("clinic.cancel"),
     Type.Literal("clinic.arrivals"),
+    Type.Literal("gym.members"),
+    Type.Literal("gym.checkin"),
+    Type.Literal("gym.cancel"),
   ],
   { description: "What the owner lets this person do at the business. Each kind of business offers its own; GET its team lists them" },
 );

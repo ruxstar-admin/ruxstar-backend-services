@@ -6,6 +6,7 @@ import delivery from "./delivery/index.js";
 import employment from "./employment/index.js";
 import events from "./events/index.js";
 import gigs from "./gigs/index.js";
+import gym from "./gym/index.js";
 import kyc from "./kyc/index.js";
 import notifications from "./notifications/index.js";
 import pod from "./pod/index.js";
@@ -17,7 +18,7 @@ import support from "./support/index.js";
 import turf from "./turf/index.js";
 import vendor from "./vendor/index.js";
 
-/** The 19 resources, each mounted at `/v1/<name>`. A module is added here once it has routes. */
+/** The 20 resources, each mounted at `/v1/<name>`. A module is added here once it has routes. */
 export const RESOURCES = [
   "account",
   "kyc",
@@ -33,6 +34,7 @@ export const RESOURCES = [
   "gigs",
   "salon",
   "clinic",
+  "gym",
   "employment",
   "delivery",
   "ledger",
@@ -57,6 +59,7 @@ const MODULES: Partial<Record<Resource, FastifyPluginAsync>> = {
   gigs,
   salon: apptRoutes("salon") as FastifyPluginAsync,
   clinic: apptRoutes("clinic") as FastifyPluginAsync,
+  gym,
   employment,
   delivery,
   support,

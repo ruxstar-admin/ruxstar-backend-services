@@ -12,6 +12,7 @@ export const CATEGORIES: readonly { module: BusinessModule; label: string; descr
   { module: "gigs", label: "Freelancers", description: "Design, editing, writing and other work sold as fixed packages" },
   { module: "salon", label: "Salon & spa", description: "Hair, beauty, grooming and spa services booked by appointment" },
   { module: "clinic", label: "Hospitals & clinics", description: "Doctor consultations booked by appointment" },
+  { module: "gym", label: "Gyms & fitness", description: "Memberships, day passes and trials, with check-in at the desk" },
 ];
 
 export const BUSINESS_TYPES = [
@@ -41,6 +42,8 @@ export const BUSINESS_TYPES = [
   "dental",
   "hospital",
   "diagnostic",
+  "gym",
+  "fitness_studio",
 ] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
@@ -287,6 +290,24 @@ export const TYPES: readonly {
     namePlaceholder: "e.g. Precision Diagnostics",
     detailHint: "The name patients know your centre by. Doctors, consultations and hours come after this step.",
   },
+  {
+    id: "gym",
+    module: "gym",
+    label: "Gym",
+    description: "Weights, cardio and training, sold as memberships",
+    examples: "Gym, health club, CrossFit box",
+    namePlaceholder: "e.g. Iron Temple Fitness",
+    detailHint: "The name members know your gym by. Plans, trainers and hours come after this step.",
+  },
+  {
+    id: "fitness_studio",
+    module: "gym",
+    label: "Fitness studio",
+    description: "Yoga, Zumba, Pilates and group classes, sold as memberships",
+    examples: "Yoga studio, dance fitness, Pilates studio",
+    namePlaceholder: "e.g. Flow Yoga Studio",
+    detailHint: "The name members know your studio by. Plans, trainers and hours come after this step.",
+  },
 ];
 
 export const typeOf = (id: BusinessType) => TYPES.find((t) => t.id === id)!;
@@ -301,6 +322,7 @@ export const DEFAULT_TYPE: Record<BusinessModule, BusinessType> = {
   gigs: "freelancer",
   salon: "salon",
   clinic: "clinic",
+  gym: "gym",
 };
 
 const APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];

@@ -81,12 +81,13 @@ export const StaffCreateCouponBody = Strict({
         Type.Literal("gigs"),
         Type.Literal("salon"),
         Type.Literal("clinic"),
+        Type.Literal("gym"),
       ]),
       {
         minItems: 1,
         uniqueItems: true,
         description:
-          "Where it works: print orders, event tickets, coaching enrolments, turf bookings, PG and hostel reservations, local shop orders, freelance orders, salon and clinic appointments, or any of them. Print only when left out",
+          "Where it works: print orders, event tickets, coaching enrolments, turf bookings, PG and hostel reservations, local shop orders, freelance orders, salon and clinic appointments, gym memberships, or any of them. Print only when left out",
       },
     ),
   ),
@@ -98,7 +99,7 @@ export const VendorCreateCouponBody = Strict({
     minItems: 1,
     maxItems: 20,
     uniqueItems: true,
-    description: "Your print shops, events, coaching, turf, stays, local shop, freelancer, salon and clinic businesses it works at",
+    description: "Your print shops, events, coaching, turf, stays, local shop, freelancer, salon, clinic and gym businesses it works at",
   }),
 });
 export type CreateCouponBody = Static<typeof StaffCreateCouponBody> & { businessIds?: string[] };

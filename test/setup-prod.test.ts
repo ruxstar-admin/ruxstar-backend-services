@@ -9,7 +9,7 @@ import { DEFAULT_SLA_HOURS, SLA_SETTING } from "../src/modules/support/tickets.j
 import { DEFAULT_SPORTS } from "../src/modules/turf/rules.js";
 import { Database, stamp } from "../src/platform/db.js";
 import { seedModuleSettings, SWITCHABLE_MODULES } from "../src/platform/indexes.js";
-import { startStack, type Stack } from "./helpers.js";
+import { indexBuilder, startStack, type Stack } from "./helpers.js";
 
 const ADMIN: AdminInput = { phone: "+919876543210", name: "Asha  Rao", username: "asha.rao", password: "harvest2026", email: " Asha@Example.com " };
 /** The stack's own database, named the way `--db` would name it, so the app can sign the admin in. */
@@ -18,15 +18,21 @@ const SLOW = 90_000;
 
 describe("setting up the production database", () => {
   let stack: Stack;
+  /** The script builds every index at once, as on Atlas with its long setup limit. */
+  let builder: Database;
   beforeAll(async () => {
     stack = await startStack();
+    builder = indexBuilder(stack.mongoUri, DB);
   });
-  afterAll(() => stack?.stop());
+  afterAll(async () => {
+    await builder?.close();
+    await stack?.stop();
+  });
   beforeEach(async () => {
     await stack.db.db.dropDatabase();
   });
 
-  async function setup(options: Partial<SetupOptions> = {}, input: AdminInput = ADMIN, db: Database = stack.db) {
+  async function setup(options: Partial<SetupOptions> = {}, input: AdminInput = ADMIN, db: Database = builder) {
     const lines: string[] = [];
     const result = await setupProd(db, input, { apply: false, resume: false, dbName: DB, log: (line) => lines.push(line), ...options });
     return { ...result, lines };
@@ -124,7 +130,7 @@ describe("setting up the production database", () => {
       expect(access.permissions).toEqual(PERMISSIONS.map((p) => p.key));
 
       const modules = (await get("/modules")).json().data as { module: string; live: boolean; signupsOpen: boolean; updatedAt: string }[];
-      expect(modules.map((m) => m.module)).toEqual(["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "delivery", "ledger"]);
+      expect(modules.map((m) => m.module)).toEqual(["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "gym", "delivery", "ledger"]);
       expect(modules.every((m) => !m.live && !m.signupsOpen)).toBe(true);
       const gst = (await get("/gst")).json().data as { seller: { updatedAt: string | null }; modules: { updatedAt: string | null }[] };
       expect(gst.seller.updatedAt).not.toBeNull();

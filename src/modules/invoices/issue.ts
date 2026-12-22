@@ -7,6 +7,7 @@ import type {
   EventOrderDoc,
   GigOrderDoc,
   GstModule,
+  GymMembershipDoc,
   GstRules,
   GstSeller,
   InvoiceDoc,
@@ -153,6 +154,7 @@ async function remember(db: Database, type: SourceType, id: ObjectId, refs: Invo
   else if (type === "shop_order") await db.shopOrders.updateOne({ _id: id }, update, { session });
   else if (type === "gig_order") await db.gigOrders.updateOne({ _id: id }, update, { session });
   else if (type === "salon_booking" || type === "clinic_booking") await db.apptBookings.updateOne({ _id: id }, update, { session });
+  else if (type === "gym_membership") await db.gymMemberships.updateOne({ _id: id }, update, { session });
   else await db.eventOrders.updateOne({ _id: id }, update, { session });
 }
 
@@ -486,6 +488,50 @@ export async function invoiceApptBooking(db: Database, booking: ApptBookingDoc, 
         }),
       platformFee: booking.price.platformFee,
       ruxstarDiscount: booking.price.coupon?.fundedBy === "ruxstar" ? discount : 0,
+    },
+    session,
+  );
+}
+
+export async function invoiceGymMembership(db: Database, m: GymMembershipDoc, session: ClientSession): Promise<InvoiceRefDoc[]> {
+  const business = await db.businesses.findOne({ _id: m.businessId }, { session });
+  const gym = await db.gyms.findOne({ _id: m.gymId }, { session, projection: { venue: 1 } });
+  const customer = await db.users.findOne({ _id: m.customerId }, { session, projection: { name: 1 } });
+  // A gym membership is supplied where the gym is.
+  const state = stateOfPlace(gym?.venue.city, gym?.venue.pincode) ?? business?.location?.state ?? null;
+  const discount = m.price.discount ?? 0;
+  const off = m.price.coupon?.fundedBy === "vendor" ? discount : 0;
+  const days = m.startDate === m.endDate ? m.startDate : `${m.startDate} to ${m.endDate}`;
+  return issue(
+    db,
+    {
+      module: "gym",
+      source: { type: "gym_membership", id: m._id, orderNo: m.orderNo },
+      business,
+      businessId: m.businessId,
+      businessName: business?.name ?? m.businessName,
+      vendorId: m.vendorId,
+      customerId: m.customerId,
+      buyer: party({ name: customer?.name ?? m.customerName, legalName: null, gstin: null, address: null, state: null }),
+      supplyState: state,
+      feeState: null,
+      lines: (rules) => {
+        const rate = rateFor(rules, m.plan.kind);
+        return [
+          {
+            description: `${m.plan.label} membership, ${m.gymName}: ${days}`,
+            code: rate.code,
+            codeKind: rate.codeKind,
+            quantity: 1,
+            unitPrice: m.plan.price,
+            discount: off,
+            value: m.plan.price - off,
+            rateBps: bpsAt(rate, m.plan.price),
+          },
+        ];
+      },
+      platformFee: m.price.platformFee,
+      ruxstarDiscount: m.price.coupon?.fundedBy === "ruxstar" ? discount : 0,
     },
     session,
   );
