@@ -100,4 +100,19 @@ describe("module testers", () => {
     expect(await halls()).toMatchObject({ live: true, beta: false, signupsOpen: true });
     expect(await halls(tester.token)).toMatchObject({ live: true, beta: false });
   });
+
+  it("opens freelancing's own rules to its testers while it's switched off", async () => {
+    const tester = await vendor();
+    const other = await vendor();
+    await stack.db.moduleSettings.updateOne(
+      { module: "gigs" },
+      { $set: { live: false, signupsOpen: false, testers: [{ userId: tester.userId, addedBy: tester.userId, addedAt: new Date() }] } },
+      { upsert: true },
+    );
+    forgetModuleState();
+    const rules = async (token?: string) => (await call("GET", "/gigs/rules", token)).json().data;
+    expect(await rules(tester.token)).toMatchObject({ live: true, signupsOpen: true });
+    expect(await rules(other.token)).toMatchObject({ live: false, signupsOpen: false });
+    expect(await rules()).toMatchObject({ live: false });
+  });
 });

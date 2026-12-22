@@ -1,6 +1,7 @@
 import type { ClientSession } from "mongodb";
 import type { Database, GigCategory, GigOrderDoc, GigRefundDoc, GigsRules, GigTier, LedgerEntryDoc } from "../../platform/db.js";
 import { commissionOf, withCommission } from "../../platform/ledger.js";
+import { isModuleLive } from "../../platform/module-switch.js";
 
 export const DEFAULT_GIG_CATEGORIES: GigCategory[] = [
   { key: "design", label: "Graphic and logo design", hidden: false },
@@ -96,12 +97,13 @@ export const gigsRulesOf = (stored: Partial<GigsRules> | undefined): GigsRules =
 
 export async function gigsSettings(db: Database): Promise<GigsSettings> {
   const doc = await db.moduleSettings.findOne({ module: "gigs" }, { projection: { gigsRules: 1, commissionBps: 1, platformFee: 1, live: 1, signupsOpen: 1 } });
+  const beta = !doc?.live && (await isModuleLive(db, "gigs"));
   return {
     ...gigsRulesOf(doc?.gigsRules),
     commissionBps: doc?.commissionBps ?? 0,
     platformFee: doc?.platformFee ?? 0,
-    live: Boolean(doc?.live),
-    signupsOpen: doc?.signupsOpen ?? true,
+    live: Boolean(doc?.live) || beta,
+    signupsOpen: (doc?.signupsOpen ?? true) || beta,
   };
 }
 
