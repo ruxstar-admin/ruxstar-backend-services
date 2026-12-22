@@ -1,0 +1,498 @@
+import { randomUUID } from "node:crypto";
+import { ObjectId } from "mongodb";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+// The app first: the modules' order files import each other through it.
+import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { stamp, type NotificationType, type ShopOrderDoc, type TurfBookingDoc } from "../src/platform/db.js";
+import { releaseShopShares } from "../src/modules/shop/orders.js";
+import { shopLedger } from "../src/modules/shop/rules.js";
+import { monthOf, runInstitutionShares } from "../src/modules/social/institution-shares.js";
+import { releaseTurfShares } from "../src/modules/turf/orders.js";
+import { turfLedger } from "../src/modules/turf/rules.js";
+
+type User = Awaited<ReturnType<typeof signIn>>;
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+const DAY_MS = 24 * 60 * 60_000;
+
+describe("institutions", () => {
+  let stack: Stack;
+  let admin: User;
+
+  beforeAll(async () => {
+    stack = await startStack();
+    admin = await signIn(stack, { admin: true });
+  });
+  afterAll(() => stack?.stop());
+  beforeEach(async () => {
+    const db = stack.db;
+    await Promise.all([
+      db.institutions.deleteMany({}),
+      db.institutionReps.deleteMany({}),
+      db.institutionStudents.deleteMany({}),
+      db.institutionShares.deleteMany({}),
+      db.institutionStatements.deleteMany({}),
+      db.institutionPayouts.deleteMany({}),
+      db.ledgerEntries.deleteMany({}),
+      db.shopOrders.deleteMany({}),
+      db.turfBookings.deleteMany({}),
+      db.communities.deleteMany({}),
+      db.communityMembers.deleteMany({}),
+      db.platformSettings.deleteMany({ key: "institutions.shares.scannedTo" }),
+    ]);
+  });
+
+  /** Writes carry an Idempotency-Key, as the apps send them. */
+  const call = (base: string) => (method: Method, url: string, token?: string, payload?: object) =>
+    stack.app.inject({
+      method,
+      url: `${base}${url}`,
+      headers: { ...web(token), ...(method === "GET" ? {} : { "idempotency-key": randomUUID() }) },
+      payload,
+    });
+  const social = call("/v1/social");
+  const rux = call("/v1/ruxstar");
+  const notes = (userId: ObjectId, type: NotificationType) => stack.db.notifications.find({ userId, type }).toArray();
+
+  const page = {
+    name: "Sri Chaitanya Junior College",
+    type: "college",
+    city: "Hyderabad",
+    address: "Madhapur, Hyderabad 500081",
+    designation: "Principal",
+    officialEmail: "principal@srichaitanya.example",
+    proof: "Staff ID SCJC-0042, signed letter attached",
+  };
+
+  const ask = async (asker: User, overrides: object = {}) => {
+    const res = await social("POST", "/institutions", asker.token, { ...page, ...overrides });
+    expect(res.statusCode).toBe(201);
+    return res.json().data as { id: string; status: string; me: { representative: string | null } };
+  };
+  const repIdOf = async (institutionId: string, userId: ObjectId) =>
+    (await stack.db.institutionReps.findOne({ institutionId: new ObjectId(institutionId), userId }))!._id.toHexString();
+
+  /** A verified institution with one verified representative. */
+  const verified = async (overrides: object = {}) => {
+    const rep = await signIn(stack);
+    const { id } = await ask(rep, overrides);
+    expect((await rux("POST", `/institutions/${id}/verify`, admin.token)).statusCode).toBe(200);
+    expect((await rux("POST", `/institution-reps/${await repIdOf(id, rep.userId)}/verify`, admin.token)).statusCode).toBe(200);
+    return { id, rep };
+  };
+
+  const link = async (institutionId: string, rep: User, student?: User) => {
+    const who = student ?? (await signIn(stack));
+    const asked = await social("POST", `/institutions/${institutionId}/join`, who.token, { rollNo: "21B81A0501", course: "MPC", year: 2 });
+    expect(asked.statusCode).toBe(201);
+    const approved = await social("POST", `/institutions/${institutionId}/requests/${asked.json().data.id}/approve`, rep.token);
+    expect(approved.statusCode).toBe(200);
+    return who;
+  };
+
+  // Purchases, as the modules leave them in the ledger.
+
+  let orderNo = 0;
+
+  /** A delivered shop order its customer paid at `paidAt`, its share now due. Prices in paise. */
+  const shopOrder = async (customerId: ObjectId, paidAt: Date, { commission = 10_000, platformFee = 500, ruxstarCoupon = 0 } = {}) => {
+    const items = 100_000;
+    const o = {
+      _id: new ObjectId(),
+      orderNo: ++orderNo,
+      customerId,
+      vendorId: new ObjectId(),
+      status: "delivered",
+      method: "pickup",
+      lines: [],
+      refunds: [],
+      delivery: null,
+      return: null,
+      price: {
+        items,
+        delivery: 0,
+        discount: ruxstarCoupon,
+        coupon: ruxstarCoupon ? { code: "RUX10", fundedBy: "ruxstar" } : null,
+        commission,
+        platformFee,
+        total: items + platformFee - ruxstarCoupon,
+      },
+      payment: { gatewayOrderId: randomUUID(), paidAt },
+      releaseAt: new Date(Date.now() - 1000),
+      releasedAt: null,
+      ...stamp(paidAt),
+    } as unknown as ShopOrderDoc;
+    await stack.db.shopOrders.insertOne(o);
+    for (const entry of shopLedger("payment", o, paidAt)) await stack.db.ledgerEntries.insertOne(entry);
+    expect(await releaseShopShares(stack.app, stack.db, { _id: o._id })).toBe(1);
+    return o._id;
+  };
+
+  /** A turf booking of `dates` past slots, each ₹900 to the ground, ₹100 commission and a ₹10 platform fee. */
+  const turfBooking = async (customerId: ObjectId, paidAt: Date, dates = 2) => {
+    const ended = Date.now() - 60 * 60_000;
+    const booking = {
+      _id: new ObjectId(),
+      orderNo: ++orderNo,
+      customerId,
+      vendorId: new ObjectId(),
+      status: "confirmed",
+      occurrences: Array.from({ length: dates }, (_, i) => ({
+        n: i + 1,
+        startAt: new Date(ended - (i + 1) * DAY_MS - 60 * 60_000),
+        endAt: new Date(ended - (i + 1) * DAY_MS),
+        status: "booked",
+        vendorShare: 90_000,
+        ruxstarShare: 11_000,
+        platformFee: 1_000,
+        cancellation: null,
+        releasedAt: null,
+      })),
+      price: { total: dates * 101_000 },
+      payment: { paidAt },
+      releaseAt: new Date(ended - dates * DAY_MS),
+      ...stamp(paidAt),
+    } as unknown as TurfBookingDoc;
+    await stack.db.turfBookings.insertOne(booking);
+    for (const entry of turfLedger(booking, paidAt, { kind: "payment" })) await stack.db.ledgerEntries.insertOne(entry);
+    expect(await releaseTurfShares(stack.app, stack.db, { _id: booking._id })).toBe(dates);
+    return booking._id;
+  };
+
+  /** A refund out of commission Ruxstar had already released, as a later post-release refund would book it. */
+  const lateRefund = async (orderId: ObjectId, commission: number) => {
+    const txnId = `refund:${orderId.toHexString()}:${randomUUID()}`;
+    const source = { type: "shop_order" as const, id: orderId };
+    const at = new Date();
+    await stack.db.ledgerEntries.insertOne({ txnId, kind: "refund", accountId: "ruxstar", bucket: "withdrawable", signedPaise: -commission, commission: -commission, source, at });
+    await stack.db.ledgerEntries.insertOne({ txnId, kind: "refund", accountId: "gateway", bucket: "withdrawable", signedPaise: commission, source, at });
+  };
+
+  const run = (now = new Date()) => runInstitutionShares(stack.app, stack.db, now);
+  const earnings = async (id: string, rep: User) => (await social("GET", `/institutions/${id}/earnings`, rep.token)).json().data;
+  const ago = (ms: number) => new Date(Date.now() - ms);
+
+  describe("pages", () => {
+    it("keeps a page hidden until Ruxstar verifies it, and tells its asker either way", async () => {
+      const asker = await signIn(stack);
+      const stranger = await signIn(stack);
+      const made = await ask(asker);
+      expect(made).toMatchObject({ status: "pending", me: { representative: "pending" } });
+
+      expect((await social("GET", `/institutions/${made.id}`, stranger.token)).statusCode).toBe(404);
+      expect((await social("GET", `/institutions/${made.id}`, asker.token)).statusCode).toBe(200);
+      expect((await social("GET", "/institutions?q=sri")).json().data).toEqual([]);
+      expect((await social("POST", `/institutions/${made.id}/join`, stranger.token, {})).statusCode).toBe(404);
+
+      expect((await rux("GET", "/institutions", stranger.token)).statusCode).toBe(403);
+      const queue = (await rux("GET", "/institutions", admin.token)).json().data;
+      expect(queue.map((i: { id: string }) => i.id)).toEqual([made.id]);
+      const detail = (await rux("GET", `/institutions/${made.id}`, admin.token)).json().data;
+      expect(detail.representatives).toMatchObject([{ designation: "Principal", proof: page.proof, status: "pending" }]);
+      expect(detail).toMatchObject({ sharePercent: 20, windowDays: 730, balance: { pending: 0, available: 0, paidOut: 0 } });
+
+      const rejected = await rux("POST", `/institutions/${made.id}/reject`, admin.token, { reason: "The registration number doesn't match." });
+      expect(rejected.json().data).toMatchObject({ status: "rejected", reason: "The registration number doesn't match." });
+      expect(await notes(asker.userId, "institution.rejected")).toHaveLength(1);
+      expect((await rux("POST", `/institutions/${made.id}/verify`, admin.token)).statusCode).toBe(409);
+
+      const fixed = await social("PATCH", `/institutions/${made.id}`, asker.token, { registrationNo: "TSBIE-1234" });
+      expect(fixed.json().data).toMatchObject({ status: "pending", reason: null, registrationNo: "TSBIE-1234" });
+      expect((await social("PATCH", `/institutions/${made.id}`, stranger.token, { about: "Hi" })).statusCode).toBe(403);
+
+      const ok = await rux("POST", `/institutions/${made.id}/verify`, admin.token);
+      expect(ok.json().data).toMatchObject({ status: "verified" });
+      expect(await notes(asker.userId, "institution.verified")).toHaveLength(1);
+      expect((await social("GET", `/institutions/${made.id}`, stranger.token)).json().data).toMatchObject({ status: "verified", me: { representative: null } });
+      expect((await social("GET", "/institutions?q=sri&city=hyderabad")).json().data.map((i: { id: string }) => i.id)).toEqual([made.id]);
+      expect((await social("GET", "/institutions?type=school")).json().data).toEqual([]);
+
+      const audit = await stack.db.auditLogs.find({ "target.id": new ObjectId(made.id) }).toArray();
+      expect(audit.map((a) => a.action).sort()).toEqual(["institution.reject", "institution.verify"]);
+    });
+
+    it("lets Ruxstar put a verified institution on hold and lift it", async () => {
+      const { id, rep } = await verified();
+      const held = await rux("POST", `/institutions/${id}/suspend`, admin.token, { reason: "Complaints from students." });
+      expect(held.json().data).toMatchObject({ status: "suspended" });
+      expect((await social("GET", "/institutions")).json().data).toEqual([]);
+      expect((await social("GET", `/institutions/${id}`, rep.token)).json().data.status).toBe("suspended");
+      expect((await social("POST", `/institutions/${id}/clubs`, rep.token, { name: "Robotics Club" })).statusCode).toBe(409);
+
+      expect((await rux("POST", `/institutions/${id}/restore`, admin.token)).json().data.status).toBe("verified");
+      const doc = await stack.db.institutions.findOne({ _id: new ObjectId(id) });
+      expect(doc!.verifiedSpans).toHaveLength(2);
+      expect(doc!.verifiedSpans[0]!.to).toBeInstanceOf(Date);
+      expect(doc!.verifiedSpans[1]!.to).toBeNull();
+    });
+  });
+
+  describe("representatives", () => {
+    it("are each checked by Ruxstar before they can act, and can lose their access", async () => {
+      const asker = await signIn(stack);
+      const { id } = await ask(asker);
+      await rux("POST", `/institutions/${id}/verify`, admin.token);
+      expect((await social("POST", `/institutions/${id}/clubs`, asker.token, { name: "Robotics Club" })).statusCode).toBe(403);
+
+      const queue = (await rux("GET", "/institution-reps", admin.token)).json().data;
+      expect(queue).toMatchObject([{ user: { id: asker.userId.toHexString() }, institution: { id, status: "verified" }, proof: page.proof }]);
+      const repId = queue[0].id;
+      expect((await rux("POST", `/institution-reps/${repId}/verify`, admin.token)).json().data.status).toBe("verified");
+      expect(await notes(asker.userId, "institution.rep_verified")).toHaveLength(1);
+      expect((await social("GET", `/institutions/${id}`, asker.token)).json().data.me.representative).toBe("verified");
+
+      const teacher = await signIn(stack);
+      const added = await social("POST", `/institutions/${id}/representatives`, asker.token, {
+        userId: teacher.userId.toHexString(),
+        designation: "Placement officer",
+        proof: "Staff ID SCJC-0108",
+      });
+      expect(added.statusCode).toBe(201);
+      expect((await social("POST", `/institutions/${id}/representatives`, asker.token, { userId: teacher.userId.toHexString(), designation: "Teacher", proof: "Again please" })).statusCode).toBe(409);
+      expect((await social("POST", `/institutions/${id}/representatives`, teacher.token, { userId: asker.userId.toHexString(), designation: "x1", proof: "nope nope" })).statusCode).toBe(403);
+
+      const teacherRep = added.json().data.id;
+      const turned = await rux("POST", `/institution-reps/${teacherRep}/reject`, admin.token, { reason: "Send a photo of the ID card." });
+      expect(turned.json().data).toMatchObject({ status: "rejected", reason: "Send a photo of the ID card." });
+      expect(await notes(teacher.userId, "institution.rep_rejected")).toHaveLength(1);
+
+      const resent = await social("PUT", `/institutions/${id}/representatives/me`, teacher.token, { designation: "Placement officer", proof: "Staff ID SCJC-0108, card photo" });
+      expect(resent.json().data).toMatchObject({ status: "pending", reason: null });
+      expect((await rux("POST", `/institution-reps/${teacherRep}/verify`, admin.token)).statusCode).toBe(200);
+
+      const student = await signIn(stack);
+      const asked = (await social("POST", `/institutions/${id}/join`, student.token, {})).json().data;
+      expect((await rux("POST", `/institution-reps/${teacherRep}/revoke`, admin.token, { reason: "Left the college." })).json().data.status).toBe("revoked");
+      expect((await social("POST", `/institutions/${id}/requests/${asked.id}/approve`, teacher.token)).statusCode).toBe(403);
+      expect((await social("POST", `/institutions/${id}/requests/${asked.id}/approve`, asker.token)).statusCode).toBe(200);
+      expect((await rux("POST", `/institution-reps/${teacherRep}/revoke`, admin.token, { reason: "Again." })).statusCode).toBe(409);
+
+      const reps = (await social("GET", `/institutions/${id}/representatives`, asker.token)).json().data;
+      expect(reps.map((r: { status: string }) => r.status)).toEqual(["verified", "revoked"]);
+    });
+  });
+
+  describe("students", () => {
+    it("ask to join, and representatives approve, turn down or remove them, keeping the history", async () => {
+      const { id, rep } = await verified();
+      const student = await signIn(stack);
+
+      const asked = await social("POST", `/institutions/${id}/join`, student.token, { rollNo: "21B81A0501" });
+      expect(asked.json().data).toMatchObject({ status: "requested", rollNo: "21B81A0501" });
+      expect((await social("POST", `/institutions/${id}/join`, student.token, {})).statusCode).toBe(409);
+      expect(await notes(rep.userId, "institution.student_request")).toHaveLength(1);
+      expect((await social("GET", `/institutions/${id}/requests`, student.token)).statusCode).toBe(403);
+      expect((await social("GET", `/institutions/${id}/requests`, rep.token)).json().data).toHaveLength(1);
+
+      const no = await social("POST", `/institutions/${id}/requests/${asked.json().data.id}/reject`, rep.token, { reason: "Roll number not found." });
+      expect(no.json().data).toMatchObject({ status: "rejected", reason: "Roll number not found." });
+      expect(await notes(student.userId, "institution.student_rejected")).toHaveLength(1);
+
+      const again = (await social("POST", `/institutions/${id}/join`, student.token, { rollNo: "21B81A0502" })).json().data;
+      const yes = await social("POST", `/institutions/${id}/requests/${again.id}/approve`, rep.token);
+      expect(yes.json().data).toMatchObject({ status: "active", rollNo: "21B81A0502", endAt: null });
+      expect(await notes(student.userId, "institution.student_approved")).toHaveLength(1);
+      expect((await social("GET", "/institutions/me", student.token)).json().data.student).toMatchObject({ institution: { id }, rollNo: "21B81A0502" });
+      expect((await social("GET", `/institutions/${id}`, student.token)).json().data).toMatchObject({ studentCount: 1, me: { student: "active" } });
+      expect((await social("POST", `/institutions/${id}/join`, student.token, {})).statusCode).toBe(409);
+
+      expect((await social("DELETE", `/institutions/${id}/students/${student.userId.toHexString()}`, rep.token)).statusCode).toBe(200);
+      expect((await social("GET", "/institutions/me", student.token)).json().data.student).toBeNull();
+      const history = await stack.db.institutionStudents.find({ userId: student.userId }).sort({ requestedAt: 1 }).toArray();
+      expect(history.map((l) => [l.status, l.endReason])).toEqual([
+        ["rejected", null],
+        ["ended", "removed"],
+      ]);
+      expect(history[1]!.startAt).toBeInstanceOf(Date);
+      expect(history[1]!.endAt).toBeInstanceOf(Date);
+    });
+
+    it("are linked to one institution at a time: joining another ends the first link, and leaving ends it", async () => {
+      const a = await verified();
+      const b = await verified({ name: "Narayana Junior College" });
+      const student = await link(a.id, a.rep);
+
+      const asked = (await social("POST", `/institutions/${b.id}/join`, student.token, {})).json().data;
+      expect((await social("GET", "/institutions/me", student.token)).json().data).toMatchObject({ student: { institution: { id: a.id } }, requests: [{ id: asked.id }] });
+      await social("POST", `/institutions/${b.id}/requests/${asked.id}/approve`, b.rep.token);
+
+      const links = await stack.db.institutionStudents.find({ userId: student.userId }).sort({ requestedAt: 1 }).toArray();
+      expect(links.map((l) => [l.institutionId.toHexString(), l.status, l.endReason])).toEqual([
+        [a.id, "ended", "switched"],
+        [b.id, "active", null],
+      ]);
+      expect(await stack.db.institutionStudents.countDocuments({ userId: student.userId, status: "active" })).toBe(1);
+
+      expect((await social("POST", `/institutions/${b.id}/leave`, student.token)).statusCode).toBe(200);
+      expect(await stack.db.institutionStudents.findOne({ userId: student.userId, institutionId: new ObjectId(b.id) })).toMatchObject({ status: "ended", endReason: "left" });
+    });
+  });
+
+  describe("clubs", () => {
+    it("are communities only the institution's linked students and representatives can join", async () => {
+      const { id, rep } = await verified();
+      const made = await social("POST", `/institutions/${id}/clubs`, rep.token, { name: "Robotics Club" });
+      expect(made.statusCode).toBe(201);
+      const club = made.json().data;
+      expect(club).toMatchObject({ institutionId: id, myRole: "admin" });
+      expect((await social("GET", `/institutions/${id}/clubs`)).json().data.map((c: { id: string }) => c.id)).toEqual([club.id]);
+
+      const outsider = await signIn(stack);
+      const out = await social("POST", `/communities/${club.id}/join`, outsider.token);
+      expect(out.statusCode).toBe(403);
+
+      const student = await link(id, rep);
+      expect((await social("POST", `/communities/${club.id}/join`, student.token)).json().data).toMatchObject({ myRole: "member", memberCount: 2 });
+
+      await social("POST", `/institutions/${id}/leave`, student.token);
+      expect(await stack.db.communityMembers.findOne({ communityId: new ObjectId(club.id), userId: student.userId })).toBeNull();
+      expect((await social("GET", `/communities/${club.id}`)).json().data.memberCount).toBe(1);
+      expect((await social("POST", `/communities/${club.id}/join`, student.token)).statusCode).toBe(403);
+    });
+  });
+
+  describe("the share job", () => {
+    it("shares 20% of Ruxstar's commission, never the platform fee, on shop and turf purchases, once", async () => {
+      const { id, rep } = await verified();
+      const student = await link(id, rep);
+      const paidAt = new Date();
+
+      const order = await shopOrder(student.userId, paidAt);
+      const release = await stack.db.ledgerEntries.find({ txnId: `release:${order.toHexString()}`, accountId: "ruxstar" }).toArray();
+      expect(release.map((e) => [e.bucket, e.signedPaise, e.commission])).toEqual([
+        ["pending", -10_500, -10_000],
+        ["withdrawable", 10_500, 10_000],
+      ]);
+      await shopOrder(student.userId, paidAt, { ruxstarCoupon: 1_000 });
+      const booking = await turfBooking(student.userId, paidAt, 2);
+      const turfRelease = await stack.db.ledgerEntries.findOne({ txnId: `release:${booking.toHexString()}:1`, accountId: "ruxstar", bucket: "withdrawable" });
+      expect(turfRelease).toMatchObject({ signedPaise: 11_000, commission: 10_000 });
+
+      expect(await run()).toEqual({ shares: 4, clawbacks: 0, closed: 0 });
+      // ₹100 commission → ₹20; the ₹10 Ruxstar coupon comes off commission: ₹90 → ₹18; two turf dates at ₹100 → ₹20 each.
+      const shares = await stack.db.institutionShares.find({}).sort({ amount: 1 }).toArray();
+      expect(shares.map((s) => [s.source.type, s.commission, s.amount])).toEqual([
+        ["shop_order", 9_000, 1_800],
+        ["shop_order", 10_000, 2_000],
+        ["turf_booking", 10_000, 2_000],
+        ["turf_booking", 10_000, 2_000],
+      ]);
+      expect(await earnings(id, rep)).toMatchObject({ balance: { pending: 7_800, available: 0, paidOut: 0 }, sharePercent: 20, windowDays: 730 });
+      const ruxstar = await stack.db.ledgerEntries.find({ accountId: "ruxstar", kind: "inst_share" }).toArray();
+      expect(ruxstar.reduce((s, e) => s + e.signedPaise, 0)).toBe(-7_800);
+
+      expect(await run()).toEqual({ shares: 0, clawbacks: 0, closed: 0 });
+      await stack.db.platformSettings.deleteMany({ key: "institutions.shares.scannedTo" });
+      expect(await run()).toEqual({ shares: 0, clawbacks: 0, closed: 0 });
+      const job = await stack.app.inject({ method: "POST", url: "/jobs/institutions", headers: { authorization: `Bearer ${JOB_TOKEN}` } });
+      expect(job.json()).toMatchObject({ ok: true, shares: 0 });
+      expect((await rux("POST", "/institutions/shares/run", admin.token)).json().data).toEqual({ shares: 0, clawbacks: 0, closed: 0 });
+      expect(await stack.db.institutionShares.countDocuments({})).toBe(4);
+
+      const month = monthOf(new Date());
+      const mine = (await social("GET", `/institutions/${id}/statements/${month}`, rep.token)).json().data;
+      expect(mine).toMatchObject({ month, status: "open", totals: { shares: 7_800, clawbacks: 0, net: 7_800, count: 4 } });
+      expect(mine.entries.map((e: { module: string }) => e.module).sort()).toEqual(["shop", "shop", "turf", "turf"]);
+      expect(mine.entries.every((e: { student: unknown }) => e.student === null)).toBe(true);
+      const theirs = (await rux("GET", `/institutions/${id}/statements/${month}`, admin.token)).json().data;
+      expect(theirs.entries[0].student).toMatchObject({ id: student.userId.toHexString() });
+      expect((await social("GET", `/institutions/${id}/statements/${month}`, student.token)).statusCode).toBe(403);
+    });
+
+    it("shares nothing on purchases before the link, after the window, while on hold, or by others", async () => {
+      const { id, rep } = await verified();
+      const student = await link(id, rep);
+      const linkedAt = (await stack.db.institutionStudents.findOne({ userId: student.userId, status: "active" }))!.startAt!;
+
+      await shopOrder(student.userId, new Date(linkedAt.getTime() - 60_000));
+      await shopOrder((await signIn(stack)).userId, new Date());
+
+      const old = await link(id, rep);
+      await stack.db.institutionStudents.updateOne({ userId: old.userId }, { $set: { startAt: ago(731 * DAY_MS) } });
+      await turfBooking(old.userId, new Date(), 1);
+
+      await rux("POST", `/institutions/${id}/suspend`, admin.token, { reason: "Checking complaints." });
+      await shopOrder(student.userId, new Date());
+      await rux("POST", `/institutions/${id}/restore`, admin.token);
+
+      expect(await run()).toEqual({ shares: 0, clawbacks: 0, closed: 0 });
+
+      await shopOrder(student.userId, new Date());
+      expect((await run()).shares).toBe(1);
+    });
+
+    it("follows the share and window Ruxstar sets for each institution", async () => {
+      const { id, rep } = await verified();
+      const other = await verified({ name: "Narayana Junior College" });
+      const student = await link(id, rep);
+      const old = await link(id, rep);
+      await stack.db.institutionStudents.updateOne({ userId: old.userId }, { $set: { startAt: ago(800 * DAY_MS) } });
+      const elsewhere = await link(other.id, other.rep);
+
+      const changed = await rux("PATCH", `/institutions/${id}/share`, admin.token, { sharePercent: 10, windowDays: 1_000 });
+      expect(changed.json().data).toMatchObject({ sharePercent: 10, windowDays: 1_000 });
+      const audit = await stack.db.auditLogs.findOne({ action: "institution.share", "target.id": new ObjectId(id) });
+      expect(audit?.diff).toEqual({ sharePercent: { from: 20, to: 10 }, windowDays: { from: 730, to: 1_000 } });
+
+      await shopOrder(student.userId, new Date());
+      await turfBooking(old.userId, new Date(), 1);
+      await shopOrder(elsewhere.userId, new Date());
+      expect((await run()).shares).toBe(3);
+      const shares = await stack.db.institutionShares.find({}).toArray();
+      const byInstitution = (x: string) => shares.filter((s) => s.institutionId.toHexString() === x).map((s) => [s.percent, s.amount]);
+      expect(byInstitution(id)).toEqual([
+        [10, 1_000],
+        [10, 1_000],
+      ]);
+      expect(byInstitution(other.id)).toEqual([[20, 2_000]]);
+
+      await rux("PATCH", `/institutions/${id}/share`, admin.token, { windowDays: 30 });
+      await turfBooking(old.userId, new Date(), 1);
+      expect((await run()).shares).toBe(0);
+    });
+
+    it("claws a share back when released commission is refunded, closes months, and Ruxstar pays the balance", async () => {
+      const { id, rep } = await verified();
+      const student = await link(id, rep);
+      const first = await shopOrder(student.userId, new Date());
+      await shopOrder(student.userId, new Date());
+      expect((await run()).shares).toBe(2);
+
+      await lateRefund(first, 5_000);
+      expect(await run()).toEqual({ shares: 0, clawbacks: 1, closed: 0 });
+      expect(await run()).toEqual({ shares: 0, clawbacks: 0, closed: 0 });
+      await lateRefund(first, 20_000);
+      expect((await run()).clawbacks).toBe(1);
+      await lateRefund(first, 1_000);
+      expect((await run()).clawbacks).toBe(0);
+
+      const back = await stack.db.institutionShares.find({ kind: "clawback" }).sort({ at: 1 }).toArray();
+      expect(back.map((c) => [c.commission, c.amount])).toEqual([
+        [-5_000, -1_000],
+        [-20_000, -1_000],
+      ]);
+      expect((await earnings(id, rep)).balance).toEqual({ pending: 2_000, available: 0, paidOut: 0 });
+
+      const month = monthOf(new Date());
+      const later = new Date(Date.now() + 40 * DAY_MS);
+      expect((await run(later)).closed).toBe(1);
+      expect((await run(later)).closed).toBe(0);
+      expect((await earnings(id, rep)).balance).toEqual({ pending: 0, available: 2_000, paidOut: 0 });
+      const months = (await social("GET", `/institutions/${id}/statements`, rep.token)).json().data;
+      expect(months).toMatchObject([{ month, status: "closed", totals: { shares: 4_000, clawbacks: 2_000, net: 2_000, count: 4 } }]);
+
+      expect((await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_000, utr: "UTR123456" })).statusCode).toBe(409);
+      const bank = await social("PUT", `/institutions/${id}/bank`, rep.token, { holderName: "Sri Chaitanya Educational Society", accountNumber: "123456789012", ifsc: "HDFC0001234" });
+      expect(bank.json().data.bank).toEqual({ holderName: "Sri Chaitanya Educational Society", last4: "9012", ifsc: "HDFC0001234" });
+      expect((await rux("GET", `/institutions/${id}/bank`, admin.token)).json().data.accountNumber).toBe("123456789012");
+
+      expect((await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_001, utr: "UTR123456" })).statusCode).toBe(422);
+      const paid = await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_000, utr: "UTR123456" });
+      expect(paid.statusCode).toBe(201);
+      expect((await earnings(id, rep)).balance).toEqual({ pending: 0, available: 0, paidOut: 2_000 });
+      expect((await rux("GET", `/institutions/${id}/payouts`, admin.token)).json().data).toMatchObject([{ amount: 2_000, utr: "UTR123456" }]);
+
+      const txns = await stack.db.ledgerEntries.aggregate<{ _id: string; sum: number }>([{ $group: { _id: "$txnId", sum: { $sum: "$signedPaise" } } }]).toArray();
+      expect(txns.filter((t) => t.sum !== 0 && !t._id.startsWith("payment:"))).toEqual([]);
+    });
+  });
+});

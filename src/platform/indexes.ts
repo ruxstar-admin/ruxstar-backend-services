@@ -52,6 +52,23 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
       { communityId: 1, status: 1, createdAt: -1, _id: -1 },
       { partialFilterExpression: { communityId: { $type: "objectId" } } },
     ),
+    // Institutions: the public list and the console queue, search by name, an institution's clubs, one row per representative,
+    // one active link per student and one open request per institution, students and requests newest first, a student's link
+    // history, shares by source for clawbacks, a month's statement, and payouts newest first.
+    db.institutions.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    db.institutions.createIndex({ status: 1, nameKey: 1 }),
+    db.communities.createIndex({ institutionId: 1, status: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: { institutionId: { $type: "objectId" } } }),
+    db.institutionReps.createIndex({ institutionId: 1, userId: 1 }, { unique: true }),
+    db.institutionReps.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    db.institutionReps.createIndex({ userId: 1 }),
+    db.institutionStudents.createIndex({ userId: 1 }, { name: "one_active_link", unique: true, partialFilterExpression: { status: "active" } }),
+    db.institutionStudents.createIndex({ institutionId: 1, userId: 1 }, { name: "one_open_request", unique: true, partialFilterExpression: { status: "requested" } }),
+    db.institutionStudents.createIndex({ institutionId: 1, status: 1, requestedAt: -1, _id: -1 }),
+    db.institutionStudents.createIndex({ userId: 1, startAt: 1 }),
+    db.institutionShares.createIndex({ "source.id": 1, kind: 1 }),
+    db.institutionShares.createIndex({ institutionId: 1, month: 1, at: 1 }),
+    db.institutionShares.createIndex({ releasedAt: 1, month: 1 }),
+    db.institutionPayouts.createIndex({ institutionId: 1, paidAt: -1, _id: -1 }),
     db.postMedia.createIndex({ userId: 1, postId: 1, createdAt: 1 }),
     // Releasing and deleting a post's photos.
     db.postMedia.createIndex({ postId: 1 }),

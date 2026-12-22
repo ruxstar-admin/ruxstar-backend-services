@@ -1,5 +1,6 @@
 import type { ClientSession } from "mongodb";
 import type { Database, LedgerEntryDoc, TurfBookingDoc, TurfOccurrenceDoc, TurfRules, TurfSportDoc } from "../../platform/db.js";
+import { commissionOf, feeKeptOf, withCommission } from "../../platform/ledger.js";
 import { HOUR_MS } from "../coaching/rules.js";
 
 export const DEFAULT_TURF_RULES: TurfRules = {
@@ -124,6 +125,7 @@ export function turfLedger(
   const id = booking._id.toHexString();
   let txnId: string;
   let rows: Row[];
+  let commission = 0;
   if (move.kind === "payment") {
     txnId = `payment:${id}`;
     rows = [
@@ -141,6 +143,7 @@ export function turfLedger(
   } else {
     txnId = `release:${id}:${move.occurrence.n}`;
     const kept = keptOf(move.occurrence);
+    commission = commissionOf(kept.ruxstar, feeKeptOf(move.occurrence.platformFee, move.occurrence.cancellation?.percent));
     rows = [
       [vendorAccount(booking), "pending", -kept.vendor],
       [vendorAccount(booking), "withdrawable", kept.vendor],
@@ -148,7 +151,7 @@ export function turfLedger(
       ["ruxstar", "withdrawable", kept.ruxstar],
     ];
   }
-  return rows
+  const entries = rows
     .filter(([, , paise]) => paise !== 0)
     .map(([accountId, bucket, signedPaise]) => ({
       txnId,
@@ -159,6 +162,7 @@ export function turfLedger(
       source: { type: "turf_booking" as const, id: booking._id },
       at,
     }));
+  return move.kind === "release" ? withCommission(entries, commission) : entries;
 }
 
 /** The ground's share of a booking still to come or kept: what it earns once its dates end. */

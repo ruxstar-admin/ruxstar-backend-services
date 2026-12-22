@@ -35,6 +35,7 @@ const SOURCE_MODULE: Record<LedgerEntryDoc["source"]["type"], BusinessModule | n
   salon_booking: "salon",
   clinic_booking: "clinic",
   payout: null,
+  institution: null,
 };
 
 export interface Periods {

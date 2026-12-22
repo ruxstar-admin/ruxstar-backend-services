@@ -22,6 +22,7 @@ import {
   type Community,
 } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
+import { canJoinClub } from "./institution-access.js";
 import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
@@ -49,8 +50,38 @@ const communityView = (c: WithId<CommunityDoc>, myRole: CommunityRole | null): C
   about: c.about,
   memberCount: c.memberCount,
   myRole,
+  institutionId: c.institutionId?.toHexString() ?? null,
   createdAt: c.createdAt.toISOString(),
 });
+
+/** Starts a community, or an institution's club, with `me` as its admin. */
+export async function startCommunity(db: Database, me: ObjectId, body: { name: string; about?: string | undefined }, institutionId: ObjectId | null = null) {
+  const name = body.name.trim();
+  if (name.length < COMMUNITY_NAME_MIN) {
+    throw new AppError("VALIDATION_FAILED", "Use at least 3 letters for the name.", [{ path: "body/name", message: "Too short" }]);
+  }
+  const now = new Date();
+  const doc: CommunityDoc = {
+    _id: new ObjectId(),
+    name,
+    nameKey: name.toLowerCase(),
+    slug: slugOf(name),
+    about: (body.about ?? "").trim(),
+    createdBy: me,
+    memberCount: 1,
+    status: "live",
+    ...(institutionId ? { institutionId } : {}),
+    ...stamp(now),
+  };
+  try {
+    await db.communities.insertOne(doc);
+  } catch (err) {
+    if (err instanceof MongoServerError && err.code === 11000) throw new AppError("COMMUNITY_NAME_TAKEN");
+    throw err;
+  }
+  await db.communityMembers.insertOne({ communityId: doc._id, userId: me, role: "admin", joinedAt: now });
+  return communityView(doc as WithId<CommunityDoc>, "admin");
+}
 
 const liveCommunity = async (db: Database, id: ObjectId) => {
   const found = await db.communities.findOne({ _id: id, status: "live" });
@@ -83,7 +114,7 @@ export async function assertCanPost(db: Database, communityId: ObjectId, userId:
 }
 
 /** Each community with the signed-in person's role in it, read in one query for the whole list. */
-async function viewsOf(db: Database, communities: WithId<CommunityDoc>[], me: ObjectId | null): Promise<Community[]> {
+export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[], me: ObjectId | null): Promise<Community[]> {
   const mine =
     me && communities.length > 0
       ? await db.communityMembers
@@ -112,33 +143,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
         security,
       },
     },
-    async (request, reply) => {
-      const me = request.auth!.userId;
-      const name = request.body.name.trim();
-      if (name.length < COMMUNITY_NAME_MIN) {
-        throw new AppError("VALIDATION_FAILED", "Use at least 3 letters for the name.", [{ path: "body/name", message: "Too short" }]);
-      }
-      const now = new Date();
-      const doc: CommunityDoc = {
-        _id: new ObjectId(),
-        name,
-        nameKey: name.toLowerCase(),
-        slug: slugOf(name),
-        about: (request.body.about ?? "").trim(),
-        createdBy: me,
-        memberCount: 1,
-        status: "live",
-        ...stamp(now),
-      };
-      try {
-        await db().communities.insertOne(doc);
-      } catch (err) {
-        if (err instanceof MongoServerError && err.code === 11000) throw new AppError("COMMUNITY_NAME_TAKEN");
-        throw err;
-      }
-      await db().communityMembers.insertOne({ communityId: doc._id, userId: me, role: "admin", joinedAt: now });
-      return reply.status(201).send(ok(request, communityView(doc as WithId<CommunityDoc>, "admin")));
-    },
+    async (request, reply) => reply.status(201).send(ok(request, await startCommunity(db(), request.auth!.userId, request.body))),
   );
 
   app.get(
@@ -262,6 +267,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Join a community as a member. Joining again changes nothing.",
+        description: "An institution's club is only for its linked students and verified representatives; anyone else is FORBIDDEN.",
         params: CommunityParams,
         response: { 200: CommunityResult, ...Errors },
         security,
@@ -271,6 +277,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth!.userId;
       const community = await liveCommunity(db(), idOf(request.params.id));
       if (!(await membershipOf(db(), community._id, me))) {
+        if (community.institutionId && !(await canJoinClub(db(), community.institutionId, me))) {
+          throw new AppError("FORBIDDEN", "This club is for the institution's students and representatives.");
+        }
         try {
           await db().communityMembers.insertOne({ communityId: community._id, userId: me, role: "member", joinedAt: new Date() });
           await db().communities.updateOne({ _id: community._id }, { $inc: { memberCount: 1 } });

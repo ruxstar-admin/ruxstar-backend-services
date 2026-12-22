@@ -1,5 +1,6 @@
 import type { ClientSession } from "mongodb";
 import type { Database, LedgerEntryDoc, StayFacilityDoc, StayReservationDoc, StaysRules } from "../../platform/db.js";
+import { commissionOf, withCommission } from "../../platform/ledger.js";
 import { DAY_MS, atTime, dayOf } from "../coaching/rules.js";
 
 export const DEFAULT_STAYS_RULES: StaysRules = {
@@ -127,7 +128,7 @@ export function staysLedger(kind: "payment" | "release" | "refund", r: StayReser
             ["ruxstar", "pending", -ruxstar],
             ["gateway", "withdrawable", shop + ruxstar],
           ];
-  return rows
+  const entries = rows
     .filter(([, , paise]) => paise !== 0)
     .map(([accountId, bucket, signedPaise]) => ({
       txnId: `${kind}:${r._id.toHexString()}`,
@@ -138,4 +139,5 @@ export function staysLedger(kind: "payment" | "release" | "refund", r: StayReser
       source: { type: "stay_reservation" as const, id: r._id },
       at,
     }));
+  return kind === "release" ? withCommission(entries, commissionOf(ruxstar, r.price.platformFee)) : entries;
 }
