@@ -297,6 +297,8 @@ const QUEUES = {
   staysObjections: (d: Database) => d.staysReservations.countDocuments({ "objection.status": "open" }),
   shopReturns: (d: Database) => d.shopOrders.countDocuments({ "return.status": { $type: "string", $in: ["requested", "approved"] } }),
   gigDisputes: (d: Database) => d.gigOrders.countDocuments({ status: "disputed" }),
+  institutions: (d: Database) => d.institutions.countDocuments({ status: "pending" }),
+  institutionReps: (d: Database) => d.institutionReps.countDocuments({ status: "pending" }),
 } as const;
 
 const QUEUE_PERMISSION: Record<keyof typeof QUEUES, Permission> = {
@@ -307,6 +309,8 @@ const QUEUE_PERMISSION: Record<keyof typeof QUEUES, Permission> = {
   staysObjections: "orders.view",
   shopReturns: "orders.view",
   gigDisputes: "orders.view",
+  institutions: "institutions.view",
+  institutionReps: "institutions.view",
 };
 
 const sum = (rows: Flows[], key: keyof Flows) => rows.reduce((total, row) => total + row[key], 0);

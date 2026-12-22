@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // The app first: the modules' order files import each other through it.
 import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
 import { stamp, type NotificationType, type ShopOrderDoc, type TurfBookingDoc } from "../src/platform/db.js";
+import { forgetStats } from "../src/modules/ruxstar/stats.js";
 import { releaseShopShares } from "../src/modules/shop/orders.js";
 import { shopLedger } from "../src/modules/shop/rules.js";
 import { monthOf, runInstitutionShares } from "../src/modules/social/institution-shares.js";
@@ -37,6 +38,7 @@ describe("institutions", () => {
       db.turfBookings.deleteMany({}),
       db.communities.deleteMany({}),
       db.communityMembers.deleteMany({}),
+      db.postMedia.deleteMany({}),
       db.platformSettings.deleteMany({ key: "institutions.shares.scannedTo" }),
     ]);
   });
@@ -68,6 +70,16 @@ describe("institutions", () => {
     expect(res.statusCode).toBe(201);
     return res.json().data as { id: string; status: string; me: { representative: string | null } };
   };
+  /** A photo `user` uploaded with POST /social/media and hasn't used yet. */
+  const upload = async (user: User) => {
+    const _id = new ObjectId();
+    const key = `posts/${_id.toHexString()}.webp`;
+    await stack.db.postMedia.insertOne({ _id, userId: user.userId, postId: null, key, url: `https://media.test/${key}`, width: 800, height: 600, createdAt: new Date() });
+    return _id.toHexString();
+  };
+  /** What a photo is used by, or null while it is free. */
+  const usedBy = async (photoId: string) => (await stack.db.postMedia.findOne({ _id: new ObjectId(photoId) }))!.postId?.toHexString() ?? null;
+
   const repIdOf = async (institutionId: string, userId: ObjectId) =>
     (await stack.db.institutionReps.findOne({ institutionId: new ObjectId(institutionId), userId }))!._id.toHexString();
 
@@ -217,12 +229,52 @@ describe("institutions", () => {
       expect((await social("GET", "/institutions")).json().data).toEqual([]);
       expect((await social("GET", `/institutions/${id}`, rep.token)).json().data.status).toBe("suspended");
       expect((await social("POST", `/institutions/${id}/clubs`, rep.token, { name: "Robotics Club" })).statusCode).toBe(409);
+      expect(await notes(rep.userId, "institution.suspended")).toMatchObject([{ body: "Complaints from students.", link: { screen: "institution", id } }]);
 
       expect((await rux("POST", `/institutions/${id}/restore`, admin.token)).json().data.status).toBe("verified");
+      expect(await notes(rep.userId, "institution.restored")).toMatchObject([{ link: { screen: "institution", id } }]);
       const doc = await stack.db.institutions.findOne({ _id: new ObjectId(id) });
       expect(doc!.verifiedSpans).toHaveLength(2);
       expect(doc!.verifiedSpans[0]!.to).toBeInstanceOf(Date);
       expect(doc!.verifiedSpans[1]!.to).toBeNull();
+    });
+
+    it("lets go of the photos when asking fails, so asking again with them works, and of photos a change replaces", async () => {
+      const asker = await signIn(stack);
+      const other = await signIn(stack);
+      const [logo, cover, proof, notMine] = [await upload(asker), await upload(asker), await upload(asker), await upload(other)];
+
+      const failed = await social("POST", "/institutions", asker.token, { ...page, logoId: logo, coverId: cover, proofPhotoIds: [proof, notMine] });
+      expect(failed.statusCode).toBe(400);
+      expect([await usedBy(logo), await usedBy(cover), await usedBy(proof)]).toEqual([null, null, null]);
+      expect(await stack.db.institutions.countDocuments({})).toBe(0);
+
+      const made = await ask(asker, { logoId: logo, coverId: cover, proofPhotoIds: [proof] });
+      expect([await usedBy(logo), await usedBy(cover)]).toEqual([made.id, made.id]);
+      expect(await usedBy(proof)).toBe(await repIdOf(made.id, asker.userId));
+
+      const newLogo = await upload(asker);
+      expect((await social("PATCH", `/institutions/${made.id}`, asker.token, { logoId: newLogo, coverId: null })).json().data).toMatchObject({ logo: { width: 800 }, cover: null });
+      expect([await usedBy(newLogo), await usedBy(logo), await usedBy(cover)]).toEqual([made.id, null, null]);
+      expect((await social("PATCH", `/institutions/${made.id}`, asker.token, { logoId: newLogo })).statusCode).toBe(200);
+      expect(await usedBy(newLogo)).toBe(made.id);
+
+      expect((await social("PATCH", `/institutions/${made.id}`, asker.token, { logoId: logo, coverId: notMine })).statusCode).toBe(400);
+      expect([await usedBy(logo), await usedBy(newLogo)]).toEqual([null, made.id]);
+    });
+
+    it("counts waiting institutions and representatives on the console dashboard, and finds institutions by name and city", async () => {
+      const a = await ask(await signIn(stack));
+      const b = await ask(await signIn(stack), { name: "Narayana Junior College", city: "Vijayawada" });
+      const c = await verified({ name: "Gitam University", city: "Visakhapatnam" });
+      forgetStats();
+      expect((await rux("GET", "/stats", admin.token)).json().data.queues).toMatchObject({ institutions: 2, institutionReps: 2 });
+
+      const ids = async (query: string) => (await rux("GET", `/institutions${query}`, admin.token)).json().data.map((i: { id: string }) => i.id);
+      expect(await ids("?q=NARA")).toEqual([b.id]);
+      expect(await ids("?city=hyderabad")).toEqual([a.id]);
+      expect(await ids("?q=sri&city=vijayawada")).toEqual([]);
+      expect(await ids("?status=verified&q=gitam")).toEqual([c.id]);
     });
   });
 
@@ -268,6 +320,53 @@ describe("institutions", () => {
 
       const reps = (await social("GET", `/institutions/${id}/representatives`, asker.token)).json().data;
       expect(reps.map((r: { status: string }) => r.status)).toEqual(["verified", "revoked"]);
+      expect(await notes(teacher.userId, "institution.rep_revoked")).toMatchObject([{ body: "Left the college." }]);
+      expect(await notes(teacher.userId, "institution.rep_rejected")).toHaveLength(1);
+    });
+
+    it("let go of proof photos when adding fails, see their own proof, and can be added again once turned down or revoked", async () => {
+      const { id, rep } = await verified();
+      const teacher = await signIn(stack);
+      const [good, spare, notMine] = [await upload(rep), await upload(rep), await upload(teacher)];
+      const add = (photos: string[], designation = "Placement officer") =>
+        social("POST", `/institutions/${id}/representatives`, rep.token, { userId: teacher.userId.toHexString(), designation, proof: "Staff ID SCJC-0108", proofPhotoIds: photos });
+
+      expect((await add([good, notMine])).statusCode).toBe(400);
+      expect(await usedBy(good)).toBeNull();
+      expect(await stack.db.institutionReps.countDocuments({ userId: teacher.userId })).toBe(0);
+      const added = await add([good]);
+      expect(added.statusCode).toBe(201);
+      const teacherRep = added.json().data.id;
+      expect(await usedBy(good)).toBe(teacherRep);
+      expect((await add([spare])).statusCode).toBe(409);
+      expect(await usedBy(spare)).toBeNull();
+
+      const mine = (await social("GET", `/institutions/${id}/representatives/me`, teacher.token)).json().data;
+      expect(mine).toMatchObject({ id: teacherRep, status: "pending", reason: null, proof: "Staff ID SCJC-0108", proofPhotos: [{ url: expect.stringContaining(good) }] });
+      expect((await social("GET", `/institutions/${id}/representatives/me`, (await signIn(stack)).token)).statusCode).toBe(404);
+
+      await rux("POST", `/institution-reps/${teacherRep}/reject`, admin.token, { reason: "Send a photo of the ID card." });
+      expect((await social("GET", `/institutions/${id}/representatives/me`, teacher.token)).json().data).toMatchObject({ status: "rejected", reason: "Send a photo of the ID card." });
+
+      const card = await upload(teacher);
+      const resent = await social("PUT", `/institutions/${id}/representatives/me`, teacher.token, { designation: "Placement officer", proof: "Staff ID SCJC-0108, card", proofPhotoIds: [card] });
+      expect(resent.json().data.status).toBe("pending");
+      expect([await usedBy(card), await usedBy(good)]).toEqual([teacherRep, null]);
+
+      await rux("POST", `/institution-reps/${teacherRep}/reject`, admin.token, { reason: "Still unclear." });
+      const again = await add([spare], "Teacher");
+      expect(again.statusCode).toBe(201);
+      expect(again.json().data).toMatchObject({ id: teacherRep, designation: "Teacher", status: "pending", reason: null });
+      expect([await usedBy(spare), await usedBy(card)]).toEqual([teacherRep, null]);
+
+      expect((await rux("POST", `/institution-reps/${teacherRep}/verify`, admin.token)).statusCode).toBe(200);
+      expect((await rux("POST", `/institution-reps/${teacherRep}/revoke`, admin.token, { reason: "Left the college." })).statusCode).toBe(200);
+      const back = await add([]);
+      expect(back.json().data).toMatchObject({ id: teacherRep, status: "pending" });
+      expect(await usedBy(spare)).toBeNull();
+      expect((await add([])).statusCode).toBe(409);
+      expect(await stack.db.institutionReps.countDocuments({ userId: teacher.userId })).toBe(1);
+      expect((await rux("GET", "/institution-reps", admin.token)).json().data).toMatchObject([{ id: teacherRep, designation: "Placement officer", proofPhotos: [] }]);
     });
   });
 
@@ -304,6 +403,32 @@ describe("institutions", () => {
       ]);
       expect(history[1]!.startAt).toBeInstanceOf(Date);
       expect(history[1]!.endAt).toBeInstanceOf(Date);
+    });
+
+    it("see their turned-down request until they ask again", async () => {
+      const { id, rep } = await verified();
+      const student = await signIn(stack);
+      const asked = (await social("POST", `/institutions/${id}/join`, student.token, {})).json().data;
+      expect((await social("GET", `/institutions/${id}`, student.token)).json().data.me).toEqual({ representative: null, student: "requested", studentRejection: null });
+
+      expect((await social("POST", `/institutions/${id}/requests/${asked.id}/reject`, rep.token, { reason: "Roll number not found." })).statusCode).toBe(200);
+      const me = (await social("GET", `/institutions/${id}`, student.token)).json().data.me;
+      expect(me).toMatchObject({ student: null, studentRejection: { reason: "Roll number not found." } });
+      expect(Date.parse(me.studentRejection.at)).toBeLessThanOrEqual(Date.now());
+      expect((await social("GET", "/institutions/me", student.token)).json().data.turnedDown).toMatchObject([
+        { id: asked.id, institution: { id }, reason: "Roll number not found." },
+      ]);
+
+      const again = (await social("POST", `/institutions/${id}/join`, student.token, {})).json().data;
+      expect((await social("GET", `/institutions/${id}`, student.token)).json().data.me).toMatchObject({ student: "requested", studentRejection: null });
+      expect((await social("GET", "/institutions/me", student.token)).json().data).toMatchObject({ requests: [{ id: again.id }], turnedDown: [] });
+
+      expect((await social("POST", `/institutions/${id}/requests/${again.id}/reject`, rep.token, {})).statusCode).toBe(200);
+      expect((await social("GET", `/institutions/${id}`, student.token)).json().data.me.studentRejection).toMatchObject({ reason: null });
+      await link(id, rep, student);
+      expect((await social("GET", "/institutions/me", student.token)).json().data.turnedDown).toEqual([]);
+      await social("POST", `/institutions/${id}/leave`, student.token);
+      expect((await social("GET", `/institutions/${id}`, student.token)).json().data.me).toMatchObject({ student: null, studentRejection: null });
     });
 
     it("are linked to one institution at a time: joining another ends the first link, and leaving ends it", async () => {
@@ -485,11 +610,20 @@ describe("institutions", () => {
       expect(bank.json().data.bank).toEqual({ holderName: "Sri Chaitanya Educational Society", last4: "9012", ifsc: "HDFC0001234" });
       expect((await rux("GET", `/institutions/${id}/bank`, admin.token)).json().data.accountNumber).toBe("123456789012");
 
-      expect((await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_001, utr: "UTR123456" })).statusCode).toBe(422);
-      const paid = await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_000, utr: "UTR123456" });
+      const tooMuch = await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_001, utr: "UTR123456" });
+      expect(tooMuch.statusCode).toBe(400);
+      expect(tooMuch.json().error).toMatchObject({ code: "VALIDATION_FAILED", message: "That's more than the institution's available balance of ₹20." });
+      expect(await notes(rep.userId, "institution.paid_out")).toEqual([]);
+      const paid = await rux("POST", `/institutions/${id}/payouts`, admin.token, { amount: 2_000, utr: "UTR123456", note: "December" });
       expect(paid.statusCode).toBe(201);
       expect((await earnings(id, rep)).balance).toEqual({ pending: 0, available: 0, paidOut: 2_000 });
       expect((await rux("GET", `/institutions/${id}/payouts`, admin.token)).json().data).toMatchObject([{ amount: 2_000, utr: "UTR123456" }]);
+      expect(await notes(rep.userId, "institution.paid_out")).toMatchObject([
+        { body: "₹20 sent to the account ending 9012. UTR UTR123456.", link: { screen: "institution", id } },
+      ]);
+      const theirs = (await social("GET", `/institutions/${id}/payouts`, rep.token)).json().data;
+      expect(theirs).toEqual([{ id: paid.json().data.id, amount: 2_000, utr: "UTR123456", paidAt: paid.json().data.paidAt }]);
+      expect((await social("GET", `/institutions/${id}/payouts`, student.token)).statusCode).toBe(403);
 
       const txns = await stack.db.ledgerEntries.aggregate<{ _id: string; sum: number }>([{ $group: { _id: "$txnId", sum: { $sum: "$signedPaise" } } }]).toArray();
       expect(txns.filter((t) => t.sum !== 0 && !t._id.startsWith("payment:"))).toEqual([]);

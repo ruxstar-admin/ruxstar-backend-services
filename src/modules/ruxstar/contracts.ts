@@ -589,6 +589,8 @@ export const StatsResult = Envelope(
             staysObjections: queue("Tenants' objections after \"Moved in\" waiting for a decision. Needs orders.view."),
             shopReturns: queue("Shop returns requested or approved and not yet refunded or rejected. Needs orders.view."),
             gigDisputes: queue("Problems reported on freelance orders waiting for a refund decision. Needs orders.view."),
+            institutions: queue("Institution pages waiting to be verified. Needs institutions.view."),
+            institutionReps: queue("Institution representatives waiting to be verified. Needs institutions.view."),
           },
           { description: "Work waiting for the Ruxstar team. Each count is null without its permission." },
         ),

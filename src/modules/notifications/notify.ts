@@ -367,7 +367,10 @@ export const notifyGigs = (db: Database, log: FastifyBaseLogger, event: Each<"gi
 /** Enrolments, demo classes, class changes and batch messages, each person with their own link. Logged, never thrown. */
 export const notifyCoaching = (db: Database, log: FastifyBaseLogger, event: Each<"coaching.enrolled" | "coaching.updated">) => notifyEach(db, log, event);
 
-/** An institution verified or turned down, a representative checked, a student's join request and its answer. Logged, never thrown. */
+/**
+ * An institution verified, turned down, put on hold or restored, a representative checked or revoked, a student's join
+ * request and its answer, and a payout to it. Logged, never thrown.
+ */
 export const notifyInstitution = (
   db: Database,
   log: FastifyBaseLogger,
@@ -379,6 +382,10 @@ export const notifyInstitution = (
     | "institution.student_request"
     | "institution.student_approved"
     | "institution.student_rejected"
+    | "institution.suspended"
+    | "institution.restored"
+    | "institution.rep_revoked"
+    | "institution.paid_out"
   >,
 ) => notifyEach(db, log, event);
 

@@ -36166,6 +36166,30 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "institution.suspended"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "institution.restored"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "institution.rep_revoked"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "institution.paid_out"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "gym.joined"
                                 ]
                               },
@@ -378505,7 +378529,9 @@
                                 "orderProblems",
                                 "staysObjections",
                                 "shopReturns",
-                                "gigDisputes"
+                                "gigDisputes",
+                                "institutions",
+                                "institutionReps"
                               ],
                               "properties": {
                                 "kyc": {
@@ -378586,6 +378612,30 @@
                                       "type": "integer",
                                       "minimum": 0,
                                       "description": "Problems reported on freelance orders waiting for a refund decision. Needs orders.view."
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "institutions": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Institution pages waiting to be verified. Needs institutions.view."
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "institutionReps": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Institution representatives waiting to be verified. Needs institutions.view."
                                     },
                                     {
                                       "type": "null"
@@ -438842,7 +438892,7 @@
     },
     "/v1/ruxstar/institutions": {
       "get": {
-        "summary": "Institutions by status, newest first: the verification queue by default",
+        "summary": "Institutions by status, newest first: the verification queue by default. Filter by the start of the name or the city.",
         "tags": [
           "ruxstar"
         ],
@@ -441514,7 +441564,7 @@
         "tags": [
           "ruxstar"
         ],
-        "description": "It leaves the public list, takes no students, and purchases while it is on hold earn no share. Audited.",
+        "description": "It leaves the public list, takes no students, and purchases while it is on hold earn no share. Audited; its verified representatives are told the reason.",
         "requestBody": {
           "required": true,
           "content": {
@@ -442317,6 +442367,7 @@
         "tags": [
           "ruxstar"
         ],
+        "description": "Audited; its verified representatives are told.",
         "parameters": [
           {
             "schema": {
@@ -444568,7 +444619,7 @@
         "tags": [
           "ruxstar"
         ],
-        "description": "Ruxstar sends institutions their share by bank transfer itself, then records it here with its UTR. It comes out of the available balance, which must cover it. Audited.",
+        "description": "Ruxstar sends institutions their share by bank transfer itself, then records it here with its UTR. It comes out of the available balance, which must cover it. Audited; its verified representatives are told.",
         "requestBody": {
           "required": true,
           "content": {

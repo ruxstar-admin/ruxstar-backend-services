@@ -263,7 +263,7 @@ describe("console stats", () => {
       held: 1400,
       payouts: { pending: { count: 2, amount: 8000 }, failed: { count: 2, amount: 3000 }, paidThisMonth: { count: 1, amount: 10000 } },
     });
-    expect(data.queues).toEqual({ kyc: 2, helpTickets: 1, reports: 3, orderProblems: 1, staysObjections: 1, shopReturns: 1, gigDisputes: 0 });
+    expect(data.queues).toEqual({ kyc: 2, helpTickets: 1, reports: 3, orderProblems: 1, staysObjections: 1, shopReturns: 1, gigDisputes: 0, institutions: 0, institutionReps: 0 });
     expect(Date.parse(data.asOf)).toBeLessThanOrEqual(Date.now());
   });
 
@@ -298,7 +298,17 @@ describe("console stats", () => {
     expect(other.people).toBeNull();
     expect(other.money).toEqual(everything.money);
     expect(block(other, "pod")).toMatchObject({ businesses: null, listings: null, orders: null, money: block(everything, "pod").money });
-    expect(other.queues).toEqual({ kyc: everything.queues.kyc, helpTickets: null, reports: null, orderProblems: null, staysObjections: null, shopReturns: null, gigDisputes: null });
+    expect(other.queues).toEqual({
+      kyc: everything.queues.kyc,
+      helpTickets: null,
+      reports: null,
+      orderProblems: null,
+      staysObjections: null,
+      shopReturns: null,
+      gigDisputes: null,
+      institutions: null,
+      institutionReps: null,
+    });
 
     const again = (await stats(people.token)).json().data;
     expect(again).toEqual({ ...first, asOf: again.asOf });

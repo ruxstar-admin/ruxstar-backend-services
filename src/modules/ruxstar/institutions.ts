@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { ObjectId, type WithId } from "mongodb";
+import { ObjectId, type Filter, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
@@ -11,6 +11,8 @@ import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { unseal } from "../../platform/sealed.js";
 import { notifyInstitution } from "../notifications/notify.js";
+import { rupees } from "../pod/orders.js";
+import { escapeRegex } from "../pod/shops.js";
 import { institutionOf, peopleOf, photoView } from "../social/institution-access.js";
 import {
   BankFull,
@@ -33,7 +35,7 @@ import {
   type ConsoleRep,
 } from "../social/institution-contracts.js";
 import { balancesOf, institutionAccount, runInstitutionShares, statementMonths, statementOf } from "../social/institution-shares.js";
-import { cardView, institutionView, repViews } from "../social/institutions.js";
+import { cardView, institutionView, repViews, verifiedReps } from "../social/institutions.js";
 import { Page } from "../social/contracts.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -43,6 +45,7 @@ const RepParams = InstitutionParams;
 const institutions: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
 
+  /** Representatives with their proof. Those whose institution is gone are left out: it has no status to show. */
   async function consoleReps(reps: InstitutionRepDoc[]): Promise<ConsoleRep[]> {
     const [views, found] = await Promise.all([
       repViews(db(), reps),
@@ -50,15 +53,18 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         .institutions.find({ _id: { $in: reps.map((r) => r.institutionId) } }, { projection: { name: 1, status: 1 } })
         .toArray(),
     ]);
-    return reps.map((r, i) => {
+    return reps.flatMap((r, i) => {
       const institution = found.find((x) => x._id.equals(r.institutionId));
-      return {
-        ...views[i]!,
-        institution: { id: r.institutionId.toHexString(), name: institution?.name ?? "", status: institution?.status ?? "rejected" },
-        proof: r.proof,
-        proofPhotos: r.proofPhotos.map((p) => photoView(p)!),
-        decidedAt: r.decidedAt?.toISOString() ?? null,
-      };
+      if (!institution) return [];
+      return [
+        {
+          ...views[i]!,
+          institution: { id: r.institutionId.toHexString(), name: institution.name, status: institution.status },
+          proof: r.proof,
+          proofPhotos: r.proofPhotos.map((p) => photoView(p)!),
+          decidedAt: r.decidedAt?.toISOString() ?? null,
+        },
+      ];
     });
   }
 
@@ -79,6 +85,24 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       bank: i.bank ? { holderName: i.bank.holderName, last4: i.bank.last4, ifsc: i.bank.ifsc } : null,
       representatives: await consoleReps(reps),
     };
+  }
+
+  /** Tells the institution's verified representatives, linking its page. */
+  async function tellReps(
+    actor: ObjectId,
+    institution: InstitutionDoc,
+    type: "institution.suspended" | "institution.restored" | "institution.paid_out",
+    title: string,
+    body: string,
+  ) {
+    const reps = await verifiedReps(db(), institution._id);
+    await notifyInstitution(db(), app.log, {
+      actor,
+      type,
+      title,
+      body,
+      to: reps.map((r) => ({ userId: r.userId, link: { screen: "institution", id: institution._id.toHexString() } })),
+    });
   }
 
   /** Moves an institution to `to`, only from one of `from`, audited, and returns it as it is now. */
@@ -132,15 +156,20 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: requireRuxstar("institutions.view"),
       schema: {
         tags: ["ruxstar"],
-        summary: "Institutions by status, newest first: the verification queue by default",
+        summary: "Institutions by status, newest first: the verification queue by default. Filter by the start of the name or the city.",
         querystring: ConsoleInstitutionQuery,
         response: { 200: ConsoleInstitutionList, ...Errors },
         security,
       },
     },
     async (request) => {
-      const { status = "pending", cursor, limit } = request.query;
-      const { items, nextCursor } = await findPage(db().institutions, { filter: { status }, sortField: "createdAt", cursor, limit });
+      const { status = "pending", q, city, cursor, limit } = request.query;
+      const filter: Filter<InstitutionDoc> = {
+        status,
+        ...(q?.trim() ? { nameKey: { $regex: `^${escapeRegex(q.trim().toLowerCase())}` } } : {}),
+        ...(city?.trim() ? { city: city.trim().toLowerCase() } : {}),
+      };
+      const { items, nextCursor } = await findPage(db().institutions, { filter, sortField: "createdAt", cursor, limit });
       return page(
         request,
         items.map((i) => ({ ...cardView(i), createdAt: i.createdAt.toISOString() })),
@@ -225,14 +254,21 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["ruxstar"],
         summary: "Put a verified institution on hold",
-        description: "It leaves the public list, takes no students, and purchases while it is on hold earn no share. Audited.",
+        description:
+          "It leaves the public list, takes no students, and purchases while it is on hold earn no share. Audited; its verified " +
+          "representatives are told the reason.",
         params: InstitutionParams,
         body: ReasonBody,
         response: { 200: ConsoleInstitutionResult, ...Errors },
         security,
       },
     },
-    async (request) => ok(request, await detail(await move(request, request.params.id, ["verified"], "suspended", request.body.reason.trim(), "institution.suspend"))),
+    async (request) => {
+      const reason = request.body.reason.trim();
+      const after = await move(request, request.params.id, ["verified"], "suspended", reason, "institution.suspend");
+      await tellReps(request.auth!.userId, after, "institution.suspended", `${after.name} is on hold`, reason);
+      return ok(request, await detail(after));
+    },
   );
 
   app.post(
@@ -242,12 +278,17 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["ruxstar"],
         summary: "Lift an institution's hold",
+        description: "Audited; its verified representatives are told.",
         params: InstitutionParams,
         response: { 200: ConsoleInstitutionResult, ...Errors },
         security,
       },
     },
-    async (request) => ok(request, await detail(await move(request, request.params.id, ["suspended"], "verified", null, "institution.restore"))),
+    async (request) => {
+      const after = await move(request, request.params.id, ["suspended"], "verified", null, "institution.restore");
+      await tellReps(request.auth!.userId, after, "institution.restored", `${after.name} is back`, "Its page is public again and it takes students.");
+      return ok(request, await detail(after));
+    },
   );
 
   app.patch(
@@ -388,7 +429,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Mark a bank transfer to the institution as paid",
         description:
           "Ruxstar sends institutions their share by bank transfer itself, then records it here with its UTR. It comes out of the available " +
-          "balance, which must cover it. Audited.",
+          "balance, which must cover it. Audited; its verified representatives are told.",
         params: InstitutionParams,
         body: MarkPaidBody,
         response: { 201: InstitutionPayoutResult, ...Errors },
@@ -406,7 +447,12 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         const [row] = await db()
           .ledgerEntries.aggregate<{ total: number }>([{ $match: { accountId: account, bucket: "withdrawable" } }, { $group: { _id: null, total: { $sum: "$signedPaise" } } }], { session })
           .toArray();
-        if (amount > (row?.total ?? 0)) throw new AppError("PAYOUT_TOO_SMALL", "That is more than the institution's available balance.");
+        const available = row?.total ?? 0;
+        if (amount > available) {
+          throw new AppError("VALIDATION_FAILED", `That's more than the institution's available balance of ${rupees(available)}.`, [
+            { path: "body/amount", message: "More than the available balance" },
+          ]);
+        }
         await db().institutionPayouts.insertOne(payout, { session });
         const txnId = `inst-payout:${payout._id.toHexString()}`;
         const lines: LedgerEntryDoc[] = [
@@ -427,6 +473,13 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
           session,
         );
       });
+      await tellReps(
+        request.auth!.userId,
+        institution,
+        "institution.paid_out",
+        `Ruxstar paid ${institution.name}`,
+        `${rupees(amount)} sent to the account ending ${institution.bank.last4}. UTR ${payout.utr}.`,
+      );
       return reply.status(201).send(ok(request, payoutView(payout)));
     },
   );
@@ -477,6 +530,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
     const before = await db().institutionReps.findOne({ _id: new ObjectId(id) });
     if (!before) throw new AppError("NOT_FOUND", "That representative isn't here.");
     if (before.status !== from) throw new AppError("CONFLICT", `This representative is ${before.status}.`);
+    const institution = await institutionOf(db(), before.institutionId);
     const now = new Date();
     const after = await db().transaction(async (session) => {
       const after = await db().institutionReps.findOneAndUpdate(
@@ -499,11 +553,10 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       );
       return after;
     });
-    const institution = await db().institutions.findOne({ _id: after.institutionId }, { projection: { name: 1 } });
-    const name = institution?.name ?? "the institution";
+    const name = institution.name;
     await notifyInstitution(db(), app.log, {
       actor: request.auth!.userId,
-      type: to === "verified" ? "institution.rep_verified" : "institution.rep_rejected",
+      type: to === "verified" ? "institution.rep_verified" : to === "rejected" ? "institution.rep_rejected" : "institution.rep_revoked",
       title: to === "verified" ? `You represent ${name}` : to === "rejected" ? `You weren't verified for ${name}` : `You no longer represent ${name}`,
       body: to === "verified" ? "You can manage its page, clubs and students now." : (reason ?? "Contact support to know more."),
       to: [{ userId: after.userId, link: { screen: "institution", id: after.institutionId.toHexString() } }],
