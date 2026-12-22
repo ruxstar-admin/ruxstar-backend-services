@@ -39,6 +39,7 @@ import stays from "../stays/manage.js";
 import shop from "../shop/manage.js";
 import { apptManage } from "../appointments/manage.js";
 import hallsManage from "../halls/manage.js";
+import gymManage from "../gym/manage.js";
 import { emptyShop } from "../shop/rules.js";
 import { INDIA } from "./india.js";
 import orders from "./orders.js";
@@ -71,6 +72,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(apptManage("salon"), { prefix: "/salon" });
   await app.register(apptManage("clinic"), { prefix: "/clinic" });
   await app.register(hallsManage, { prefix: "/halls" });
+  await app.register(gymManage, { prefix: "/gym" });
   await app.register(activity);
   await app.register(reviews);
 

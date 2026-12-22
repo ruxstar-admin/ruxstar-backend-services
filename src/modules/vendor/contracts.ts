@@ -28,12 +28,13 @@ export const BusinessModule = Type.Union(
     Type.Literal("salon"),
     Type.Literal("clinic"),
     Type.Literal("halls"),
+    Type.Literal("gym"),
   ],
   {
     description:
       "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. " +
       "gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. " +
-      "halls is function halls and banquets, booked by the date and session",
+      "halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships",
   },
 );
 export const BusinessTypeId = Type.Enum(BUSINESS_TYPES, { description: "Belongs to one module; GET /v1/vendor/catalog lists them" });

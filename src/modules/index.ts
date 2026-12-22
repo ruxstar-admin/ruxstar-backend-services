@@ -7,6 +7,7 @@ import employment from "./employment/index.js";
 import events from "./events/index.js";
 import gigs from "./gigs/index.js";
 import halls from "./halls/index.js";
+import gym from "./gym/index.js";
 import kyc from "./kyc/index.js";
 import notifications from "./notifications/index.js";
 import pod from "./pod/index.js";
@@ -35,6 +36,7 @@ export const RESOURCES = [
   "salon",
   "clinic",
   "halls",
+  "gym",
   "employment",
   "delivery",
   "ledger",
@@ -60,6 +62,7 @@ const MODULES: Partial<Record<Resource, FastifyPluginAsync>> = {
   salon: apptRoutes("salon") as FastifyPluginAsync,
   clinic: apptRoutes("clinic") as FastifyPluginAsync,
   halls,
+  gym,
   employment,
   delivery,
   support,

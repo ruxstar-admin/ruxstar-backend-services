@@ -64,6 +64,7 @@ const ORDER_SCREEN: Record<ReviewModule, NotificationDoc["link"]["screen"]> = {
   salon: "salon_order",
   clinic: "clinic_order",
   halls: "hall_order",
+  gym: "gym_order",
 };
 /** The order a review is of: the whole order when the review is of one part of it. */
 const wholeOrder = (review: Pick<ReviewDoc, "orderId" | "parentId">) => review.parentId ?? review.orderId;
@@ -259,6 +260,7 @@ const ORDER_WORD: Record<ReviewModule, string> = {
   salon: "appointment",
   clinic: "appointment",
   halls: "booking",
+  gym: "membership",
 };
 
 /** The owner, and team members who may reply and are verified, hear about a new review. */

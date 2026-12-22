@@ -319,6 +319,22 @@ export function lineOf(e: Entry, refs: Refs): string {
       return d.when ? `Accepted a site visit, moved to ${String(d.when.to)}` : "Accepted a site visit";
     case "hall_visit.decline":
       return "Declined a site visit";
+    case "gym_membership.cancel":
+      return `Cancelled membership ${no}${reason}`;
+    case "gym_membership.checkin":
+      return `Checked in membership ${no} by hand`;
+    case "gym.create":
+      return `Added ${String(d.name?.to ?? "a gym")}`;
+    case "gym.update":
+      return d.plans ? "Changed a gym's plans" : "Changed a gym's details";
+    case "gym.publish":
+      return "Published a gym";
+    case "gym.delete":
+      return "Deleted a draft gym";
+    case "gym.suspend":
+      return `Ruxstar suspended a gym${reason}`;
+    case "gym.reinstate":
+      return "Ruxstar put a gym back up";
     default:
       return "Made a change";
   }
@@ -327,7 +343,7 @@ export function lineOf(e: Entry, refs: Refs): string {
 async function present(db: Database, business: { _id: ObjectId; ownerId: ObjectId }, items: Entry[]): Promise<ActivityEntry[]> {
   const targets = (type: string) => items.flatMap((e) => (e.target.type === type && typeof e.target.id !== "string" ? [e.target.id] : []));
   const actorIds = items.flatMap((e) => (e.actor.id ? [e.actor.id] : []));
-  const [orders, tickets, enrolments, bookings, reservations, storeOrders, gigOrders, appointments, hallBookings, coupons, places, crew] = await Promise.all([
+  const [orders, tickets, enrolments, bookings, reservations, storeOrders, gigOrders, appointments, hallBookings, memberships, coupons, places, crew] = await Promise.all([
     db.podOrders.find({ _id: { $in: targets("pod_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.eventOrders.find({ _id: { $in: targets("event_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.coachingOrders.find({ _id: { $in: targets("coaching_order") } }, { projection: { orderNo: 1 } }).toArray(),
@@ -337,6 +353,7 @@ async function present(db: Database, business: { _id: ObjectId; ownerId: ObjectI
     db.gigOrders.find({ _id: { $in: targets("gig_order") } }, { projection: { orderNo: 1 } }).toArray(),
     db.apptBookings.find({ _id: { $in: targets("appt_booking") } }, { projection: { orderNo: 1 } }).toArray(),
     db.hallBookings.find({ _id: { $in: targets("hall_booking") } }, { projection: { orderNo: 1 } }).toArray(),
+    db.gymMemberships.find({ _id: { $in: targets("gym_membership") } }, { projection: { orderNo: 1 } }).toArray(),
     db.coupons.find({ _id: { $in: targets("coupon") } }, { projection: { code: 1 } }).toArray(),
     db.employments.find({ _id: { $in: targets("employment") }, businessId: business._id }, { projection: { userId: 1 } }).toArray(),
     db.employments.find({ businessId: business._id, userId: { $in: actorIds } }, { projection: { userId: 1 } }).toArray(),
@@ -350,7 +367,7 @@ async function present(db: Database, business: { _id: ObjectId; ownerId: ObjectI
     return u?.name || (u?.username ? `@${u.username}` : "Someone");
   };
   const refs: Refs = {
-    orders: new Map([...orders, ...tickets, ...enrolments, ...bookings, ...reservations, ...storeOrders, ...gigOrders, ...appointments, ...hallBookings].map((o) => [o._id.toHexString(), o.orderNo])),
+    orders: new Map([...orders, ...tickets, ...enrolments, ...bookings, ...reservations, ...storeOrders, ...gigOrders, ...appointments, ...hallBookings, ...memberships].map((o) => [o._id.toHexString(), o.orderNo])),
     coupons: new Map(coupons.map((c) => [c._id.toHexString(), c.code])),
     people: new Map(places.map((p) => [p._id.toHexString(), nameOf(p.userId)])),
   };

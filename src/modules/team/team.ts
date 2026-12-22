@@ -118,6 +118,12 @@ const CATALOGS: Partial<Record<BusinessDoc["module"], PermissionInfo[]>> = {
     { key: "halls.visits", label: "Handle site visits", hint: "Accept or decline customers' requests to see the venue, with their phone numbers", needs: null },
     { key: "reviews.reply", label: "Reply to reviews", hint: "Answer customers' reviews of the business", needs: null },
   ].map(info),
+  gym: [
+    { key: "gym.members", label: "See members", hint: "Members, their plans and phone numbers, check-ins, and the gym's numbers", needs: null },
+    { key: "gym.checkin", label: "Check members in", hint: "Scan members' passes at the desk, or check them in by hand", needs: "gym.members" },
+    { key: "gym.cancel", label: "Cancel memberships", hint: "Before they start; the member gets a full refund, platform fee included", needs: "gym.members" },
+    { key: "reviews.reply", label: "Reply to reviews", hint: "Answer members' reviews of the gym", needs: null },
+  ].map(info),
 };
 
 /** Every permission once, for labelling places at any kind of business. */

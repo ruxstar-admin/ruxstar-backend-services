@@ -351,6 +351,8 @@ export const notifyAppointment = (db: Database, log: FastifyBaseLogger, event: E
 
 /** Function hall bookings, their payments and changes, and site visits, each person with their own link. Logged, never thrown. */
 export const notifyHalls = (db: Database, log: FastifyBaseLogger, event: Each<"hall.booked" | "hall.updated" | "hall.visit">) => notifyEach(db, log, event);
+/** Gym memberships, renewal reminders and changes, each person with their own link. Logged, never thrown. */
+export const notifyGym = (db: Database, log: FastifyBaseLogger, event: Each<"gym.joined" | "gym.reminder" | "gym.updated">) => notifyEach(db, log, event);
 
 /** Reservations, move-ins, objections and cancellations at PGs and hostels, each person with their own link. Logged, never thrown. */
 export const notifyStays = (db: Database, log: FastifyBaseLogger, event: Each<"stays.reserved" | "stays.updated">) => notifyEach(db, log, event);

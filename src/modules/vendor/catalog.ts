@@ -13,6 +13,7 @@ export const CATEGORIES: readonly { module: BusinessModule; label: string; descr
   { module: "salon", label: "Salon & spa", description: "Hair, beauty, grooming and spa services booked by appointment" },
   { module: "clinic", label: "Hospitals & clinics", description: "Doctor consultations booked by appointment" },
   { module: "halls", label: "Function halls & banquets", description: "Halls for weddings, parties and events, booked by the date and session" },
+  { module: "gym", label: "Gyms & fitness", description: "Memberships, day passes and trials, with check-in at the desk" },
 ];
 
 export const BUSINESS_TYPES = [
@@ -46,6 +47,8 @@ export const BUSINESS_TYPES = [
   "banquet_hall",
   "convention_centre",
   "party_hall",
+  "gym",
+  "fitness_studio",
 ] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
@@ -328,6 +331,24 @@ export const TYPES: readonly {
     namePlaceholder: "e.g. Celebrations Party Hall",
     detailHint: "The name guests know your hall by. Venues, halls, sessions and packages come after this step.",
   },
+  {
+    id: "gym",
+    module: "gym",
+    label: "Gym",
+    description: "Weights, cardio and training, sold as memberships",
+    examples: "Gym, health club, CrossFit box",
+    namePlaceholder: "e.g. Iron Temple Fitness",
+    detailHint: "The name members know your gym by. Plans, trainers and hours come after this step.",
+  },
+  {
+    id: "fitness_studio",
+    module: "gym",
+    label: "Fitness studio",
+    description: "Yoga, Zumba, Pilates and group classes, sold as memberships",
+    examples: "Yoga studio, dance fitness, Pilates studio",
+    namePlaceholder: "e.g. Flow Yoga Studio",
+    detailHint: "The name members know your studio by. Plans, trainers and hours come after this step.",
+  },
 ];
 
 export const typeOf = (id: BusinessType) => TYPES.find((t) => t.id === id)!;
@@ -343,6 +364,7 @@ export const DEFAULT_TYPE: Record<BusinessModule, BusinessType> = {
   salon: "salon",
   clinic: "clinic",
   halls: "function_hall",
+  gym: "gym",
 };
 
 const APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];

@@ -135,7 +135,7 @@ export interface KycCaseDoc extends Stamped {
 }
 
 /** The modules a vendor can open a business in. Each business is in exactly one. */
-export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic" | "halls";
+export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic" | "halls" | "gym";
 
 export interface BusinessPhoto extends PostPhoto {
   id: string;
@@ -685,7 +685,10 @@ export type NotificationType =
   | "institution.rep_rejected"
   | "institution.student_request"
   | "institution.student_approved"
-  | "institution.student_rejected";
+  | "institution.student_rejected"
+  | "gym.joined"
+  | "gym.reminder"
+  | "gym.updated";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -716,6 +719,7 @@ export interface NotificationDoc {
    * `halls` opens a function hall venue's page, `hall_order` a customer's hall booking, and `vendor_halls` the venue's calendar
    * for its owner or team. `institution` opens an institution's page, and `institution_requests` its students' join requests
    * for its representatives.
+   * `gym` opens a gym's page, `gym_order` a customer's membership, and `vendor_gym` the gym's desk for its owner or team.
    */
   link: {
     screen:
@@ -766,7 +770,10 @@ export interface NotificationDoc {
       | "hall_order"
       | "vendor_halls"
       | "institution"
-      | "institution_requests";
+      | "institution_requests"
+      | "gym"
+      | "gym_order"
+      | "vendor_gym";
     id: string;
   };
   readAt: Date | null;
@@ -849,6 +856,8 @@ export interface ModuleSettingsDoc extends Stamped {
   hallsRules?: HallsRules;
   /** People who can use the module while it's switched off, as Ruxstar staff always can. Missing: nobody else. */
   testers?: ModuleTester[];
+  /** The gym module only. Missing: the defaults in the gym module. */
+  gymRules?: GymRules;
   deliveryEnabled: boolean;
   permissionCatalog: string[];
   updatedBy: ObjectId | null;
@@ -965,6 +974,24 @@ export interface HallsRules {
   maxHalls: number;
   maxPackages: number;
   maxAddOns: number;
+}
+
+/** What Ruxstar sets for gyms and fitness centres. */
+export interface GymRules {
+  /** An unpaid membership waits this long for the checkout. */
+  holdMinutes: number;
+  /** How far ahead a membership can start, in days from today. */
+  startAheadDays: number;
+  /** A freeze starts at least this many days from today. */
+  freezeLeadDays: number;
+  /** The most freeze days a gym can give with one plan. */
+  maxFreezeDays: number;
+  /** The longest a trial can be, in days. */
+  maxTrialDays: number;
+  /** Members hear this many days before their membership ends, and on the day after it does. */
+  reminderDays: number[];
+  maxGyms: number;
+  maxTrainers: number;
 }
 
 /** What Ruxstar sets for PG and hostel stays. Owners can only make the refund rule stricter. */
@@ -1299,6 +1326,7 @@ export interface LedgerEntryDoc {
       | "salon_booking"
       | "clinic_booking"
       | "hall_booking"
+      | "gym_membership"
       | "payout"
       | "institution";
     id: ObjectId;
@@ -1396,7 +1424,7 @@ export interface EventOrderDoc extends Stamped {
 
 export type InvoiceKind = "tax_invoice" | "bill_of_supply" | "credit_note";
 /** Modules with GST rules. `turf` and `ecommerce` have defaults ready for when they are built. */
-export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic" | "halls";
+export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic" | "halls" | "gym";
 
 /** A rate for one module, or for one product or kind of business in it. Units priced at or below `lowRate.upTo` use its rate. */
 export interface GstRate {
@@ -1478,7 +1506,7 @@ export interface InvoiceDoc extends Stamped {
   role: "supply" | "fee";
   module: GstModule;
   source: {
-    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking";
+    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking" | "gym_membership";
     id: ObjectId;
     orderNo: number;
   };
@@ -2335,6 +2363,151 @@ export interface HallVisitDoc extends Stamped {
   decidedAt: Date | null;
 }
 
+export type GymActor = "customer" | "vendor" | "staff" | "system";
+export type GymFacility =
+  | "cardio"
+  | "weights"
+  | "crossfit"
+  | "functional"
+  | "yoga"
+  | "zumba"
+  | "pilates"
+  | "martial_arts"
+  | "swimming_pool"
+  | "steam_sauna"
+  | "personal_training"
+  | "diet_counselling"
+  | "lockers"
+  | "showers"
+  | "air_conditioning"
+  | "parking"
+  | "wifi";
+/** Months of membership, a one-day pass, or a trial of a few days. */
+export type GymPlanKind = "month_1" | "month_3" | "month_6" | "month_12" | "day_pass" | "trial";
+
+export interface GymPlan {
+  kind: GymPlanKind;
+  /** Paise. At least ₹1, but a trial can be free. */
+  price: number;
+  enabled: boolean;
+  /** Days a member can freeze the membership for, all freezes together. Month plans only; 0 for none. */
+  freezeDays: number;
+  /** Days covered: 1 for a day pass, the trial's length, 0 for month plans (they run by the calendar). */
+  days: number;
+}
+
+/** Someone who trains members. Shown on the gym's page; not a Ruxstar account. */
+export interface GymTrainer {
+  id: string;
+  name: string;
+  speciality: string | null;
+  about: string | null;
+}
+
+/** A gym or fitness centre at one address, and the memberships it sells. */
+export interface GymDoc extends Stamped {
+  _id: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  businessName: string;
+  name: string;
+  description: string | null;
+  venue: { address: string; city: string; pincode: string | null; point: { lat: number; lng: number } | null };
+  /** The venue's city in lower case, for the listing. */
+  city: string;
+  /** The venue's point for searches near a place. Missing without one. */
+  geo?: { type: "Point"; coordinates: [number, number] };
+  facilities: GymFacility[];
+  photos: BusinessPhoto[];
+  hours: ApptHours[];
+  /** Only women can join. */
+  womenOnly: boolean;
+  trainers: GymTrainer[];
+  /** At most one of each kind. */
+  plans: GymPlan[];
+  status: "draft" | "live" | "suspended";
+  publishedAt: Date | null;
+  suspension: { actorId: ObjectId; reason: string; at: Date } | null;
+}
+
+export type GymMembershipStatus = "awaiting_payment" | "confirmed" | "cancelled";
+
+/**
+ * One membership: a plan bought for a start date, paid in full up front (or free, for a free trial). Runs from the start of
+ * `startDate` to the end of `endDate`, in India; freezes push the end back. The gym's share waits until the start date.
+ */
+export interface GymMembershipDoc extends Stamped {
+  _id: ObjectId;
+  orderNo: number;
+  gymId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  customerId: ObjectId;
+  customerName: string;
+  gymName: string;
+  businessName: string;
+  /** The plan as bought. */
+  plan: { kind: GymPlanKind; label: string; price: number; freezeDays: number; days: number };
+  /** YYYY-MM-DD in India, both days included. */
+  startDate: string;
+  endDate: string;
+  /** Midnight starting `startDate` and midnight ending `endDate`, in India. */
+  startAt: Date;
+  endAt: Date;
+  price: {
+    items: number;
+    platformFee: number;
+    total: number;
+    commissionBps: number;
+    commission: number;
+    discount?: number;
+    coupon?: { id: ObjectId; code: string; fundedBy: "ruxstar" | "vendor" } | null;
+  };
+  /** Paise: the gym's share and Ruxstar's, of `price.total`. */
+  vendorShare: number;
+  ruxstarShare: number;
+  status: GymMembershipStatus;
+  timeline: { status: GymMembershipStatus; at: Date; by: GymActor }[];
+  /** Null for a free trial. */
+  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  holdUntil: Date | null;
+  refunds: { refundId: string; amount: number; reason: string; by: GymActor; status: "pending" | "done"; at: Date }[];
+  cancellation: { by: GymActor; actorId: ObjectId | null; reason: string; refund: number; vendorBack: number; at: Date } | null;
+  /** Days off, oldest first; at most one not over yet. `to` moves back to yesterday when a member comes back early. */
+  freezes: { id: string; from: string; to: string; days: number; at: Date; endedAt: Date | null }[];
+  frozenDays: number;
+  visits: number;
+  lastVisitAt: Date | null;
+  /** Trials: `<gymId>:<customerId>`, unique, so a customer takes one trial per gym. Removed when cancelled. */
+  trialKey?: string;
+  /** The renewal reminders sent, as `<endDate>:<days before>`, and when the next one is due. */
+  reminders: string[];
+  remindAt: Date | null;
+  reason: string | null;
+  /** When the gym's share moves to withdrawable: the start, while it's paid and not settled. */
+  releaseAt: Date | null;
+  releasedAt: Date | null;
+  invoices?: InvoiceRefDoc[];
+}
+
+/** A member at the gym on one day. One per member, gym and day. */
+export interface GymCheckinDoc {
+  _id: ObjectId;
+  gymId: ObjectId;
+  businessId: ObjectId;
+  membershipId: ObjectId;
+  customerId: ObjectId;
+  customerName: string;
+  orderNo: number;
+  planLabel: string;
+  /** YYYY-MM-DD in India. */
+  day: string;
+  at: Date;
+  /** `pass`: the member's QR code scanned at the desk; `desk`: checked in by hand. */
+  method: "pass" | "desk";
+  by: ObjectId | null;
+}
+
 /** A facility a PG or hostel can list. Ruxstar keeps the list; inactive ones stay on properties that have them but can't be picked. */
 export interface StayFacilityDoc extends Stamped {
   /** Lower case letters and underscores, for example `power_backup`. Never changes. */
@@ -2943,10 +3116,13 @@ export type TeamPermission =
   | "halls.bookings"
   | "halls.block"
   | "halls.cancel"
-  | "halls.visits";
+  | "halls.visits"
+  | "gym.members"
+  | "gym.checkin"
+  | "gym.cancel";
 
 /** Modules whose orders can be reviewed. */
-export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic" | "halls";
+export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic" | "halls" | "gym";
 export type ReviewOrderType =
   | "pod_order"
   | "event_order"
@@ -2957,7 +3133,8 @@ export type ReviewOrderType =
   | "gig_order"
   | "salon_booking"
   | "clinic_booking"
-  | "hall_booking";
+  | "hall_booking"
+  | "gym_membership";
 
 /**
  * A customer's review of one finished order at any business (decisions 55 and A6): 1 to 5 stars and an optional note, written
@@ -2979,7 +3156,7 @@ export interface ReviewDoc extends Stamped {
   /** Missing means `pod_order`. */
   orderType?: ReviewOrderType;
   /** The event, course or ground reviewed; null or missing for print. */
-  listing?: { type: "event" | "course" | "ground" | "property" | "product" | "gig" | "place" | "venue"; id: ObjectId } | null;
+  listing?: { type: "event" | "course" | "ground" | "property" | "product" | "gig" | "place" | "venue" | "gym"; id: ObjectId } | null;
   /** The whole order when `orderId` is one line of it: a local shop's products are reviewed one by one. */
   parentId?: ObjectId;
   rating: number;
@@ -3376,6 +3553,15 @@ export class Database {
   }
   get hallVisits() {
     return this.db.collection<HallVisitDoc>("hall_visits");
+  }
+  get gyms() {
+    return this.db.collection<GymDoc>("gyms");
+  }
+  get gymMemberships() {
+    return this.db.collection<GymMembershipDoc>("gym_memberships");
+  }
+  get gymCheckins() {
+    return this.db.collection<GymCheckinDoc>("gym_checkins");
   }
   get turfSports() {
     return this.db.collection<TurfSportDoc>("turf_sports");

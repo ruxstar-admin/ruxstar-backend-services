@@ -43,6 +43,7 @@ export const PostBusiness = Strict({
     Type.Literal("salon"),
     Type.Literal("clinic"),
     Type.Literal("halls"),
+    Type.Literal("gym"),
   ]),
   orderable: Type.Boolean({ description: "A live print shop: show Order, which opens its order page" }),
 });

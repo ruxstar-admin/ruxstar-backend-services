@@ -6,6 +6,8 @@ import { requireDatabase } from "../../platform/context.js";
 import type { ApptModule, ModuleSettingsDoc } from "../../platform/db.js";
 import { APPT_MODULES, apptRulesOf, apptRulesProblem, rulesKey, WORDS } from "../appointments/rules.js";
 import { apptConsole } from "./appointments.js";
+import { gymRulesOf } from "../gym/rules.js";
+import gymConsole from "./gym.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -46,7 +48,7 @@ import shop from "./shop.js";
 import gigs from "./gigs.js";
 import users from "./users.js";
 
-const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "delivery", "ledger"];
+const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym", "delivery", "ledger"];
 /** Vendors' withdrawals are set on the ledger module, delivery partners' on the delivery module. */
 export const PAYOUT_MODULES: string[] = ["ledger", "delivery"];
 
@@ -76,6 +78,7 @@ const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
   salonRules: doc.module === "salon" ? apptRulesOf("salon", doc.salonRules) : null,
   clinicRules: doc.module === "clinic" ? apptRulesOf("clinic", doc.clinicRules) : null,
   hallsRules: doc.module === "halls" ? hallsRulesOf(doc.hallsRules) : null,
+  gymRules: doc.module === "gym" ? gymRulesOf(doc.gymRules) : null,
   permissionCatalog: doc.permissionCatalog,
   updatedAt: doc.updatedAt.toISOString(),
 });
@@ -105,6 +108,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(apptConsole("salon"));
   await app.register(apptConsole("clinic"));
   await app.register(hallsConsole);
+  await app.register(gymConsole);
   await app.register(consoleInvoices);
   await app.register(auditLog);
   await app.register(testers);
@@ -223,6 +227,10 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (hallsProblem) {
           throw new AppError("VALIDATION_FAILED", hallsProblem.message, [{ path: `body/hallsRules/${hallsProblem.field}`, message: hallsProblem.message }]);
         }
+        if (changes.gymRules !== undefined && module !== "gym") {
+          throw new AppError("VALIDATION_FAILED", "Gym rules are set on the gym module.", [{ path: "body/gymRules", message: "Gyms only" }]);
+        }
+        const gymRules = changes.gymRules ? { ...gymRulesOf(before.gymRules), ...changes.gymRules } : null;
         const {
           eventRules,
           coachingRules,
@@ -233,12 +241,14 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
           salonRules: _salon,
           clinicRules: _clinic,
           hallsRules: _halls,
+          gymRules: _gym,
           ...rest
         } = changes;
         const next = {
           ...rest,
           ...(hallsRules ? { hallsRules } : {}),
           ...(apptKey && apptRules ? { [apptKey]: apptRules } : {}),
+          ...(gymRules ? { gymRules } : {}),
           ...(gigsRules ? { gigsRules } : {}),
           ...(shopRules ? { shopRules: { ...DEFAULT_SHOP_RULES, ...before.shopRules, ...shopRules } } : {}),
           ...(eventRules ? { eventRules: { ...DEFAULT_EVENT_RULES, ...before.eventRules, ...eventRules } } : {}),

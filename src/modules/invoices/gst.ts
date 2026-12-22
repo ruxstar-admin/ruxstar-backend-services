@@ -2,7 +2,7 @@ import type { ClientSession } from "mongodb";
 import type { Database, GstModule, GstRate, GstRules, GstSeller } from "../../platform/db.js";
 import { INDIA } from "../vendor/india.js";
 
-export const GST_MODULES: readonly GstModule[] = ["pod", "events", "coaching", "stays", "turf", "ecommerce", "gigs", "salon", "clinic", "halls"];
+export const GST_MODULES: readonly GstModule[] = ["pod", "events", "coaching", "stays", "turf", "ecommerce", "gigs", "salon", "clinic", "halls", "gym"];
 
 const rate = (code: string, codeKind: GstRate["codeKind"], rateBps: number, lowRate: GstRate["lowRate"] = null): GstRate => ({ code, codeKind, rateBps, lowRate });
 const item = (key: string, label: string, r: GstRate) => ({ key, label, ...r });
@@ -74,6 +74,8 @@ export const DEFAULT_GST_RULES: Record<GstModule, GstRules> = {
   clinic: { ...BASE, ...rate("999312", "sac", 0) },
   // Renting a hall and its extras is a rental of premises; catering an event is outdoor catering.
   halls: { ...BASE, ...rate("997212", "sac", 1800), items: [item("catering", "Catering", rate("996337", "sac", 1800))] },
+  // Physical well-being services, health clubs and fitness centres included, at 18%.
+  gym: { ...BASE, ...rate("999723", "sac", 1800) },
 };
 
 export const DEFAULT_GST_SELLER: GstSeller = { legalName: "Ruxstar", tradeName: "Ruxstar", gstin: null, address: null, feeCode: "998599", feeRateBps: 1800 };

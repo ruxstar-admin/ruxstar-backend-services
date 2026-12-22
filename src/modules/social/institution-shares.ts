@@ -27,6 +27,7 @@ const SALES: Partial<Record<SourceType, (db: Database) => unknown>> = {
   salon_booking: (db) => db.apptBookings,
   clinic_booking: (db) => db.apptBookings,
   hall_booking: (db) => db.hallBookings,
+  gym_membership: (db) => db.gymMemberships,
 };
 const salesOf = (db: Database, type: SourceType) => (SALES[type]?.(db) as Collection<Sale> | undefined) ?? null;
 
@@ -41,6 +42,7 @@ export const MODULE_OF: Partial<Record<SourceType, string>> = {
   salon_booking: "salon",
   clinic_booking: "clinic",
   hall_booking: "halls",
+  gym_membership: "gym",
 };
 
 /** Who bought it, and when they paid: the gateway's payment line, or the sale's own record of it. */

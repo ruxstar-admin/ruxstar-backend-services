@@ -34,8 +34,9 @@ export const ReviewModuleName = Type.Union(
     Type.Literal("salon"),
     Type.Literal("clinic"),
     Type.Literal("halls"),
+    Type.Literal("gym"),
   ],
-  { description: "The kind of business: print, events, coaching, turf, stays (PG and hostels), a local shop, a freelancer, a salon, a clinic or function halls" },
+  { description: "The kind of business: print, events, coaching, turf, stays (PG and hostels), a local shop, a freelancer, a salon, a clinic, function halls or a gym" },
 );
 const Listing = Strict({
   type: Type.Union([
@@ -47,6 +48,7 @@ const Listing = Strict({
     Type.Literal("gig"),
     Type.Literal("place"),
     Type.Literal("venue"),
+    Type.Literal("gym"),
   ]),
   id: ObjectIdString,
 });

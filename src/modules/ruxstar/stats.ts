@@ -15,7 +15,7 @@ const IST_MS = 5.5 * 60 * 60_000;
 /** How long one server keeps a number before counting it again. */
 export const STATS_TTL_MS = 60_000;
 
-const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic", "halls", "delivery"];
+const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic", "halls", "gym", "delivery"];
 /** Freelance orders paid and not yet completed or cancelled. */
 export const OPEN_GIG_ORDERS = ["paid", "in_progress", "delivered", "disputed"] as const;
 type BusinessModule = Exclude<StatsModule, "delivery">;
@@ -35,6 +35,7 @@ const SOURCE_MODULE: Record<LedgerEntryDoc["source"]["type"], BusinessModule | n
   salon_booking: "salon",
   clinic_booking: "clinic",
   hall_booking: "halls",
+  gym_membership: "gym",
   payout: null,
   institution: null,
 };
@@ -125,6 +126,8 @@ async function listings(d: Database, module: StatsModule): Promise<ModuleBlock["
       return pair("place", d.apptPlaces.countDocuments({ module, status: "live" }), d.apptPlaces.countDocuments({ module, status: "removed" }));
     case "halls":
       return pair("venue", d.hallVenues.countDocuments({ status: "live" }), d.hallVenues.countDocuments({ status: "removed" }));
+    case "gym":
+      return pair("gym", d.gyms.countDocuments({ status: "live" }), d.gyms.countDocuments({ status: "suspended" }));
     default:
       return null;
   }
@@ -167,6 +170,8 @@ async function openCount(d: Database, module: StatsModule, now: Date): Promise<n
       return d.apptBookings.countDocuments({ module, status: "confirmed", endAt: { $gt: now } });
     case "halls":
       return d.hallBookings.countDocuments({ status: "confirmed", endAt: { $gt: now } });
+    case "gym":
+      return d.gymMemberships.countDocuments({ status: "confirmed", endAt: { $gt: now } });
     case "delivery":
       return d.deliveryJobs.countDocuments({ status: { $in: ["offered", "accepted", "picked_up"] } });
   }
@@ -194,6 +199,8 @@ async function orders(d: Database, module: StatsModule, p: Periods, now: Date): 
         return placed(d.apptBookings, p, { module, "payment.paidAt": { $type: "date" } });
       case "halls":
         return placed(d.hallBookings, p, { "payments.0.paidAt": { $type: "date" } });
+      case "gym":
+        return placed(d.gymMemberships, p);
       case "delivery":
         return placed(d.deliveryJobs, p, {});
     }
