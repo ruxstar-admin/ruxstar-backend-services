@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { MongoServerError, ObjectId, type WithId } from "mongodb";
+import { MongoServerError, ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, Database, GymActor, GymCheckinDoc, GymDoc, GymMembershipDoc, NotificationDoc, UserDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
@@ -105,21 +105,26 @@ export async function joinGym(
   checkStart(body.startDate, settings, now, renews);
   const endDate = endDateOf(plan, body.startDate);
 
-  const overlap = await db.gymMemberships.findOne({
-    gymId: gym._id,
-    customerId: customer._id,
-    startDate: { $lte: endDate },
-    endDate: { $gte: body.startDate },
-    $or: [{ status: "confirmed" }, { status: "awaiting_payment", holdUntil: { $gt: now } }],
-  });
-  if (overlap) {
+  const refuseOverlap = async (session?: ClientSession) => {
+    const overlap = await db.gymMemberships.findOne(
+      {
+        gymId: gym._id,
+        customerId: customer._id,
+        startDate: { $lte: endDate },
+        endDate: { $gte: body.startDate },
+        $or: [{ status: "confirmed" }, { status: "awaiting_payment", holdUntil: { $gt: now } }],
+      },
+      { session },
+    );
+    if (!overlap) return;
     throw new AppError(
       "CONFLICT",
       overlap.status === "confirmed"
         ? `Your membership #${overlap.orderNo} here runs until ${dateText(overlap.endDate)}. Start the new one from ${dateText(addDays(overlap.endDate, 1))}.`
         : `You have an unpaid membership here for these days (#${overlap.orderNo}). Pay for it or cancel it first.`,
     );
-  }
+  };
+  await refuseOverlap();
   const trialKey = plan.kind === "trial" ? trialKeyOf(gym._id, customer._id) : undefined;
   if (trialKey) {
     const earlier = await db.gymMemberships.findOne({ trialKey });
@@ -180,6 +185,9 @@ export async function joinGym(
   };
   try {
     await db.transaction(async (session) => {
+      // Joins by one customer at one gym write the same counter, so a second at once conflicts, retries and sees the first.
+      await db.counters.updateOne({ _id: `gym-join:${trialKeyOf(gym._id, customer._id)}` }, { $inc: { seq: 1 } }, { upsert: true, session });
+      await refuseOverlap(session);
       m.orderNo = await nextGymOrderNo(db, session);
       await db.gymMemberships.insertOne(m, { session });
     });

@@ -348,6 +348,11 @@ describe("gyms", () => {
     expect(far.json().error).toMatchObject({ code: "ORDER_INVALID", message: "Memberships can start up to 30 days ahead. Pick an earlier day." });
     expect((await join(owner, gymId, { plan: "month_1" })).json().error.message).toContain("your own gym");
 
+    const racer = await person();
+    const raced = await Promise.all([join(racer, gymId, { plan: "month_1" }), join(racer, gymId, { plan: "month_3" }), join(racer, gymId, { plan: "day_pass" })]);
+    expect(raced.map((r) => r.statusCode).sort()).toEqual([201, 409, 409]);
+    expect(await stack.db.gymMemberships.countDocuments({ customerId: racer.userId })).toBe(1);
+
     const first = await joinPaid(customer, gymId, { plan: "month_1" });
     const clash = await join(customer, gymId, { plan: "day_pass", startDate: day(5) });
     expect(clash.json().error.code).toBe("CONFLICT");
