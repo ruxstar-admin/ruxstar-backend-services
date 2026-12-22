@@ -97,6 +97,9 @@ export const Institution = Strict({
   me: Strict({
     representative: Nullable(RepStatus, { description: "Your place among its representatives. Only verified ones manage the page." }),
     student: Nullable(Type.Union([Type.Literal("requested"), Type.Literal("active")]), { description: "`active`: you are its linked student" }),
+    studentRejection: Nullable(Strict({ reason: Nullable(Type.String()), at: DateTime }), {
+      description: "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since.",
+    }),
   }),
   createdAt: DateTime,
 });
@@ -111,6 +114,9 @@ export const MyInstitutions = Envelope(
     }),
     requests: Type.Array(Strict({ id: ObjectIdString, institution: InstitutionCard, requestedAt: DateTime })),
     representing: Type.Array(Strict({ institution: InstitutionCard, status: RepStatus })),
+    turnedDown: Type.Array(Strict({ id: ObjectIdString, institution: InstitutionCard, reason: Nullable(Type.String()), decidedAt: DateTime }), {
+      description: "Up to 5 institutions whose representatives turned down your latest request to join, most recent first",
+    }),
   }),
 );
 
@@ -141,6 +147,13 @@ export const Rep = Strict({
 export type Rep = Static<typeof Rep>;
 export const RepResult = Envelope(Rep);
 export const RepList = ListEnvelope(Rep);
+export const MyRepResult = Envelope(
+  Strict({
+    ...Rep.properties,
+    proof: Type.String({ description: "The proof you sent. Only you and the Ruxstar team see it." }),
+    proofPhotos: Type.Array(Photo, { description: "Its photos. Only you and the Ruxstar team see them." }),
+  }),
+);
 
 // Students.
 
@@ -190,7 +203,7 @@ export const EarningsResult = Envelope(Earnings);
 export const StatementEntry = Strict({
   id: Type.String(),
   kind: Type.Union([Type.Literal("share"), Type.Literal("clawback")], { description: "`clawback` takes back a share after a refund" }),
-  module: Type.String({ description: "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon or clinic" }),
+  module: Type.String({ description: "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery" }),
   amount: Type.Integer({ description: "Paise, minus for a clawback" }),
   commission: Type.Integer({ description: "Ruxstar's commission it was worked out from, minus for a refund" }),
   percent: Type.Integer(),
@@ -207,10 +220,23 @@ export const StatementMonth = Strict({
 });
 export const StatementMonthList = ListEnvelope(StatementMonth);
 export const Statement = Envelope(Strict({ ...StatementMonth.properties, entries: Type.Array(StatementEntry) }));
+export const PaidOutList = ListEnvelope(
+  Strict({
+    id: ObjectIdString,
+    amount: Paise,
+    utr: Type.String({ description: "The bank transfer's reference, to find it in the institution's statement" }),
+    paidAt: DateTime,
+  }),
+);
 
 // The Ruxstar console.
 
-export const ConsoleInstitutionQuery = Strict({ ...PageQuery, status: Type.Optional(InstitutionStatus) });
+export const ConsoleInstitutionQuery = Strict({
+  ...PageQuery,
+  status: Type.Optional(InstitutionStatus),
+  q: Type.Optional(Type.String({ maxLength: 120, description: "Institutions whose name starts with this" })),
+  city: Type.Optional(Type.String({ maxLength: 60 })),
+});
 export const ConsoleRepQuery = Strict({ ...PageQuery, status: Type.Optional(RepStatus) });
 export const ReasonBody = Strict({ reason: Type.String({ minLength: 3, maxLength: 300 }) });
 export const SharePatch = Strict(

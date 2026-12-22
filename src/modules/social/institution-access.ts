@@ -31,14 +31,16 @@ export async function canJoinClub(db: Database, institutionId: ObjectId, userId:
 
 /**
  * Takes photos the person uploaded with POST /social/media and not used yet, in the order given, and marks them used by
- * `owner` so they are kept.
+ * `owner` so they are kept. Photos `owner` already uses can be sent again; a failed claim lets go of only the new ones.
  */
 export async function claimPhotos(db: Database, userId: ObjectId, ids: string[], owner: ObjectId, path: string): Promise<PostPhoto[]> {
   if (!ids.length) return [];
   const wanted = ids.map((id) => new ObjectId(id));
-  const claimed = await db.postMedia.updateMany({ _id: { $in: wanted }, userId, postId: null }, { $set: { postId: owner } });
-  if (claimed.modifiedCount !== wanted.length) {
-    await db.postMedia.updateMany({ _id: { $in: wanted }, postId: owner }, { $set: { postId: null } });
+  const held = await db.postMedia.find({ _id: { $in: wanted }, postId: owner }, { projection: { _id: 1 } }).toArray();
+  const fresh = wanted.filter((id) => !held.some((h) => h._id.equals(id)));
+  const claimed = fresh.length ? (await db.postMedia.updateMany({ _id: { $in: fresh }, userId, postId: null }, { $set: { postId: owner } })).modifiedCount : 0;
+  if (claimed !== fresh.length) {
+    await db.postMedia.updateMany({ _id: { $in: fresh }, postId: owner }, { $set: { postId: null } });
     throw new AppError("VALIDATION_FAILED", "Some photos are no longer available. Add them again.", [{ path, message: "Unknown or used photo" }]);
   }
   const found = await db.postMedia.find({ _id: { $in: wanted } }).toArray();
@@ -47,6 +49,18 @@ export async function claimPhotos(db: Database, userId: ObjectId, ids: string[],
     return { key, url, width, height, ...(smaller ? { smaller } : {}) };
   });
 }
+
+/**
+ * Lets go of the photos `owners` use, or only those of `photos`, so they can be claimed again; unused ones are swept like
+ * any upload.
+ */
+export async function releasePhotos(db: Database, owners: ObjectId[], photos?: PostPhoto[]): Promise<void> {
+  if (!owners.length || photos?.length === 0) return;
+  await db.postMedia.updateMany({ postId: { $in: owners }, ...(photos ? { key: { $in: photos.map((p) => p.key) } } : {}) }, { $set: { postId: null } });
+}
+
+/** The photos of `photos` that aren't among `kept`. */
+export const photosNotIn = (photos: PostPhoto[], kept: (PostPhoto | null)[]) => photos.filter((p) => !kept.some((k) => k?.key === p.key));
 
 export const photoView = (p: PostPhoto | null) =>
   p ? { url: p.url, width: p.width, height: p.height, smaller: (p.smaller ?? []).map((s) => ({ url: s.url, width: s.width, height: s.height })) } : null;

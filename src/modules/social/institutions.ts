@@ -5,7 +5,7 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import { stamp, type Database, type InstitutionDoc, type InstitutionRepDoc, type InstitutionStudentDoc } from "../../platform/db.js";
+import { stamp, type Database, type InstitutionDoc, type InstitutionRepDoc, type InstitutionStudentDoc, type PostPhoto } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -15,7 +15,7 @@ import { notifyInstitution } from "../notifications/notify.js";
 import { startCommunity, viewsOf } from "./communities.js";
 import { CommunityCreate, CommunityList, CommunityResult } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
-import { claimPhotos, institutionOf, peopleOf, photoView, repOf, requireRep } from "./institution-access.js";
+import { claimPhotos, institutionOf, peopleOf, photosNotIn, photoView, releasePhotos, repOf, requireRep } from "./institution-access.js";
 import {
   BankBody,
   DEFAULT_SHARE_PERCENT,
@@ -32,6 +32,8 @@ import {
   InstitutionStudentParams,
   JoinBody,
   MyInstitutions,
+  MyRepResult,
+  PaidOutList,
   RejectBody,
   RepAdd,
   RepList,
@@ -70,12 +72,14 @@ export const cardView = (i: InstitutionDoc): InstitutionCard => ({
 });
 
 export async function institutionView(db: Database, i: InstitutionDoc, me: ObjectId | null): Promise<Institution> {
-  const [studentCount, clubCount, rep, student] = await Promise.all([
+  const [studentCount, clubCount, rep, student, latest] = await Promise.all([
     db.institutionStudents.countDocuments({ institutionId: i._id, status: "active" }),
     db.communities.countDocuments({ institutionId: i._id, status: "live" }),
     me ? repOf(db, i._id, me) : null,
     me ? db.institutionStudents.findOne({ institutionId: i._id, userId: me, status: { $in: ["requested", "active"] } }, { projection: { status: 1 } }) : null,
+    me ? db.institutionStudents.findOne({ institutionId: i._id, userId: me }, { sort: { requestedAt: -1 }, projection: { status: 1, reason: 1, decidedAt: 1, updatedAt: 1 } }) : null,
   ]);
+  const rejected = !student && latest?.status === "rejected" ? latest : null;
   return {
     ...cardView(i),
     address: i.address,
@@ -86,7 +90,11 @@ export async function institutionView(db: Database, i: InstitutionDoc, me: Objec
     reason: i.reason,
     studentCount,
     clubCount,
-    me: { representative: rep?.status ?? null, student: (student?.status as "requested" | "active" | undefined) ?? null },
+    me: {
+      representative: rep?.status ?? null,
+      student: (student?.status as "requested" | "active" | undefined) ?? null,
+      studentRejection: rejected ? { reason: rejected.reason, at: (rejected.decidedAt ?? rejected.updatedAt).toISOString() } : null,
+    },
     createdAt: i.createdAt.toISOString(),
   };
 }
@@ -121,8 +129,8 @@ async function linkViews(db: Database, links: InstitutionStudentDoc[]): Promise<
   }));
 }
 
-/** Verified representatives, who hear about join requests. */
-const verifiedReps = (db: Database, institutionId: ObjectId) =>
+/** Verified representatives, who hear about join requests, holds and payouts. */
+export const verifiedReps = (db: Database, institutionId: ObjectId) =>
   db.institutionReps.find({ institutionId, status: "verified" }, { projection: { userId: 1 } }).toArray();
 
 /**
@@ -184,9 +192,6 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const now = new Date();
       const id = new ObjectId();
       const repId = new ObjectId();
-      const [logo] = await claimPhotos(db(), me, body.logoId ? [body.logoId] : [], id, "body/logoId");
-      const [cover] = await claimPhotos(db(), me, body.coverId ? [body.coverId] : [], id, "body/coverId");
-      const proofPhotos = await claimPhotos(db(), me, body.proofPhotoIds ?? [], repId, "body/proofPhotoIds");
       const name = tidy(body.name);
       const doc: InstitutionDoc = {
         _id: id,
@@ -199,8 +204,8 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         about: tidy(body.about),
         website: orNull(body.website),
         registrationNo: orNull(body.registrationNo),
-        logo: logo ?? null,
-        cover: cover ?? null,
+        logo: null,
+        cover: null,
         status: "pending",
         reason: null,
         createdBy: me,
@@ -219,17 +224,25 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         designation: tidy(body.designation),
         officialEmail: orNull(body.officialEmail)?.toLowerCase() ?? null,
         proof: tidy(body.proof),
-        proofPhotos,
+        proofPhotos: [],
         status: "pending",
         reason: null,
         decidedBy: null,
         decidedAt: null,
         ...stamp(now),
       };
-      await db().transaction(async (session) => {
-        await db().institutions.insertOne(doc, { session });
-        await db().institutionReps.insertOne(rep, { session });
-      });
+      try {
+        doc.logo = (await claimPhotos(db(), me, body.logoId ? [body.logoId] : [], id, "body/logoId"))[0] ?? null;
+        doc.cover = (await claimPhotos(db(), me, body.coverId ? [body.coverId] : [], id, "body/coverId"))[0] ?? null;
+        rep.proofPhotos = await claimPhotos(db(), me, body.proofPhotoIds ?? [], repId, "body/proofPhotoIds");
+        await db().transaction(async (session) => {
+          await db().institutions.insertOne(doc, { session });
+          await db().institutionReps.insertOne(rep, { session });
+        });
+      } catch (err) {
+        await releasePhotos(db(), [id, repId]);
+        throw err;
+      }
       return reply.status(201).send(ok(request, await institutionView(db(), doc, me)));
     },
   );
@@ -265,19 +278,26 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: requireAuth,
       schema: {
         tags: ["social"],
-        summary: "Your institution as a student, your open join requests and the institutions you represent",
+        summary: "Your institution as a student, your open and turned-down join requests and the institutions you represent",
         response: { 200: MyInstitutions, ...Errors },
         security,
       },
     },
     async (request) => {
       const me = request.auth!.userId;
-      const [links, reps] = await Promise.all([
+      const [links, reps, history] = await Promise.all([
         db().institutionStudents.find({ userId: me, status: { $in: ["requested", "active"] } }).sort({ requestedAt: -1 }).limit(20).toArray(),
         db().institutionReps.find({ userId: me }).sort({ createdAt: -1 }).limit(20).toArray(),
+        db().institutionStudents.find({ userId: me }).sort({ requestedAt: -1 }).limit(50).toArray(),
       ]);
+      const latest = new Map<string, InstitutionStudentDoc>();
+      for (const l of history) if (!latest.has(l.institutionId.toHexString())) latest.set(l.institutionId.toHexString(), l);
+      const rejected = [...latest.values()]
+        .filter((l) => l.status === "rejected")
+        .sort((a, b) => (b.decidedAt ?? b.updatedAt).getTime() - (a.decidedAt ?? a.updatedAt).getTime())
+        .slice(0, 5);
       const found = await db()
-        .institutions.find({ _id: { $in: [...links.map((l) => l.institutionId), ...reps.map((r) => r.institutionId)] } })
+        .institutions.find({ _id: { $in: [...links, ...reps, ...rejected].map((x) => x.institutionId) } })
         .toArray();
       const card = (id: ObjectId) => {
         const i = found.find((x) => x._id.equals(id));
@@ -299,6 +319,10 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         representing: reps.flatMap((r) => {
           const institution = card(r.institutionId);
           return institution ? [{ institution, status: r.status }] : [];
+        }),
+        turnedDown: rejected.flatMap((l) => {
+          const institution = card(l.institutionId);
+          return institution ? [{ id: l._id.toHexString(), institution, reason: l.reason, decidedAt: (l.decidedAt ?? l.updatedAt).toISOString() }] : [];
         }),
       });
     },
@@ -352,10 +376,25 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       if (body.about !== undefined) set.about = tidy(body.about);
       if (body.website !== undefined) set.website = orNull(body.website);
       if (body.registrationNo !== undefined) set.registrationNo = orNull(body.registrationNo);
-      if (body.logoId !== undefined) set.logo = body.logoId ? ((await claimPhotos(db(), me, [body.logoId], institution._id, "body/logoId"))[0] ?? null) : null;
-      if (body.coverId !== undefined) set.cover = body.coverId ? ((await claimPhotos(db(), me, [body.coverId], institution._id, "body/coverId"))[0] ?? null) : null;
       if (institution.status === "rejected") Object.assign(set, { status: "pending", reason: null });
-      const after = await db().institutions.findOneAndUpdate({ _id: institution._id }, { $set: set }, { returnDocument: "after" });
+      const before = [institution.logo, institution.cover];
+      const claimed: PostPhoto[] = [];
+      const photo = async (id: string | null, path: string) => {
+        const [p] = id ? await claimPhotos(db(), me, [id], institution._id, path) : [];
+        if (p) claimed.push(p);
+        return p ?? null;
+      };
+      let after: InstitutionDoc | null;
+      try {
+        if (body.logoId !== undefined) set.logo = await photo(body.logoId, "body/logoId");
+        if (body.coverId !== undefined) set.cover = await photo(body.coverId, "body/coverId");
+        after = await db().institutions.findOneAndUpdate({ _id: institution._id }, { $set: set }, { returnDocument: "after" });
+      } catch (err) {
+        await releasePhotos(db(), [institution._id], photosNotIn(claimed, before));
+        throw err;
+      }
+      const replaced = before.filter((p): p is PostPhoto => p !== null);
+      await releasePhotos(db(), [institution._id], photosNotIn(replaced, [after!.logo, after!.cover]));
       return ok(request, await institutionView(db(), after!, me));
     },
   );
@@ -441,7 +480,9 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Add someone as a representative. Verified representatives only; Ruxstar checks them before they can act.",
-        description: "Send their designation and proof. They can change their own proof while they wait with PUT .../representatives/me.",
+        description:
+          "Send their designation and proof. They can change their own proof while they wait with PUT .../representatives/me. Someone " +
+          "Ruxstar turned down or took access away from can be added again; they wait for Ruxstar once more.",
         params: InstitutionParams,
         body: RepAdd,
         response: { 201: RepResult, ...Errors },
@@ -455,34 +496,66 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const userId = idOf(request.body.userId);
       const user = await db().users.findOne({ _id: userId, status: "active" }, { projection: { _id: 1 } });
       if (!user) throw new AppError("NOT_FOUND", "That person isn't on Ruxstar.");
+      const taken = () => new AppError("CONFLICT", "They already represent this institution or are waiting to.");
+      // One row per person and institution: someone turned down or revoked before is asked for again on theirs.
+      const before = await repOf(db(), institution._id, userId);
+      if (before?.status === "pending" || before?.status === "verified") throw taken();
       const now = new Date();
-      const repId = new ObjectId();
-      const rep: InstitutionRepDoc = {
-        _id: repId,
-        institutionId: institution._id,
-        userId,
+      const repId = before?._id ?? new ObjectId();
+      const proofPhotos = await claimPhotos(db(), me, request.body.proofPhotoIds ?? [], repId, "body/proofPhotoIds");
+      const asked = {
         addedBy: me,
         designation: tidy(request.body.designation),
         officialEmail: orNull(request.body.officialEmail)?.toLowerCase() ?? null,
         proof: tidy(request.body.proof),
-        proofPhotos: [],
-        status: "pending",
+        proofPhotos,
+        status: "pending" as const,
         reason: null,
         decidedBy: null,
         decidedAt: null,
-        ...stamp(now),
       };
+      let rep: InstitutionRepDoc;
       try {
-        await db().institutionReps.insertOne(rep);
+        if (before) {
+          const after = await db().institutionReps.findOneAndUpdate(
+            { _id: before._id, status: before.status },
+            { $set: { ...asked, updatedAt: now } },
+            { returnDocument: "after" },
+          );
+          if (!after) throw taken();
+          rep = after;
+        } else {
+          rep = { _id: repId, institutionId: institution._id, userId, ...asked, ...stamp(now) };
+          await db().institutionReps.insertOne(rep);
+        }
       } catch (err) {
-        if (err instanceof MongoServerError && err.code === 11000) throw new AppError("CONFLICT", "They already represent this institution or are waiting to.");
+        await releasePhotos(db(), [repId], photosNotIn(proofPhotos, before?.proofPhotos ?? []));
+        if (err instanceof MongoServerError && err.code === 11000) throw taken();
         throw err;
       }
-      if (request.body.proofPhotoIds?.length) {
-        rep.proofPhotos = await claimPhotos(db(), me, request.body.proofPhotoIds, repId, "body/proofPhotoIds");
-        await db().institutionReps.updateOne({ _id: repId }, { $set: { proofPhotos: rep.proofPhotos } });
-      }
+      if (before) await releasePhotos(db(), [repId], photosNotIn(before.proofPhotos, proofPhotos));
       return reply.status(201).send(ok(request, (await repViews(db(), [rep]))[0]!));
+    },
+  );
+
+  app.get(
+    "/institutions/:id/representatives/me",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Your own place among the institution's representatives, with the proof you sent",
+        description: "Whatever Ruxstar decided: `reason` says why it turned you down or took your access away.",
+        params: InstitutionParams,
+        response: { 200: MyRepResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      const rep = await repOf(db(), institution._id, request.auth!.userId);
+      if (!rep) throw new AppError("NOT_FOUND", "You don't represent this institution.");
+      return ok(request, { ...(await repViews(db(), [rep]))[0]!, proof: rep.proof, proofPhotos: rep.proofPhotos.map((p) => photoView(p)!) });
     },
   );
 
@@ -508,22 +581,29 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       if (rep.status !== "pending" && rep.status !== "rejected") throw new AppError("CONFLICT", "Ruxstar has already decided on you.");
       const proofPhotos =
         request.body.proofPhotoIds !== undefined ? await claimPhotos(db(), me, request.body.proofPhotoIds, rep._id, "body/proofPhotoIds") : rep.proofPhotos;
-      const after = await db().institutionReps.findOneAndUpdate(
-        { _id: rep._id, status: { $in: ["pending", "rejected"] } },
-        {
-          $set: {
-            designation: tidy(request.body.designation),
-            ...(request.body.officialEmail !== undefined ? { officialEmail: orNull(request.body.officialEmail)?.toLowerCase() ?? null } : {}),
-            proof: tidy(request.body.proof),
-            proofPhotos,
-            status: "pending",
-            reason: null,
-            updatedAt: new Date(),
+      let after: InstitutionRepDoc | null;
+      try {
+        after = await db().institutionReps.findOneAndUpdate(
+          { _id: rep._id, status: { $in: ["pending", "rejected"] } },
+          {
+            $set: {
+              designation: tidy(request.body.designation),
+              ...(request.body.officialEmail !== undefined ? { officialEmail: orNull(request.body.officialEmail)?.toLowerCase() ?? null } : {}),
+              proof: tidy(request.body.proof),
+              proofPhotos,
+              status: "pending",
+              reason: null,
+              updatedAt: new Date(),
+            },
           },
-        },
-        { returnDocument: "after" },
-      );
-      if (!after) throw new AppError("CONFLICT", "Ruxstar has just decided on you. Refresh.");
+          { returnDocument: "after" },
+        );
+        if (!after) throw new AppError("CONFLICT", "Ruxstar has just decided on you. Refresh.");
+      } catch (err) {
+        await releasePhotos(db(), [rep._id], photosNotIn(proofPhotos, rep.proofPhotos));
+        throw err;
+      }
+      await releasePhotos(db(), [rep._id], photosNotIn(rep.proofPhotos, after.proofPhotos));
       return ok(request, (await repViews(db(), [after]))[0]!);
     },
   );
@@ -757,7 +837,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         summary: "The institution's share of Ruxstar's commission on its students' purchases. Verified representatives only.",
         description:
           "Shares are booked daily as pending and become available when their month closes. Ruxstar pays the available balance to the " +
-          "bank account set here.",
+          "bank account set here; GET .../payouts lists what it paid.",
         params: InstitutionParams,
         response: { 200: EarningsResult, ...Errors },
         security,
@@ -858,6 +938,36 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const institution = await institutionOf(db(), idOf(request.params.id));
       await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
       return ok(request, await statementOf(db(), institution._id, request.params.month, false));
+    },
+  );
+
+  app.get(
+    "/institutions/:id/payouts",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "What Ruxstar has paid the institution, newest first. Verified representatives only.",
+        params: InstitutionParams,
+        querystring: Page,
+        response: { 200: PaidOutList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
+      const { items, nextCursor } = await findPage(db().institutionPayouts, {
+        filter: { institutionId: institution._id },
+        sortField: "paidAt",
+        cursor: request.query.cursor,
+        limit: request.query.limit,
+      });
+      return page(
+        request,
+        items.map((p) => ({ id: p._id.toHexString(), amount: p.amount, utr: p.utr, paidAt: p.paidAt.toISOString() })),
+        nextCursor,
+      );
     },
   );
 };

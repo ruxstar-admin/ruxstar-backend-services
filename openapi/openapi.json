@@ -25531,7 +25531,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -25593,6 +25594,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -25949,7 +25982,7 @@
     },
     "/v1/social/institutions/me": {
       "get": {
-        "summary": "Your institution as a student, your open join requests and the institutions you represent",
+        "summary": "Your institution as a student, your open and turned-down join requests and the institutions you represent",
         "tags": [
           "social"
         ],
@@ -25978,7 +26011,8 @@
                       "required": [
                         "student",
                         "requests",
-                        "representing"
+                        "representing",
+                        "turnedDown"
                       ],
                       "properties": {
                         "student": {
@@ -26522,6 +26556,182 @@
                             },
                             "additionalProperties": false
                           }
+                        },
+                        "turnedDown": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "institution",
+                              "reason",
+                              "decidedAt"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "institution": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "type",
+                                  "city",
+                                  "logo",
+                                  "status"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "school"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "college"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "university"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "coaching"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "other"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "`coaching` is a coaching institute; `other` any other place of learning"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "logo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "url",
+                                          "width",
+                                          "height",
+                                          "smaller"
+                                        ],
+                                        "properties": {
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer"
+                                          },
+                                          "height": {
+                                            "type": "integer"
+                                          },
+                                          "smaller": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "url",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "url": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer"
+                                                },
+                                                "height": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "status": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pending"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "verified"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rejected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "suspended"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "`pending` waits for Ruxstar. Only `verified` institutions are public, take students and earn a share."
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "decidedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Up to 5 institutions whose representatives turned down your latest request to join, most recent first"
                         }
                       },
                       "additionalProperties": false
@@ -26854,7 +27064,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -26916,6 +27127,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -27371,7 +27614,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -27433,6 +27677,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -28074,7 +28350,7 @@
         "tags": [
           "social"
         ],
-        "description": "Send their designation and proof. They can change their own proof while they wait with PUT .../representatives/me.",
+        "description": "Send their designation and proof. They can change their own proof while they wait with PUT .../representatives/me. Someone Ruxstar turned down or took access away from can be added again; they wait for Ruxstar once more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -28316,6 +28592,254 @@
       }
     },
     "/v1/social/institutions/{id}/representatives/me": {
+      "get": {
+        "summary": "Your own place among the institution's representatives, with the proof you sent",
+        "tags": [
+          "social"
+        ],
+        "description": "Whatever Ruxstar decided: `reason` says why it turned you down or took your access away.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "user",
+                        "designation",
+                        "officialEmail",
+                        "status",
+                        "reason",
+                        "createdAt",
+                        "proof",
+                        "proofPhotos"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "user": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "username",
+                            "avatarUrl"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "username": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatarUrl": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "designation": {
+                          "type": "string"
+                        },
+                        "officialEmail": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "revoked"
+                              ]
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "proof": {
+                          "type": "string",
+                          "description": "The proof you sent. Only you and the Ruxstar team see it."
+                        },
+                        "proofPhotos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "url",
+                              "width",
+                              "height",
+                              "smaller"
+                            ],
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "width": {
+                                "type": "integer"
+                              },
+                              "height": {
+                                "type": "integer"
+                              },
+                              "smaller": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "url",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "properties": {
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer"
+                                    },
+                                    "height": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Its photos. Only you and the Ruxstar team see them."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "summary": "Send your own proof as a representative, while Ruxstar hasn't verified you",
         "tags": [
@@ -30235,7 +30759,7 @@
         "tags": [
           "social"
         ],
-        "description": "Shares are booked daily as pending and become available when their month closes. Ruxstar pays the available balance to the bank account set here.",
+        "description": "Shares are booked daily as pending and become available when their month closes. Ruxstar pays the available balance to the bank account set here; GET .../payouts lists what it paid.",
         "parameters": [
           {
             "schema": {
@@ -30883,7 +31407,7 @@
                               },
                               "module": {
                                 "type": "string",
-                                "description": "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon or clinic"
+                                "description": "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery"
                               },
                               "amount": {
                                 "type": "integer",
@@ -30945,6 +31469,149 @@
                       "properties": {
                         "requestId": {
                           "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/social/institutions/{id}/payouts": {
+      "get": {
+        "summary": "What Ruxstar has paid the institution, newest first. Verified representatives only.",
+        "tags": [
+          "social"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "amount",
+                          "utr",
+                          "paidAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Amount in paise"
+                          },
+                          "utr": {
+                            "type": "string",
+                            "description": "The bank transfer's reference, to find it in the institution's statement"
+                          },
+                          "paidAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -438233,6 +438900,25 @@
             "name": "status",
             "required": false,
             "description": "`pending` waits for Ruxstar. Only `verified` institutions are public, take students and earn a share."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "description": "Institutions whose name starts with this"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "city",
+            "required": false
           }
         ],
         "security": [
@@ -438748,7 +439434,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -438810,6 +439497,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -439497,7 +440216,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -439559,6 +440279,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -440267,7 +441019,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -440329,6 +441082,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -441037,7 +441822,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -441099,6 +441885,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -441785,7 +442603,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -441847,6 +442666,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -442558,7 +443409,8 @@
                           "type": "object",
                           "required": [
                             "representative",
-                            "student"
+                            "student",
+                            "studentRejection"
                           ],
                           "properties": {
                             "representative": {
@@ -442620,6 +443472,38 @@
                                 }
                               ],
                               "description": "`active`: you are its linked student"
+                            },
+                            "studentRejection": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Your latest request to join was turned down, with the representatives' reason. Null once you ask again or were linked since."
                             }
                           },
                           "additionalProperties": false
@@ -443432,7 +444316,7 @@
                               },
                               "module": {
                                 "type": "string",
-                                "description": "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon or clinic"
+                                "description": "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery"
                               },
                               "amount": {
                                 "type": "integer",
