@@ -232817,6 +232817,7 @@
                                     "startAt",
                                     "endAt",
                                     "heldUntil",
+                                    "payBy",
                                     "patient"
                                   ],
                                   "properties": {
@@ -232903,7 +232904,20 @@
                                     },
                                     "heldUntil": {
                                       "type": "string",
-                                      "format": "date-time"
+                                      "format": "date-time",
+                                      "description": "The staff member is free again: the end and the place's gap"
+                                    },
+                                    "payBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Unpaid, the time goes back after this"
                                     },
                                     "patient": {
                                       "anyOf": [
@@ -243412,6 +243426,7 @@
                                     "startAt",
                                     "endAt",
                                     "heldUntil",
+                                    "payBy",
                                     "patient"
                                   ],
                                   "properties": {
@@ -243498,7 +243513,20 @@
                                     },
                                     "heldUntil": {
                                       "type": "string",
-                                      "format": "date-time"
+                                      "format": "date-time",
+                                      "description": "The staff member is free again: the end and the place's gap"
+                                    },
+                                    "payBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Unpaid, the time goes back after this"
                                     },
                                     "patient": {
                                       "anyOf": [

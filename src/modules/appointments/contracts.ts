@@ -333,7 +333,8 @@ const BoardBooking = Strict({
   services: Type.Array(Type.String()),
   startAt: DateTime,
   endAt: DateTime,
-  heldUntil: DateTime,
+  heldUntil: Type.String({ format: "date-time", description: "The staff member is free again: the end and the place's gap" }),
+  payBy: Nullable(DateTime, { description: "Unpaid, the time goes back after this" }),
   patient: Nullable(Strict({ name: Type.String(), age: Type.Integer(), gender: Gender })),
 });
 export const BoardQuery = Strict({ date: Type.Optional(Day) });

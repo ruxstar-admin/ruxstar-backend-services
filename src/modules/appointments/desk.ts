@@ -186,6 +186,7 @@ export function apptDesk(module: ApptModule): FastifyPluginAsyncTypebox {
                   startAt: b.startAt.toISOString(),
                   endAt: b.endAt.toISOString(),
                   heldUntil: b.heldUntil.toISOString(),
+                  payBy: b.status === "awaiting_payment" && b.holdUntil ? b.holdUntil.toISOString() : null,
                   patient: b.patient ? { name: b.patient.name, age: b.patient.age, gender: b.patient.gender } : null,
                 })),
               blocks: runsOf(

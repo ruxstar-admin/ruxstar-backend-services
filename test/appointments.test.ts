@@ -315,7 +315,8 @@ describe("salons and clinics", () => {
 
     const board = (await call("GET", `/salon/desk/places/${placeId}/board?date=${day(2)}`, owner.token)).json().data;
     expect(board.staff[0]).toMatchObject({ name: "Meena", window: { open: "00:00", close: "24:00" }, bookings: [{ orderNo: booking.orderNo, customerName: "Kiran Das", customerPhone: expect.any(String), services: ["Haircut", "Beard trim"], heldUntil: at(2, "11:00") }] });
-    expect(board.staff[1].bookings).toMatchObject([{ status: "awaiting_payment", customerPhone: null }]);
+    expect(board.staff[0].bookings[0].payBy).toBeNull();
+    expect(board.staff[1].bookings).toMatchObject([{ status: "awaiting_payment", customerPhone: null, payBy: second.json().data.booking.payBy }]);
     expect(board.totals).toMatchObject({ booked: 1 });
     expect((await call("GET", "/salon/orders", customer.token)).json().data).toHaveLength(1);
     expect((await call("GET", "/clinic/orders", customer.token)).json().data).toHaveLength(0);
