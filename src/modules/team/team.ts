@@ -97,6 +97,26 @@ const CATALOGS: Partial<Record<BusinessDoc["module"], PermissionInfo[]>> = {
     { key: "store.products", label: "Add and change products", hint: "Titles, photos, options, prices and stock", needs: "store.stock" },
     { key: "reviews.reply", label: "Reply to reviews", hint: "Answer customers' reviews of the shop", needs: null },
   ].map(info),
+  grocery: [
+    { key: "grocery.orders", label: "See orders", hint: "New and past orders, with the delivery slot and the customer's address and phone", needs: null },
+    {
+      key: "grocery.move",
+      label: "Accept, pack and hand over orders",
+      hint: "Accepted, packed, ready for pickup, out for delivery and delivered; and marking items the store doesn't have, which refunds them",
+      needs: "grocery.orders",
+    },
+    { key: "grocery.cancel", label: "Cancel orders", hint: "Before delivery; the customer gets a full refund", needs: "grocery.orders" },
+    { key: "grocery.returns", label: "Handle returns", hint: "Approve or turn down a return, and mark it received to refund it", needs: "grocery.orders" },
+    {
+      key: "orders.deliver",
+      label: "Deliver orders",
+      hint: "The store can send them orders to take in the Ruxstar Delivery app. Needs delivery verification",
+      needs: "grocery.orders",
+    },
+    { key: "grocery.stock", label: "Update stock", hint: "How many of each pack are left", needs: null },
+    { key: "grocery.products", label: "Add and change products", hint: "Titles, photos, categories, packs, prices and stock", needs: "grocery.stock" },
+    { key: "reviews.reply", label: "Reply to reviews", hint: "Answer customers' reviews of the store", needs: null },
+  ].map(info),
   salon: [
     { key: "salon.bookings", label: "See appointments", hint: "The day's board for every stylist, and who booked, with their phone numbers", needs: null },
     { key: "salon.block", label: "Block and unblock time", hint: "For breaks, leave or walk-ins", needs: "salon.bookings" },

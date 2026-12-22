@@ -2,7 +2,7 @@ import { MongoBulkWriteError } from "mongodb";
 import type { Database, ModuleSettingsDoc, SwitchableModule } from "./db.js";
 import { stamp } from "./db.js";
 
-export const SWITCHABLE_MODULES: readonly SwitchableModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym", "delivery", "ledger"];
+export const SWITCHABLE_MODULES: readonly SwitchableModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym", "grocery", "delivery", "ledger"];
 /** Notifications are deleted after this many days. */
 export const NOTIFICATION_DAYS = 90;
 
@@ -314,6 +314,9 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
       { "delivery.rider.id": 1, "delivery.releasedAt": 1, "delivery.releaseAt": 1 },
       { partialFilterExpression: { "delivery.releaseAt": { $type: "date" } } },
     ),
+    // Grocery shares the shop collections; its live products by city and aisle, and its slot counters by store.
+    db.shopProducts.createIndex({ module: 1, status: 1, city: 1, "grocery.category": 1, createdAt: -1, _id: -1 }, { partialFilterExpression: { module: "grocery" } }),
+    db.grocerySlots.createIndex({ businessId: 1 }),
     // Freelancers: one profile per person, the console's list; live gigs (all, a category's, a city's, a freelancer's), a
     // freelancer's own and the console's list; orders by number, payment, customer, freelancer and status, the console's search
     // and disputes, the timers (holds, acceptance, auto-complete, file clean-up), refunds to retry; uploads not yet used;

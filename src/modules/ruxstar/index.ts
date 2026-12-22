@@ -18,7 +18,7 @@ import { DEFAULT_EVENT_RULES } from "../events/rules.js";
 import { DEFAULT_COACHING_RULES } from "../coaching/rules.js";
 import { DEFAULT_TURF_RULES, turfRulesProblem, turfRulesView } from "../turf/rules.js";
 import { DEFAULT_STAYS_RULES, staysRulesProblem } from "../stays/rules.js";
-import { DEFAULT_SHOP_RULES } from "../shop/rules.js";
+import { DEFAULT_GROCERY_RULES, DEFAULT_SHOP_RULES } from "../shop/rules.js";
 import { gigsRulesOf, gigsRulesProblem } from "../gigs/rules.js";
 import { hallsRulesOf, hallsRulesProblem } from "../halls/rules.js";
 import hallsConsole from "./halls.js";
@@ -44,11 +44,11 @@ import teams from "./teams.js";
 import testers from "./testers.js";
 import turf from "./turf.js";
 import stays from "./stays.js";
-import shop from "./shop.js";
+import shop, { shopConsole } from "./shop.js";
 import gigs from "./gigs.js";
 import users from "./users.js";
 
-const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym", "delivery", "ledger"];
+const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "grocery", "gigs", "salon", "clinic", "halls", "gym", "delivery", "ledger"];
 /** Vendors' withdrawals are set on the ledger module, delivery partners' on the delivery module. */
 export const PAYOUT_MODULES: string[] = ["ledger", "delivery"];
 
@@ -74,6 +74,7 @@ const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
   turfRules: doc.module === "turf" ? turfRulesView({ ...DEFAULT_TURF_RULES, ...doc.turfRules }) : null,
   staysRules: doc.module === "stays" ? { ...DEFAULT_STAYS_RULES, ...doc.staysRules } : null,
   shopRules: doc.module === "shop" ? { ...DEFAULT_SHOP_RULES, ...doc.shopRules } : null,
+  groceryRules: doc.module === "grocery" ? { ...DEFAULT_GROCERY_RULES, ...doc.groceryRules } : null,
   gigsRules: doc.module === "gigs" ? gigsRulesOf(doc.gigsRules) : null,
   salonRules: doc.module === "salon" ? apptRulesOf("salon", doc.salonRules) : null,
   clinicRules: doc.module === "clinic" ? apptRulesOf("clinic", doc.clinicRules) : null,
@@ -103,6 +104,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(turf);
   await app.register(stays);
   await app.register(shop);
+  await app.register(shopConsole("grocery"));
   await app.register(gigs);
   await app.register(institutions);
   await app.register(apptConsole("salon"));
@@ -191,6 +193,9 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (changes.shopRules !== undefined && module !== "shop") {
           throw new AppError("VALIDATION_FAILED", "Shop rules are set on the shop module.", [{ path: "body/shopRules", message: "Local shops only" }]);
         }
+        if (changes.groceryRules !== undefined && module !== "grocery") {
+          throw new AppError("VALIDATION_FAILED", "Grocery rules are set on the grocery module.", [{ path: "body/groceryRules", message: "Groceries only" }]);
+        }
         if (changes.gigsRules !== undefined && module !== "gigs") {
           throw new AppError("VALIDATION_FAILED", "Freelancer rules are set on the gigs module.", [{ path: "body/gigsRules", message: "Freelancers only" }]);
         }
@@ -237,6 +242,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
           turfRules: _turf,
           staysRules: _stays,
           shopRules,
+          groceryRules,
           gigsRules: _gigs,
           salonRules: _salon,
           clinicRules: _clinic,
@@ -251,6 +257,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
           ...(gymRules ? { gymRules } : {}),
           ...(gigsRules ? { gigsRules } : {}),
           ...(shopRules ? { shopRules: { ...DEFAULT_SHOP_RULES, ...before.shopRules, ...shopRules } } : {}),
+          ...(groceryRules ? { groceryRules: { ...DEFAULT_GROCERY_RULES, ...before.groceryRules, ...groceryRules } } : {}),
           ...(eventRules ? { eventRules: { ...DEFAULT_EVENT_RULES, ...before.eventRules, ...eventRules } } : {}),
           ...(coachingRules ? { coachingRules: { ...DEFAULT_COACHING_RULES, ...before.coachingRules, ...coachingRules } } : {}),
           ...(turfRules ? { turfRules } : {}),

@@ -135,7 +135,9 @@ export interface KycCaseDoc extends Stamped {
 }
 
 /** The modules a vendor can open a business in. Each business is in exactly one. */
-export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic" | "halls" | "gym";
+export type BusinessModule = "pod" | "events" | "coaching" | "stays" | "turf" | "shop" | "gigs" | "salon" | "clinic" | "halls" | "gym" | "grocery";
+/** The modules run on the local shop engine: their businesses, products and orders share its collections. */
+export type ShopModule = "shop" | "grocery";
 
 export interface BusinessPhoto extends PostPhoto {
   id: string;
@@ -208,6 +210,29 @@ export interface ShopSetup {
   notes: string | null;
 }
 
+/** A weekly delivery window at a grocery store, such as Mondays 07:00 to 09:00 for up to 20 orders. */
+export interface GrocerySlot {
+  id: string;
+  /** 0 is Sunday, as in `Date.getDay`. */
+  day: number;
+  /** "HH:MM", India time. */
+  start: string;
+  end: string;
+  /** Orders it takes on one date. */
+  capacity: number;
+}
+
+/** A grocery store's delivery windows and ASAP, on top of its `shop` setup (delivery, pickup, fee, minimum order, returns). */
+export interface GrocerySetup {
+  slots: GrocerySlot[];
+  /** A slot closes this many minutes before it starts. */
+  cutoffMinutes: number;
+  /** Delivers as soon as it can, while open and within `hours`. */
+  asap: boolean;
+  /** "HH:MM" India time; ASAP orders are taken between them. */
+  hours: { from: string; to: string };
+}
+
 /** A freelancer's profile, on their `gigs` business. The business's name is their display name and its description the bio. */
 export interface FreelancerProfile {
   /** One line, up to 80 characters. */
@@ -237,6 +262,8 @@ export interface BusinessDoc extends Stamped {
   pod: PodSetup | null;
   /** Local shops only; missing until the owner sets delivery and returns. */
   shop?: ShopSetup | null;
+  /** Grocery stores only, with `shop`; missing until the owner sets delivery slots. */
+  grocery?: GrocerySetup | null;
   /** Freelancer profiles only: one per person, made with "Start freelancing". */
   freelancer?: FreelancerProfile | null;
   gstin: { number: string; legalName: string | null; status: string | null } | null;
@@ -688,7 +715,9 @@ export type NotificationType =
   | "institution.student_rejected"
   | "gym.joined"
   | "gym.reminder"
-  | "gym.updated";
+  | "gym.updated"
+  | "grocery.ordered"
+  | "grocery.updated";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -720,6 +749,8 @@ export interface NotificationDoc {
    * for its owner or team. `institution` opens an institution's page, and `institution_requests` its students' join requests
    * for its representatives.
    * `gym` opens a gym's page, `gym_order` a customer's membership, and `vendor_gym` the gym's desk for its owner or team.
+   * `grocery` opens a grocery store's page, `grocery_product` one of its products, `grocery_order` a customer's order, and
+   * `vendor_grocery_order` the same order at the store's desk.
    */
   link: {
     screen:
@@ -773,7 +804,11 @@ export interface NotificationDoc {
       | "institution_requests"
       | "gym"
       | "gym_order"
-      | "vendor_gym";
+      | "vendor_gym"
+      | "grocery"
+      | "grocery_product"
+      | "grocery_order"
+      | "vendor_grocery_order";
     id: string;
   };
   readAt: Date | null;
@@ -846,6 +881,8 @@ export interface ModuleSettingsDoc extends Stamped {
   staysRules?: StaysRules;
   /** The shop module only. Missing: the defaults in the shop module. */
   shopRules?: ShopRules;
+  /** The grocery module only. Missing: the defaults in the grocery module. */
+  groceryRules?: GroceryRules;
   /** The freelancers module only. Missing: the defaults in the gigs module. */
   gigsRules?: GigsRules;
   /** The salon module only. Missing: the defaults in the appointments module. */
@@ -1037,6 +1074,24 @@ export interface ShopRules {
   maxLines: number;
   /** Of one variant in one order. */
   maxQuantity: number;
+}
+
+/** What Ruxstar sets for grocery stores: the shop rules without options, and delivery slots. */
+export interface GroceryRules {
+  /** Non-perishable items can be returned for this many days after delivery, at stores that take returns. */
+  returnDays: number;
+  releaseHours: number;
+  holdMinutes: number;
+  acceptHours: number;
+  maxProducts: number;
+  /** Pack sizes of one product, such as 500 g and 1 kg. */
+  maxPacks: number;
+  maxLines: number;
+  maxQuantity: number;
+  /** Customers pick a slot on today or one of the next days, this many in all. */
+  slotDays: number;
+  /** Weekly slots one store can set. */
+  maxSlots: number;
 }
 
 /** One kind of freelance work. Keys never change once made; hidden ones take no new gigs. */
@@ -1327,6 +1382,7 @@ export interface LedgerEntryDoc {
       | "clinic_booking"
       | "hall_booking"
       | "gym_membership"
+      | "grocery_order"
       | "payout"
       | "institution";
     id: ObjectId;
@@ -1424,7 +1480,7 @@ export interface EventOrderDoc extends Stamped {
 
 export type InvoiceKind = "tax_invoice" | "bill_of_supply" | "credit_note";
 /** Modules with GST rules. `turf` and `ecommerce` have defaults ready for when they are built. */
-export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic" | "halls" | "gym";
+export type GstModule = "pod" | "events" | "coaching" | "stays" | "turf" | "ecommerce" | "gigs" | "salon" | "clinic" | "halls" | "gym" | "grocery";
 
 /** A rate for one module, or for one product or kind of business in it. Units priced at or below `lowRate.upTo` use its rate. */
 export interface GstRate {
@@ -1506,7 +1562,7 @@ export interface InvoiceDoc extends Stamped {
   role: "supply" | "fee";
   module: GstModule;
   source: {
-    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking" | "gym_membership";
+    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking" | "gym_membership" | "grocery_order";
     id: ObjectId;
     orderNo: number;
   };
@@ -2689,11 +2745,21 @@ export interface ShopVariantDoc {
   mrp: number | null;
   stock: number;
   sku: string | null;
+  /** Grocery only: the fixed pack it's sold in, such as 500 g or a pack of 6. Its label is the variant's one value. */
+  pack?: GroceryPack;
+}
+
+export type GroceryUnit = "g" | "kg" | "ml" | "l" | "pc";
+export interface GroceryPack {
+  quantity: number;
+  unit: GroceryUnit;
 }
 
 /** A product at a local shop. One photo, up to two options and a variant for each combination. Live as soon as it's saved. */
 export interface ShopProductDoc extends Stamped {
   _id: ObjectId;
+  /** Missing on shop products from before grocery: `shop`. */
+  module?: ShopModule;
   businessId: ObjectId;
   vendorId: ObjectId;
   businessName: string;
@@ -2710,6 +2776,8 @@ export interface ShopProductDoc extends Stamped {
   inStock: boolean;
   /** Overrides the shop module's GST defaults for this product. */
   tax: { hsn: string | null; rateBps: number | null };
+  /** Grocery only: its aisle, and whether it spoils (perishables can't be returned). */
+  grocery?: { category: string; perishable: boolean };
   /** `hidden`: the shop took it off sale. `removed`: Ruxstar took it down. */
   status: "live" | "hidden" | "removed";
   removal: { actorId: ObjectId; reason: string; at: Date } | null;
@@ -2752,12 +2820,19 @@ export interface ShopOrderLineDoc {
   mrp: number | null;
   quantity: number;
   tax: { hsn: string | null; rateBps: number | null };
+  /** Grocery only: the product's aisle and whether it spoils, as they were when ordered. */
+  category?: string;
+  perishable?: boolean;
+  /** Grocery only: the store found it out of stock while packing, and it was refunded. */
+  unavailable?: boolean;
 }
 
-/** Money sent back: everything when the order is cancelled, or the returned items. */
+/** Money sent back: everything when the order is cancelled, the returned items, or lines the store couldn't pack. */
 export interface ShopRefundDoc {
   refundId: string;
-  kind: "full" | "return";
+  kind: "full" | "return" | "line";
+  /** `line` refunds: the lines it's for. */
+  lineIds?: ObjectId[];
   amount: number;
   /** What came out of the shop's pending share and Ruxstar's. */
   vendor: number;
@@ -2793,6 +2868,8 @@ export interface ShopReturnDoc {
  */
 export interface ShopOrderDoc extends Stamped {
   _id: ObjectId;
+  /** Missing on shop orders from before grocery: `shop`. */
+  module?: ShopModule;
   orderNo: number;
   customerId: ObjectId;
   customerName: string;
@@ -2828,6 +2905,11 @@ export interface ShopOrderDoc extends Stamped {
   acceptBy: Date | null;
   /** A Ruxstar partner's or team member's trip, when the shop doesn't deliver it itself. */
   delivery?: OrderDelivery | null;
+  /**
+   * Grocery deliveries only: the window picked, or ASAP. `held` while it takes one of the slot's places in `grocery_slots`;
+   * the place is given back when the order is cancelled unpaid or refunded before delivery.
+   */
+  slot?: GroceryOrderSlot | null;
   deliveredAt: Date | null;
   returnUntil: Date | null;
   return: ShopReturnDoc | null;
@@ -2836,6 +2918,21 @@ export interface ShopOrderDoc extends Stamped {
   releaseAt: Date | null;
   releasedAt: Date | null;
   invoices?: InvoiceRefDoc[];
+}
+
+export type GroceryOrderSlot =
+  | { kind: "slot"; slotId: string; date: string; start: string; end: string; startAt: Date; endAt: Date; held: boolean }
+  | { kind: "asap" };
+
+/**
+ * The places taken in one delivery slot on one date: `_id` is `<businessId>:<slotId>:<date>`. An order takes one only while
+ * `count` is below `capacity`, in the same transaction as the order, so two customers can't both get the last place.
+ */
+export interface GrocerySlotDoc {
+  _id: string;
+  businessId: ObjectId;
+  count: number;
+  updatedAt: Date;
 }
 
 export type GigTier = "basic" | "standard" | "premium";
@@ -3119,10 +3216,16 @@ export type TeamPermission =
   | "halls.visits"
   | "gym.members"
   | "gym.checkin"
-  | "gym.cancel";
+  | "gym.cancel"
+  | "grocery.orders"
+  | "grocery.move"
+  | "grocery.cancel"
+  | "grocery.returns"
+  | "grocery.stock"
+  | "grocery.products";
 
 /** Modules whose orders can be reviewed. */
-export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic" | "halls" | "gym";
+export type ReviewModule = "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "salon" | "clinic" | "halls" | "gym" | "grocery";
 export type ReviewOrderType =
   | "pod_order"
   | "event_order"
@@ -3601,6 +3704,9 @@ export class Database {
   }
   get shopOrders() {
     return this.db.collection<ShopOrderDoc>("shop_orders");
+  }
+  get grocerySlots() {
+    return this.db.collection<GrocerySlotDoc>("grocery_slots");
   }
   get gigs() {
     return this.db.collection<GigDoc>("gigs");

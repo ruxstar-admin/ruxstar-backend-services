@@ -88,7 +88,7 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
       vehicle: profile.vehicle,
       online: !!state?.online,
       city: state?.city ?? null,
-      partnerOffers: rules.partners || rules.shopPartners,
+      partnerOffers: rules.partners || rules.shopPartners || rules.groceryPartners,
       active: active ? jobView(active, riderId) : null,
       today: { trips, earned },
       teams: places.map((p) => ({
@@ -471,10 +471,10 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
         cursor: request.query.cursor,
         limit: request.query.limit,
       });
-      const ids = (type: "pod_order" | "shop_order" | "payout") => items.filter((e) => e.source.type === type).map((e) => e.source.id);
+      const ids = (type: "pod_order" | "shop_order" | "grocery_order" | "payout") => items.filter((e) => e.source.type === type).map((e) => e.source.id);
       const [podOrders, shopOrders, payouts] = await Promise.all([
         database.podOrders.find({ _id: { $in: ids("pod_order") } }, { projection: { orderNo: 1, quantity: 1 } }).toArray(),
-        database.shopOrders.find({ _id: { $in: ids("shop_order") } }, { projection: { orderNo: 1, "lines.quantity": 1 } }).toArray(),
+        database.shopOrders.find({ _id: { $in: [...ids("shop_order"), ...ids("grocery_order")] } }, { projection: { orderNo: 1, "lines.quantity": 1 } }).toArray(),
         database.payouts.find({ _id: { $in: ids("payout") } }, { projection: { to: 1 } }).toArray(),
       ]);
       const orders = [

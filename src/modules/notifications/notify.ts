@@ -357,8 +357,9 @@ export const notifyGym = (db: Database, log: FastifyBaseLogger, event: Each<"gym
 /** Reservations, move-ins, objections and cancellations at PGs and hostels, each person with their own link. Logged, never thrown. */
 export const notifyStays = (db: Database, log: FastifyBaseLogger, event: Each<"stays.reserved" | "stays.updated">) => notifyEach(db, log, event);
 
-/** Orders at local shops, their moves, cancellations and returns, each person with their own link. Logged, never thrown. */
-export const notifyShop = (db: Database, log: FastifyBaseLogger, event: Each<"shop.ordered" | "shop.updated">) => notifyEach(db, log, event);
+/** Orders at local shops and grocery stores, their moves, cancellations and returns, each person with their own link. Logged, never thrown. */
+export const notifyShop = (db: Database, log: FastifyBaseLogger, event: Each<"shop.ordered" | "shop.updated" | "grocery.ordered" | "grocery.updated">) =>
+  notifyEach(db, log, event);
 
 /** Freelance orders, deliveries, revisions, disputes and custom offers, each person with their own link. Logged, never thrown. */
 export const notifyGigs = (db: Database, log: FastifyBaseLogger, event: Each<"gigs.ordered" | "gigs.updated">) => notifyEach(db, log, event);

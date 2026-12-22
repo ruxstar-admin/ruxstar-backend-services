@@ -9,7 +9,7 @@ export const FREE_DELIVERY: DeliveryFee = { base: 0, includedKm: 0, perKm: 0 };
 /** Roads are longer than a straight line; this stands in until a routing service does it properly. */
 const ROAD_FACTOR = 1.3;
 
-export const BUSINESS_MODULES: ModuleSettingsDoc["module"][] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym"];
+export const BUSINESS_MODULES: ModuleSettingsDoc["module"][] = ["pod", "events", "coaching", "stays", "turf", "shop", "grocery", "gigs", "salon", "clinic", "halls", "gym"];
 
 export interface DeliveryRules {
   riderRate: DeliveryFee;
@@ -19,20 +19,28 @@ export interface DeliveryRules {
   partners: boolean;
   /** The same for local shops' orders: the delivery module is live and the shop module has delivery switched on. */
   shopPartners: boolean;
+  /** The same for grocery orders: the grocery module has delivery switched on. */
+  groceryPartners: boolean;
 }
 
-export const rulesOf = (delivery: ModuleSettingsDoc | null, pod: ModuleSettingsDoc | null, shop: ModuleSettingsDoc | null = null): DeliveryRules => ({
+export const rulesOf = (
+  delivery: ModuleSettingsDoc | null,
+  pod: ModuleSettingsDoc | null,
+  shop: ModuleSettingsDoc | null = null,
+  grocery: ModuleSettingsDoc | null = null,
+): DeliveryRules => ({
   riderRate: delivery?.riderRate ?? DEFAULT_RIDER_RATE,
   shopFeeMax: delivery?.shopFeeMax ?? DEFAULT_SHOP_FEE_MAX,
   offerMinutes: delivery?.offerMinutes ?? DEFAULT_OFFER_MINUTES,
   partners: Boolean(delivery?.live && pod?.deliveryEnabled),
   shopPartners: Boolean(delivery?.live && shop?.deliveryEnabled),
+  groceryPartners: Boolean(delivery?.live && grocery?.deliveryEnabled),
 });
 
 export async function deliveryRules(db: Database): Promise<DeliveryRules> {
-  const docs = await db.moduleSettings.find({ module: { $in: ["delivery", "pod", "shop"] } }).toArray();
+  const docs = await db.moduleSettings.find({ module: { $in: ["delivery", "pod", "shop", "grocery"] } }).toArray();
   const of = (module: string) => docs.find((d) => d.module === module) ?? null;
-  return rulesOf(of("delivery"), of("pod"), of("shop"));
+  return rulesOf(of("delivery"), of("pod"), of("shop"), of("grocery"));
 }
 
 type Point = { lat: number; lng: number };

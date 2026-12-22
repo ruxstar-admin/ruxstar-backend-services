@@ -1,9 +1,18 @@
 import { MongoBulkWriteError, ObjectId, type WithId } from "mongodb";
 import { diffOf, writeAudit } from "../../platform/audit.js";
-import { stamp, type AuditLogDoc, type BusinessDoc, type Database, type ShopBannedDoc, type ShopProductDoc, type ShopVariantDoc } from "../../platform/db.js";
+import {
+  stamp,
+  type AuditLogDoc,
+  type BusinessDoc,
+  type Database,
+  type GroceryPack,
+  type ShopBannedDoc,
+  type ShopProductDoc,
+  type ShopVariantDoc,
+} from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 import { escapeRegex } from "../pod/shops.js";
-import { shopSettings, type ShopSettings } from "./rules.js";
+import { moduleOfDoc, shopSettings, type ShopSettings } from "./rules.js";
 
 const invalid = (path: string, message: string) => new AppError("VALIDATION_FAILED", message, [{ path, message }]);
 
@@ -41,10 +50,19 @@ export interface ProductInput {
   title: string;
   description?: string | null | undefined;
   options?: { name: string; values: string[] }[] | undefined;
-  variants: { values?: string[] | undefined; price: number; mrp?: number | null | undefined; stock: number; sku?: string | null | undefined }[];
+  variants: {
+    values?: string[] | undefined;
+    price: number;
+    mrp?: number | null | undefined;
+    stock: number;
+    sku?: string | null | undefined;
+    pack?: GroceryPack | undefined;
+  }[];
   hsn?: string | null | undefined;
   gstRateBps?: number | null | undefined;
   status?: "live" | "hidden" | undefined;
+  /** Grocery products only. */
+  grocery?: { category: string; perishable: boolean } | undefined;
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -91,7 +109,7 @@ export async function shapeProduct(db: Database, input: ProductInput, settings: 
     const mrp = v.mrp ?? null;
     if (mrp !== null && mrp < v.price) throw invalid(`body/variants/${i}/mrp`, "The MRP can't be less than the price.");
     const kept = before?.variants.find((x) => key(x.values) === key(values));
-    return { id: kept?.id ?? new ObjectId(), values, price: v.price, mrp, stock: v.stock, sku: v.sku?.trim() || null };
+    return { id: kept?.id ?? new ObjectId(), values, price: v.price, mrp, stock: v.stock, sku: v.sku?.trim() || null, ...(v.pack ? { pack: v.pack } : {}) };
   });
 
   const banned = (await loadBanned(db)).filter((b) => b.active);
@@ -115,18 +133,21 @@ export async function shapeProduct(db: Database, input: ProductInput, settings: 
     mrpFrom: cheapest.mrp,
     inStock: variants.some((v) => v.stock > 0),
     tax: { hsn: input.hsn ?? null, rateBps: input.gstRateBps ?? null },
+    ...(input.grocery ? { grocery: { category: input.grocery.category, perishable: input.grocery.perishable } } : {}),
   };
 }
 
 type Who = { actor: AuditLogDoc["actor"]; ip: string | null };
 
 export async function createProduct(db: Database, shop: WithId<BusinessDoc>, input: ProductInput, who: Who): Promise<ShopProductDoc> {
-  const settings = await shopSettings(db);
+  const module = shop.module === "grocery" ? "grocery" : "shop";
+  const settings = await shopSettings(db, module);
   if ((await db.shopProducts.countDocuments({ businessId: shop._id, status: { $ne: "removed" } })) >= settings.maxProducts) {
-    throw new AppError("CONFLICT", `A shop can have up to ${settings.maxProducts} products. Remove some first.`);
+    throw new AppError("CONFLICT", `A ${module === "grocery" ? "store" : "shop"} can have up to ${settings.maxProducts} products. Remove some first.`);
   }
   const doc: ShopProductDoc = {
     _id: new ObjectId(),
+    module,
     businessId: shop._id,
     vendorId: shop.ownerId,
     businessName: shop.name,
@@ -141,7 +162,7 @@ export async function createProduct(db: Database, shop: WithId<BusinessDoc>, inp
   await db.shopProducts.insertOne(doc);
   await writeAudit(db, {
     actor: who.actor,
-    scope: { module: "shop", businessId: shop._id },
+    scope: { module, businessId: shop._id },
     action: "shop_product.create",
     target: { type: "shop_product", id: doc._id },
     diff: { title: { from: null, to: doc.title } },
@@ -154,9 +175,10 @@ const fieldsOf = (p: ShopProductDoc): ProductInput => ({
   title: p.title,
   description: p.description,
   options: p.options,
-  variants: p.variants.map((v) => ({ values: v.values, price: v.price, mrp: v.mrp, stock: v.stock, sku: v.sku })),
+  variants: p.variants.map((v) => ({ values: v.values, price: v.price, mrp: v.mrp, stock: v.stock, sku: v.sku, pack: v.pack })),
   hsn: p.tax.hsn,
   gstRateBps: p.tax.rateBps,
+  grocery: p.grocery,
 });
 
 /**
@@ -166,11 +188,20 @@ const fieldsOf = (p: ShopProductDoc): ProductInput => ({
 export async function editProduct(db: Database, before: WithId<ShopProductDoc>, input: Partial<ProductInput>, who: Who): Promise<ShopProductDoc> {
   if (before.status === "removed") throw new AppError("CONFLICT", "Ruxstar took this product down, so it can't be changed.");
   if (input.options !== undefined && input.variants === undefined) throw invalid("body/variants", "Send the variants table with the options.");
-  const settings = await shopSettings(db);
+  const module = moduleOfDoc(before);
+  const settings = await shopSettings(db, module);
   const shaped = await shapeProduct(db, { ...fieldsOf(before), ...input }, settings, before);
   const next = { ...shaped, status: input.status ?? before.status };
   const diff = diffOf(
-    { title: before.title, description: before.description, options: before.options, variants: before.variants, tax: before.tax, status: before.status },
+    {
+      title: before.title,
+      description: before.description,
+      options: before.options,
+      variants: before.variants,
+      tax: before.tax,
+      status: before.status,
+      ...(before.grocery ? { grocery: before.grocery } : {}),
+    },
     next,
   );
   if (!Object.keys(diff).length) return before;
@@ -180,7 +211,7 @@ export async function editProduct(db: Database, before: WithId<ShopProductDoc>, 
     { returnDocument: "after" },
   );
   if (!after) throw new AppError("CONFLICT", "An order just changed this product's stock. Refresh and make the change again.");
-  await writeAudit(db, { actor: who.actor, scope: { module: "shop", businessId: before.businessId }, action: "shop_product.update", target: { type: "shop_product", id: before._id }, diff, ip: who.ip });
+  await writeAudit(db, { actor: who.actor, scope: { module, businessId: before.businessId }, action: "shop_product.update", target: { type: "shop_product", id: before._id }, diff, ip: who.ip });
   return after;
 }
 
@@ -205,7 +236,7 @@ export async function setStock(db: Database, before: WithId<ShopProductDoc>, cha
   const stockOf = (p: ShopProductDoc) => Object.fromEntries(p.variants.map((v) => [v.id.toHexString(), v.stock]));
   await writeAudit(db, {
     actor: who.actor,
-    scope: { module: "shop", businessId: before.businessId },
+    scope: { module: moduleOfDoc(before), businessId: before.businessId },
     action: "shop_product.stock",
     target: { type: "shop_product", id: before._id },
     diff: { stock: { from: stockOf(before), to: stockOf(after) } },

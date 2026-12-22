@@ -7,6 +7,7 @@ import type { Database, LedgerEntryDoc } from "../../platform/db.js";
 import { ok } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { StatsQuery, StatsResult, type StatsData, type StatsModule } from "./contracts.js";
+import { ofModule } from "../shop/rules.js";
 import { accessOf, type Permission } from "./permissions.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -15,7 +16,7 @@ const IST_MS = 5.5 * 60 * 60_000;
 /** How long one server keeps a number before counting it again. */
 export const STATS_TTL_MS = 60_000;
 
-const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic", "halls", "gym", "delivery"];
+const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "grocery", "gigs", "salon", "clinic", "halls", "gym", "delivery"];
 /** Freelance orders paid and not yet completed or cancelled. */
 export const OPEN_GIG_ORDERS = ["paid", "in_progress", "delivered", "disputed"] as const;
 type BusinessModule = Exclude<StatsModule, "delivery">;
@@ -31,6 +32,7 @@ const SOURCE_MODULE: Record<LedgerEntryDoc["source"]["type"], BusinessModule | n
   turf_booking: "turf",
   stay_reservation: "stays",
   shop_order: "shop",
+  grocery_order: "grocery",
   gig_order: "gigs",
   salon_booking: "salon",
   clinic_booking: "clinic",
@@ -118,7 +120,12 @@ async function listings(d: Database, module: StatsModule): Promise<ModuleBlock["
     case "stays":
       return pair("property", d.staysProperties.countDocuments({ status: "live" }), d.staysProperties.countDocuments({ status: "removed" }));
     case "shop":
-      return pair("product", d.shopProducts.countDocuments({ status: "live" }), d.shopProducts.countDocuments({ status: "removed" }));
+    case "grocery":
+      return pair(
+        "product",
+        d.shopProducts.countDocuments({ status: "live", ...ofModule(module) }),
+        d.shopProducts.countDocuments({ status: "removed", ...ofModule(module) }),
+      );
     case "gigs":
       return pair("gig", d.gigs.countDocuments({ status: "live" }), d.gigs.countDocuments({ status: "removed" }));
     case "salon":
@@ -162,7 +169,8 @@ async function openCount(d: Database, module: StatsModule, now: Date): Promise<n
     case "stays":
       return d.staysReservations.countDocuments({ status: { $in: ["confirmed", "moved_in"] } });
     case "shop":
-      return d.shopOrders.countDocuments({ status: { $in: ["paid", "accepted", "packed", "out_for_delivery", "ready_for_pickup"] } });
+    case "grocery":
+      return d.shopOrders.countDocuments({ status: { $in: ["paid", "accepted", "packed", "out_for_delivery", "ready_for_pickup"] }, ...ofModule(module) });
     case "gigs":
       return d.gigOrders.countDocuments({ status: { $in: [...OPEN_GIG_ORDERS] } });
     case "salon":
@@ -191,7 +199,8 @@ async function orders(d: Database, module: StatsModule, p: Periods, now: Date): 
       case "stays":
         return placed(d.staysReservations, p);
       case "shop":
-        return placed(d.shopOrders, p);
+      case "grocery":
+        return placed(d.shopOrders, p, { ...PAID_OR_FREE, ...ofModule(module) });
       case "gigs":
         return placed(d.gigOrders, p, { "payment.paidAt": { $type: "date" } });
       case "salon":

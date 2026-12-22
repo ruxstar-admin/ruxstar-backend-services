@@ -5,8 +5,8 @@ import { invoiceRefs } from "../invoices/views.js";
 import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, ratingOf, type Reviewable } from "../reviews/reviews.js";
 import type { ConsoleOrder, DeskOrder, ProductCard, ProductDetail, ShopOrder, StoreCard, VendorProduct } from "./contracts.js";
-import { cancelProblem, moveProblem, returnProblem } from "./orders.js";
-import { refundedOf, returnText, vendorLeftOf, type ShopSettings } from "./rules.js";
+import { cancelProblem, moveProblem, returnProblem, unavailableProblem } from "./orders.js";
+import { moduleOfDoc, packLabel, refundedOf, returnText, vendorLeftOf, type ShopSettings } from "./rules.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 const photoView = (p: PostPhoto | null | undefined) => (p ? { url: p.url, width: p.width, height: p.height } : null);
@@ -51,6 +51,7 @@ const productFields = (p: ShopProductDoc): ProductCard => ({
   mrpFrom: p.mrpFrom,
   inStock: p.inStock,
   rating: ratingOf(p),
+  ...(p.grocery ? { grocery: { category: p.grocery.category, perishable: p.grocery.perishable } } : {}),
 });
 export const productCard = productFields;
 
@@ -59,7 +60,15 @@ export function productDetail(p: ShopProductDoc, shop: BusinessDoc, settings: Sh
     ...productFields(p),
     description: p.description,
     options: p.options,
-    variants: p.variants.map((v) => ({ id: v.id.toHexString(), values: v.values, price: v.price, mrp: v.mrp, stock: v.stock, sku: v.sku })),
+    variants: p.variants.map((v) => ({
+      id: v.id.toHexString(),
+      values: v.values,
+      price: v.price,
+      mrp: v.mrp,
+      stock: v.stock,
+      sku: v.sku,
+      ...(v.pack ? { pack: { ...v.pack, label: packLabel(v.pack) } } : {}),
+    })),
     status: p.status,
     canOrder: !whyNot,
     whyNot,
@@ -94,7 +103,7 @@ export function productReviewables(o: ShopOrderDoc): Reviewable[] {
   const until = o.status === "delivered" && o.deliveredAt ? openUntil(o.deliveredAt) : null;
   const closed = o.status === "delivered" ? `Reviews close ${REVIEW_DAYS} days after delivery.` : "You can review what you bought once it's delivered.";
   return firsts.map((l) => ({
-    module: "shop",
+    module: moduleOfDoc(o),
     orderType: "shop_order",
     orderId: l.id,
     parentId: o._id,
@@ -122,6 +131,8 @@ const deliveryCore = (d: OrderDelivery) => ({
   rider: d.rider ? { name: d.rider.name, avatarUrl: d.rider.avatar, phone: d.rider.phone, vehicle: d.rider.vehicle } : null,
 });
 const tripOpen = (d: OrderDelivery) => d.status !== "delivered" && d.status !== "cancelled";
+const slotView = (s: ShopOrderDoc["slot"]) =>
+  !s ? null : s.kind === "asap" ? { kind: "asap" as const } : { kind: "slot" as const, slotId: s.slotId, date: s.date, start: s.start, end: s.end, startAt: s.startAt.toISOString(), endAt: s.endAt.toISOString() };
 
 function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | undefined) {
   return {
@@ -141,8 +152,12 @@ function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | u
       mrp: l.mrp,
       quantity: l.quantity,
       total: l.unitPrice * l.quantity,
+      ...(l.category !== undefined ? { category: l.category } : {}),
+      ...(l.perishable !== undefined ? { perishable: l.perishable } : {}),
+      ...(l.unavailable ? { unavailable: true } : {}),
     })),
     method: o.method,
+    ...(o.slot !== undefined ? { slot: slotView(o.slot) } : {}),
     address: o.address,
     pickupAt: o.method === "pickup" ? { address: addressOf(shop?.location), point: shop?.location?.point ?? null, phone: shop?.phone ?? null } : null,
     price: { items: o.price.items, delivery: o.price.delivery, deliveryKm: o.price.deliveryKm, platformFee: o.price.platformFee, discount: o.price.discount, total: o.price.total },
@@ -169,7 +184,14 @@ function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | u
           receivedAt: iso(o.return.receivedAt),
         }
       : null,
-    refunds: o.refunds.map((r) => ({ kind: r.kind, amount: r.amount, reason: r.reason, status: r.status, at: r.at.toISOString() })),
+    refunds: o.refunds.map((r) => ({
+      kind: r.kind,
+      ...(r.lineIds ? { lineIds: r.lineIds.map((id) => id.toHexString()) } : {}),
+      amount: r.amount,
+      reason: r.reason,
+      status: r.status,
+      at: r.at.toISOString(),
+    })),
     refunded: refundedOf(o),
     cancellation: o.cancellation ? { by: o.cancellation.by, reason: o.cancellation.reason, at: o.cancellation.at.toISOString() } : null,
     invoices: invoiceRefs(o.invoices),
@@ -222,6 +244,7 @@ function deskCore(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone">
     releaseAt: iso(o.releaseAt),
     next: NEXT_STEPS.filter((to) => !moveProblem(o, to)),
     canCancel: !cancelProblem(o, "vendor") && o.status !== "awaiting_payment",
+    ...(moduleOfDoc(o) === "grocery" ? { canMarkUnavailable: !unavailableProblem(o) } : {}),
   };
 }
 

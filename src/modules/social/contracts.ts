@@ -39,6 +39,7 @@ export const PostBusiness = Strict({
     Type.Literal("stays"),
     Type.Literal("turf"),
     Type.Literal("shop"),
+    Type.Literal("grocery"),
     Type.Literal("gigs"),
     Type.Literal("salon"),
     Type.Literal("clinic"),

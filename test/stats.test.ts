@@ -89,7 +89,7 @@ describe("console stats", () => {
     const auditor = await staffWith("audit.view");
     const data = await fresh(auditor.token);
     expect(data).toMatchObject({ module: null, people: null, money: null });
-    expect(data.modules.map((m: { module: string }) => m.module)).toEqual(["pod", "events", "coaching", "turf", "stays", "shop", "gigs", "salon", "clinic", "halls", "gym", "delivery"]);
+    expect(data.modules.map((m: { module: string }) => m.module)).toEqual(["pod", "events", "coaching", "turf", "stays", "shop", "grocery", "gigs", "salon", "clinic", "halls", "gym", "delivery"]);
     for (const m of data.modules) expect(m).toMatchObject({ businesses: null, listings: null, orders: null, money: null });
     expect(Object.values(data.queues).every((v) => v === null)).toBe(true);
   });

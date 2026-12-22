@@ -20,8 +20,9 @@ export const GstModuleName = Type.Union(
     Type.Literal("clinic"),
     Type.Literal("halls"),
     Type.Literal("gym"),
+    Type.Literal("grocery"),
   ],
-  { description: "ecommerce is local shops; gigs is freelancers; halls is function halls and banquets; gym is gyms and fitness centres" },
+  { description: "ecommerce is local shops; gigs is freelancers; halls is function halls and banquets; gym is gyms and fitness centres; grocery is grocery stores" },
 );
 const Issuer = Type.Union([Type.Literal("vendor"), Type.Literal("ruxstar")], { description: "Whose document it is: the business's, or Ruxstar's" });
 const Role = Type.Union([Type.Literal("supply"), Type.Literal("fee")], { description: "supply: what was bought. fee: Ruxstar's platform fee." });
@@ -87,6 +88,7 @@ export const Invoice = Strict({
       Type.Literal("clinic_booking"),
       Type.Literal("hall_booking"),
       Type.Literal("gym_membership"),
+      Type.Literal("grocery_order"),
     ]),
     id: ObjectIdString,
     orderNo: Type.Integer(),

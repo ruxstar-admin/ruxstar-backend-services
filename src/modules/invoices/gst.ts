@@ -2,7 +2,7 @@ import type { ClientSession } from "mongodb";
 import type { Database, GstModule, GstRate, GstRules, GstSeller } from "../../platform/db.js";
 import { INDIA } from "../vendor/india.js";
 
-export const GST_MODULES: readonly GstModule[] = ["pod", "events", "coaching", "stays", "turf", "ecommerce", "gigs", "salon", "clinic", "halls", "gym"];
+export const GST_MODULES: readonly GstModule[] = ["pod", "events", "coaching", "stays", "turf", "ecommerce", "gigs", "salon", "clinic", "halls", "gym", "grocery"];
 
 const rate = (code: string, codeKind: GstRate["codeKind"], rateBps: number, lowRate: GstRate["lowRate"] = null): GstRate => ({ code, codeKind, rateBps, lowRate });
 const item = (key: string, label: string, r: GstRate) => ({ key, label, ...r });
@@ -76,6 +76,21 @@ export const DEFAULT_GST_RULES: Record<GstModule, GstRules> = {
   halls: { ...BASE, ...rate("997212", "sac", 1800), items: [item("catering", "Catering", rate("996337", "sac", 1800))] },
   // Physical well-being services, health clubs and fitness centres included, at 18%.
   gym: { ...BASE, ...rate("999723", "sac", 1800) },
+  // Goods at 5% unless the aisle says otherwise; items are keyed by grocery category, and a product's own HSN and rate win.
+  grocery: {
+    ...BASE,
+    ...rate("", "hsn", 500),
+    items: [
+      item("fruits_vegetables", "Fruits & vegetables", rate("0709", "hsn", 0)),
+      item("dairy_eggs", "Dairy & eggs", rate("0401", "hsn", 0)),
+      item("bakery", "Bakery", rate("1905", "hsn", 500)),
+      item("staples", "Staples", rate("1006", "hsn", 500)),
+      item("snacks", "Snacks", rate("2106", "hsn", 500)),
+      item("beverages", "Beverages", rate("2202", "hsn", 500)),
+      item("household", "Household", rate("3402", "hsn", 1800)),
+      item("personal_care", "Personal care", rate("3305", "hsn", 500)),
+    ],
+  },
 };
 
 export const DEFAULT_GST_SELLER: GstSeller = { legalName: "Ruxstar", tradeName: "Ruxstar", gstin: null, address: null, feeCode: "998599", feeRateBps: 1800 };

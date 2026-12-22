@@ -33,6 +33,7 @@ describe("ruxstar module settings", () => {
       "stays",
       "turf",
       "shop",
+      "grocery",
       "gigs",
       "salon",
       "clinic",
