@@ -1,5 +1,6 @@
 import type { ClientSession } from "mongodb";
 import type { Database, GigCategory, GigOrderDoc, GigRefundDoc, GigsRules, GigTier, LedgerEntryDoc } from "../../platform/db.js";
+import { commissionOf, withCommission } from "../../platform/ledger.js";
 
 export const DEFAULT_GIG_CATEGORIES: GigCategory[] = [
   { key: "design", label: "Graphic and logo design", hidden: false },
@@ -173,7 +174,8 @@ export function gigLedger(kind: "payment" | "release" | "refund", o: GigOrderDoc
             ["ruxstar", "pending", -ruxstar],
             ["gateway", "withdrawable", vendor + ruxstar],
           ];
-  return entries(`${kind}:${o._id.toHexString()}`, kind, o, rows, at);
+  const lines = entries(`${kind}:${o._id.toHexString()}`, kind, o, rows, at);
+  return kind === "release" ? withCommission(lines, commissionOf(ruxstar, o.price.platformFee)) : lines;
 }
 
 /** A part refund Ruxstar decided comes out of the freelancer's pending share. */

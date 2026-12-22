@@ -15,6 +15,7 @@ import type {
   PrintFileDoc,
 } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { commissionOf, withCommission } from "../../platform/ledger.js";
 import { isModuleLive } from "../../platform/module-switch.js";
 import { appliedView, giveBack, redeem } from "../coupons/coupons.js";
 import { rateFor, roadKm, shopFeeOf } from "../delivery/rates.js";
@@ -315,7 +316,8 @@ export function ledgerFor(kind: "payment" | "release" | "refund", order: PodOrde
             ["ruxstar", "pending", -ruxstar - rider],
             ["gateway", "withdrawable", shop + ruxstar + rider],
           ];
-  return entries(`${kind}:${order._id.toHexString()}`, kind, order, rows, at);
+  const lines = entries(`${kind}:${order._id.toHexString()}`, kind, order, rows, at);
+  return kind === "release" ? withCommission(lines, commissionOf(ruxstar, order.price.platformFee)) : lines;
 }
 
 /** At delivery, a Ruxstar partner's pay moves out of the shop's pending share to theirs, on hold for 48 hours. */

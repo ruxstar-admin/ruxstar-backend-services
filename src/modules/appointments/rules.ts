@@ -1,5 +1,6 @@
 import type { ClientSession } from "mongodb";
 import type { ApptBookingDoc, ApptModule, ApptRules, Database, LedgerEntryDoc } from "../../platform/db.js";
+import { commissionOf, feeKeptOf, withCommission } from "../../platform/ledger.js";
 import { HOUR_MS } from "../coaching/rules.js";
 
 export const APPT_MODULES: readonly ApptModule[] = ["salon", "clinic"];
@@ -173,7 +174,7 @@ export function apptLedger(booking: ApptBookingDoc, at: Date, move: { kind: "pay
       ["ruxstar", "withdrawable", kept.ruxstar],
     ];
   }
-  return rows
+  const entries = rows
     .filter(([, , paise]) => paise !== 0)
     .map(([accountId, bucket, signedPaise]) => ({
       txnId,
@@ -184,4 +185,6 @@ export function apptLedger(booking: ApptBookingDoc, at: Date, move: { kind: "pay
       source: { type: sourceTypeOf(booking.module), id: booking._id },
       at,
     }));
+  if (move.kind !== "release") return entries;
+  return withCommission(entries, commissionOf(keptOf(booking).ruxstar, feeKeptOf(booking.price.platformFee, booking.cancellation?.percent)));
 }

@@ -371,6 +371,8 @@ export interface CommunityDoc extends Stamped {
   memberCount: number;
   /** `closed` when its last member, an admin, left. Its name stays taken so old links never point somewhere new. */
   status: "live" | "closed" | "removed";
+  /** A club of this institution: only its linked students and verified representatives can join. */
+  institutionId?: ObjectId | null;
 }
 
 /** One person's place in a community. Admins manage members and roles; posters post; members read and join. */
@@ -380,6 +382,129 @@ export interface CommunityMemberDoc {
   userId: ObjectId;
   role: CommunityRole;
   joinedAt: Date;
+}
+
+export type InstitutionType = "school" | "college" | "university" | "coaching" | "other";
+/** `pending` waits for the Ruxstar console; only `verified` institutions are public, take students and earn a share. */
+export type InstitutionStatus = "pending" | "verified" | "rejected" | "suspended";
+
+/**
+ * A school, college, university or coaching institute's page, asked for by a user and checked by the Ruxstar console. Its
+ * linked students' purchases earn it `sharePercent` of Ruxstar's commission for `windowDays` from each student's first link.
+ */
+export interface InstitutionDoc extends Stamped {
+  _id: ObjectId;
+  name: string;
+  /** The name in lower case, for search by its start. */
+  nameKey: string;
+  type: InstitutionType;
+  /** Lower case, for the city filter. */
+  city: string;
+  cityName: string;
+  address: string;
+  about: string;
+  website: string | null;
+  /** Affiliation or registration number, as the institution gives it. */
+  registrationNo: string | null;
+  logo: PostPhoto | null;
+  cover: PostPhoto | null;
+  status: InstitutionStatus;
+  /** Why the console turned it down or put it on hold. */
+  reason: string | null;
+  createdBy: ObjectId;
+  verifiedAt: Date | null;
+  /** When it was verified and not on hold. A purchase earns a share only inside one. */
+  verifiedSpans: { from: Date; to: Date | null }[];
+  sharePercent: number;
+  windowDays: number;
+  /** Where Ruxstar pays its share. The account number is sealed with the payout key. */
+  bank: { holderName: string; number: string; last4: string; ifsc: string; setBy: ObjectId; at: Date } | null;
+}
+
+/** `revoked` by the console after being verified. Only `verified` representatives manage the page. */
+export type InstitutionRepStatus = "pending" | "verified" | "rejected" | "revoked";
+
+/** Someone who runs an institution's page: its creator, or someone a verified representative added. The console checks each one. */
+export interface InstitutionRepDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  userId: ObjectId;
+  addedBy: ObjectId;
+  designation: string;
+  officialEmail: string | null;
+  /** What they offer as proof: an ID card number, a letter, where to check. */
+  proof: string;
+  proofPhotos: PostPhoto[];
+  status: InstitutionRepStatus;
+  reason: string | null;
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+}
+
+/**
+ * A student's request to join an institution, and once approved their link to it. The link ends when they leave, are
+ * removed or join another institution, and is kept with its window.
+ */
+export interface InstitutionStudentDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  userId: ObjectId;
+  rollNo: string | null;
+  course: string | null;
+  year: number | null;
+  status: "requested" | "rejected" | "active" | "ended";
+  requestedAt: Date;
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+  reason: string | null;
+  startAt: Date | null;
+  endAt: Date | null;
+  endReason: "left" | "removed" | "switched" | null;
+}
+
+/**
+ * One institution share of Ruxstar's commission on a release (`inst-share:<releaseTxnId>`), or a clawback of it after a
+ * refund (`inst-clawback:<refundTxnId>`). `month` is the month in India it was booked in, which its statement covers.
+ */
+export interface InstitutionShareDoc {
+  _id: string;
+  kind: "share" | "clawback";
+  institutionId: ObjectId;
+  studentId: ObjectId;
+  linkId: ObjectId;
+  source: { type: LedgerEntryDoc["source"]["type"]; id: ObjectId };
+  /** The release or refund it follows. */
+  txnId: string;
+  purchasedAt: Date;
+  /** Ruxstar's commission on the release, or the commission refunded; never the platform fee. */
+  commission: number;
+  percent: number;
+  /** Signed: a clawback is minus. */
+  amount: number;
+  month: string;
+  at: Date;
+  /** When its month closed and it became withdrawable. */
+  releasedAt: Date | null;
+}
+
+/** A closed month: its shares moved from pending to withdrawable (`inst-release:<institutionId>:<month>`). `_id` is `<institutionId>:<month>`. */
+export interface InstitutionStatementDoc {
+  _id: string;
+  institutionId: ObjectId;
+  month: string;
+  net: number;
+  closedAt: Date;
+}
+
+/** Ruxstar paying an institution its withdrawable share by bank transfer, marked paid in the console. */
+export interface InstitutionPayoutDoc {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  amount: number;
+  utr: string;
+  note: string | null;
+  by: ObjectId;
+  paidAt: Date;
 }
 
 export type ReportReason = "spam" | "fake" | "abuse" | "undelivered" | "other";
@@ -553,7 +678,14 @@ export type NotificationType =
   | "appointment.updated"
   | "hall.booked"
   | "hall.updated"
-  | "hall.visit";
+  | "hall.visit"
+  | "institution.verified"
+  | "institution.rejected"
+  | "institution.rep_verified"
+  | "institution.rep_rejected"
+  | "institution.student_request"
+  | "institution.student_approved"
+  | "institution.student_rejected";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -582,7 +714,8 @@ export interface NotificationDoc {
    * and `chat` a chat (a custom offer in it). `salon` and `clinic` open a salon's or clinic's page, `salon_order` and
    * `clinic_order` a customer's appointment there, and `vendor_salon` and `vendor_clinic` the place's day board for its owner or team.
    * `halls` opens a function hall venue's page, `hall_order` a customer's hall booking, and `vendor_halls` the venue's calendar
-   * for its owner or team.
+   * for its owner or team. `institution` opens an institution's page, and `institution_requests` its students' join requests
+   * for its representatives.
    */
   link: {
     screen:
@@ -631,7 +764,9 @@ export interface NotificationDoc {
       | "vendor_clinic"
       | "halls"
       | "hall_order"
-      | "vendor_halls";
+      | "vendor_halls"
+      | "institution"
+      | "institution_requests";
     id: string;
   };
   readAt: Date | null;
@@ -1131,19 +1266,27 @@ export interface RiderStateDoc {
 
 /**
  * One side of a money movement. Every `txnId`'s entries sum to zero. Accounts are `gateway` (money held at
- * Cashfree), `ruxstar` (commission and fees), `vendor:<userId>` and `rider:<userId>`. `pending` becomes `withdrawable` 48 hours after delivery.
+ * Cashfree), `ruxstar` (commission and fees), `vendor:<userId>`, `rider:<userId>` and `institution:<institutionId>`.
+ * `pending` becomes `withdrawable` 48 hours after delivery.
  */
 export interface LedgerEntryDoc {
   _id?: ObjectId;
   txnId: string;
   /**
    * `payout` takes a withdrawal out of the vendor's available balance; `payout_return` puts a failed one back. `rider_pay` moves a
-   * Ruxstar partner's pay out of the shop's pending share at delivery.
+   * Ruxstar partner's pay out of the shop's pending share at delivery. `inst_share` moves an institution's share of Ruxstar's
+   * commission on a student's purchase to the institution's pending balance, `inst_clawback` takes it back after a refund,
+   * `inst_release` makes a closed month's shares withdrawable and `inst_payout` records Ruxstar paying the institution.
    */
-  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release";
+  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
   accountId: string;
   bucket: "pending" | "withdrawable";
   signedPaise: number;
+  /**
+   * On Ruxstar's lines of a release (and of a refund of money already released): the part of `signedPaise` that is
+   * commission, with the same sign; the rest is the platform fee. Missing on releases written before it was kept.
+   */
+  commission?: number;
   source: {
     type:
       | "pod_order"
@@ -1156,7 +1299,8 @@ export interface LedgerEntryDoc {
       | "salon_booking"
       | "clinic_booking"
       | "hall_booking"
-      | "payout";
+      | "payout"
+      | "institution";
     id: ObjectId;
   };
   at: Date;
@@ -3077,6 +3221,24 @@ export class Database {
 
   get communityMembers() {
     return this.db.collection<CommunityMemberDoc>("community_members");
+  }
+  get institutions() {
+    return this.db.collection<InstitutionDoc>("institutions");
+  }
+  get institutionReps() {
+    return this.db.collection<InstitutionRepDoc>("institution_reps");
+  }
+  get institutionStudents() {
+    return this.db.collection<InstitutionStudentDoc>("institution_students");
+  }
+  get institutionShares() {
+    return this.db.collection<InstitutionShareDoc>("institution_shares");
+  }
+  get institutionStatements() {
+    return this.db.collection<InstitutionStatementDoc>("institution_statements");
+  }
+  get institutionPayouts() {
+    return this.db.collection<InstitutionPayoutDoc>("institution_payouts");
   }
 
   get chatMembers() {

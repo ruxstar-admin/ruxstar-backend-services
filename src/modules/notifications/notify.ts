@@ -364,6 +364,21 @@ export const notifyGigs = (db: Database, log: FastifyBaseLogger, event: Each<"gi
 /** Enrolments, demo classes, class changes and batch messages, each person with their own link. Logged, never thrown. */
 export const notifyCoaching = (db: Database, log: FastifyBaseLogger, event: Each<"coaching.enrolled" | "coaching.updated">) => notifyEach(db, log, event);
 
+/** An institution verified or turned down, a representative checked, a student's join request and its answer. Logged, never thrown. */
+export const notifyInstitution = (
+  db: Database,
+  log: FastifyBaseLogger,
+  event: Each<
+    | "institution.verified"
+    | "institution.rejected"
+    | "institution.rep_verified"
+    | "institution.rep_rejected"
+    | "institution.student_request"
+    | "institution.student_approved"
+    | "institution.student_rejected"
+  >,
+) => notifyEach(db, log, event);
+
 async function notifyEach(db: Database, log: FastifyBaseLogger, event: Each<NotificationDoc["type"]>): Promise<void> {
   const seen = new Set<string>();
   const to = event.to.filter(({ userId }) => !seen.has(userId.toHexString()) && seen.add(userId.toHexString()));

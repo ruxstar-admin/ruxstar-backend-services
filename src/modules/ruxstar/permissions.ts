@@ -27,6 +27,8 @@ export const PERMISSIONS = [
   { key: "support.view", label: "See help tickets" },
   { key: "support.manage", label: "Answer, assign and resolve help tickets" },
   { key: "audit.view", label: "Read the audit log" },
+  { key: "institutions.view", label: "See institutions, their representatives, shares and statements" },
+  { key: "institutions.manage", label: "Verify, reject and suspend institutions and representatives, and set their share" },
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number]["key"];

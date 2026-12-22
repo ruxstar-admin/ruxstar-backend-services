@@ -21,8 +21,8 @@ substitutions:
   _GCS_CHAT_BUCKET: ruxstar-chat-media
   # Where Cashfree sends payment webhooks and returns customers. Switch to https://api.ruxstar.com once it serves HTTPS.
   _API_URL: https://ruxstar-backend-services-391710984982.us-central1.run.app
-  # Cloud Scheduler job ruxstar-order-timers calls /jobs/orders every 10 minutes as this account, with _API_URL as the
-  # token's audience. Change both together.
+  # Cloud Scheduler job ruxstar-order-timers calls /jobs/orders every 10 minutes, and ruxstar-institution-shares calls
+  # /jobs/institutions daily, as this account, with _API_URL as the token's audience. Change both together.
   _JOBS_INVOKER: ruxstar-scheduler@ruxstar-platform.iam.gserviceaccount.com
 steps:
   - name: gcr.io/cloud-builders/docker

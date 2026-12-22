@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { Database, EventDoc, EventOrderDoc, EventRules, EventTicketDoc, LedgerEntryDoc } from "../../platform/db.js";
+import { commissionOf, withCommission } from "../../platform/ledger.js";
 import { appliedView } from "../coupons/coupons.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { REVIEW_DAYS } from "../reviews/contracts.js";
@@ -104,7 +105,7 @@ export function eventLedger(kind: "payment" | "release" | "refund", order: Event
             ["ruxstar", "pending", -ruxstar],
             ["gateway", "withdrawable", shop + ruxstar],
           ];
-  return rows
+  const entries = rows
     .filter(([, , paise]) => paise !== 0)
     .map(([accountId, bucket, signedPaise]) => ({
       txnId: `${kind}:${order._id.toHexString()}`,
@@ -115,6 +116,7 @@ export function eventLedger(kind: "payment" | "release" | "refund", order: Event
       source: { type: "event_order" as const, id: order._id },
       at,
     }));
+  return kind === "release" ? withCommission(entries, commissionOf(ruxstar, order.price.platformFee)) : entries;
 }
 
 /** Customers cancel for a full refund until then; null when they can't. */

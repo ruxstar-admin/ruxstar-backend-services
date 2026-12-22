@@ -12,6 +12,7 @@ import { sweepGigs } from "./gigs/orders.js";
 import { sweepHalls } from "./halls/orders.js";
 import { sweepOrders } from "./pod/order-rules.js";
 import { sweepShop } from "./shop/orders.js";
+import { runInstitutionShares } from "./social/institution-shares.js";
 import { sweepStays } from "./stays/orders.js";
 import { sweepTurf } from "./turf/orders.js";
 import { sweepPayouts } from "./vendor/payouts.js";
@@ -65,6 +66,17 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
         "Order, ticket, class, slot, stay, shop, freelance, appointment and hall timers, delivery offers, partners' pay and payouts swept",
       );
       return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, riderPay, payouts, offers };
+    });
+
+    /** Daily: institutions' share of Ruxstar's commission on their students' purchases, and month closes. */
+    app.post("/jobs/institutions", { schema: { hide: true }, config: { rateLimit: { max: 30, timeWindow: 60_000 } } }, async (request) => {
+      if (!auth) throw new AppError("NOT_FOUND");
+      const header = request.headers.authorization;
+      const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+      if (!token || !(await auth(token))) throw new AppError("UNAUTHENTICATED");
+      const counts = await runInstitutionShares(app, requireDatabase(app.db));
+      request.log.info({ job: "institutions", ...counts }, "Institution shares booked and months closed");
+      return { ok: true, ...counts };
     });
   };
 }

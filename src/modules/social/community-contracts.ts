@@ -28,6 +28,9 @@ export const Community = Strict({
   about: Type.String(),
   memberCount: Type.Integer(),
   myRole: Type.Union([CommunityRole, Type.Null()], { description: "Your role here. Null when you are not a member." }),
+  institutionId: Type.Union([ObjectIdString, Type.Null()], {
+    description: "A club of this institution: only its linked students and verified representatives can join",
+  }),
   createdAt: DateTime,
 });
 export type Community = Static<typeof Community>;

@@ -1,5 +1,6 @@
 import type { ClientSession } from "mongodb";
 import type { Database, HallBookingDoc, HallPaymentDoc, HallsRules, HallVenueDoc, LedgerEntryDoc } from "../../platform/db.js";
+import { commissionOf, feeKeptOf, withCommission } from "../../platform/ledger.js";
 import { DAY_MS } from "../coaching/rules.js";
 
 export const DEFAULT_HALLS_RULES: HallsRules = {
@@ -174,7 +175,7 @@ export function hallLedger(
       ["ruxstar", "withdrawable", kept.ruxstar],
     ];
   }
-  return rows
+  const entries = rows
     .filter(([, , paise]) => paise !== 0)
     .map(([accountId, bucket, signedPaise]) => ({
       txnId,
@@ -185,4 +186,6 @@ export function hallLedger(
       source: { type: "hall_booking" as const, id: booking._id },
       at,
     }));
+  if (move.kind !== "release") return entries;
+  return withCommission(entries, commissionOf(keptOf(booking).ruxstar, feeKeptOf(booking.price.platformFee, booking.cancellation?.percent)));
 }

@@ -1,5 +1,6 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import type { Database, LedgerEntryDoc, ShopOrderDoc, ShopRefundDoc, ShopRules, ShopSetup } from "../../platform/db.js";
+import { commissionOf, withCommission } from "../../platform/ledger.js";
 import { FREE_DELIVERY } from "../delivery/rates.js";
 
 export const DEFAULT_SHOP_RULES: ShopRules = {
@@ -127,7 +128,8 @@ export function shopLedger(kind: "payment" | "release" | "refund", o: ShopOrderD
             ["ruxstar", "pending", -ruxstar - rider],
             ["gateway", "withdrawable", shop + ruxstar + rider],
           ];
-  return entries(`${kind}:${o._id.toHexString()}`, kind, o, rows, at);
+  const lines = entries(`${kind}:${o._id.toHexString()}`, kind, o, rows, at);
+  return kind === "release" ? withCommission(lines, commissionOf(ruxstar, o.price.platformFee)) : lines;
 }
 
 /** A return's refund comes out of the shop's pending share and Ruxstar's. */

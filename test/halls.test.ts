@@ -569,6 +569,8 @@ describe("function halls and banquets", () => {
     await startsIn(booking.id, -DAY);
     const after = (await call("GET", "/vendor/payments", owner.token)).json().data;
     expect(after.balance).toMatchObject({ available: 1_350_000, pending: 0 });
+    const kept = await stack.db.ledgerEntries.findOne({ txnId: `release:${booking.id}`, accountId: "ruxstar", bucket: "withdrawable" });
+    expect(kept).toMatchObject({ signedPaise: 150_500, commission: 150_000 });
     expect((await call("POST", `/halls/desk/orders/${booking.id}/cancel`, owner.token, { reason: "Changing my mind." })).json().error.code).toBe("ORDER_STATE");
     const statement = (await call("GET", "/vendor/payments/statement", owner.token)).json().data;
     expect(statement.map((l: { kind: string }) => l.kind)).toEqual(["available", "paid"]);

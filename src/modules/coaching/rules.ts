@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { ClientSession } from "mongodb";
 import type { CoachingOrderDoc, CoachingRules, CoachingSlot, CourseCategory, Database, LedgerEntryDoc } from "../../platform/db.js";
+import { commissionOf, withCommission } from "../../platform/ledger.js";
 
 export const DEFAULT_COACHING_RULES: CoachingRules = {
   certificatePercent: 75,
@@ -160,7 +161,7 @@ export function coachingLedger(kind: "payment" | "release" | "refund", order: Co
             ["ruxstar", "pending", -ruxstar],
             ["gateway", "withdrawable", shop + ruxstar],
           ];
-  return rows
+  const entries = rows
     .filter(([, , paise]) => paise !== 0)
     .map(([accountId, bucket, signedPaise]) => ({
       txnId: `${kind}:${order._id.toHexString()}`,
@@ -171,4 +172,5 @@ export function coachingLedger(kind: "payment" | "release" | "refund", order: Co
       source: { type: "coaching_order" as const, id: order._id },
       at,
     }));
+  return kind === "release" ? withCommission(entries, commissionOf(ruxstar, order.price.platformFee)) : entries;
 }
