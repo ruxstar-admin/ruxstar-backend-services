@@ -1,5 +1,6 @@
 import { buildApp } from "./app.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
+import { migrateCommunities } from "./modules/social/communities.js";
 import { createDatabase } from "./platform/db.js";
 import { ensurePlatformIndexes, seedModuleSettings } from "./platform/indexes.js";
 
@@ -43,6 +44,11 @@ async function setUpDatabase(database: NonNullable<typeof db>, attempt: number):
     await ensurePlatformIndexes(setup);
     step = "seed";
     await seedModuleSettings(setup);
+    // Reads cope with communities it hasn't reached yet, so a failure is logged and the next start tries again.
+    await migrateCommunities(setup).then(
+      (done) => app.log.info(done, "Communities migrated"),
+      (err: unknown) => app.log.error({ error: (err as Error).message }, "Communities not migrated"),
+    );
     database.ready = true;
     app.log.info({ db: config.mongo!.db, attempt, ms: Date.now() - started }, "Database ready");
     return true;

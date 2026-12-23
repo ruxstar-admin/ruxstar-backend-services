@@ -7,6 +7,7 @@ import { stamp, type NotificationType, type ShopOrderDoc, type TurfBookingDoc } 
 import { forgetStats } from "../src/modules/ruxstar/stats.js";
 import { releaseShopShares } from "../src/modules/shop/orders.js";
 import { shopLedger } from "../src/modules/shop/rules.js";
+import { migrateCommunities } from "../src/modules/social/communities.js";
 import { monthOf, runInstitutionShares } from "../src/modules/social/institution-shares.js";
 import { releaseTurfShares } from "../src/modules/turf/orders.js";
 import { turfLedger } from "../src/modules/turf/rules.js";
@@ -472,6 +473,219 @@ describe("institutions", () => {
       expect(await stack.db.communityMembers.findOne({ communityId: new ObjectId(club.id), userId: student.userId })).toBeNull();
       expect((await social("GET", `/communities/${club.id}`)).json().data.memberCount).toBe(1);
       expect((await social("POST", `/communities/${club.id}/join`, student.token)).statusCode).toBe(403);
+    });
+  });
+
+  describe("college community", () => {
+    const collegeOf = async (institutionId: string) => (await stack.db.communities.findOne({ kind: "college", institutionId: new ObjectId(institutionId) }))!;
+    /** Each member's role, by user id. */
+    const roles = async (communityId: ObjectId | string) => {
+      const rows = await stack.db.communityMembers.find({ communityId: new ObjectId(communityId) }).toArray();
+      return Object.fromEntries(rows.map((m) => [m.userId.toHexString(), m.role]));
+    };
+    const countOf = async (communityId: ObjectId | string) => (await stack.db.communities.findOne({ _id: new ObjectId(communityId) }))!.memberCount;
+    const hex = (u: User) => u.userId.toHexString();
+
+    it("is made when Ruxstar verifies the institution, with its verified representatives as admins, under a free address", async () => {
+      const taken = await signIn(stack);
+      expect((await social("POST", "/communities", taken.token, { name: "Sri Chaitanya Junior College" })).statusCode).toBe(201);
+      const asker = await signIn(stack);
+      const { id } = await ask(asker, { about: "Junior college in Madhapur." });
+      expect(await stack.db.communities.countDocuments({ kind: "college" })).toBe(0);
+      await rux("POST", `/institution-reps/${await repIdOf(id, asker.userId)}/verify`, admin.token);
+
+      const verified = await rux("POST", `/institutions/${id}/verify`, admin.token);
+      const college = await collegeOf(id);
+      expect(college).toMatchObject({ name: page.name, about: "Junior college in Madhapur.", slug: "sri-chaitanya-junior-college-2", createdBy: asker.userId, parentId: null, memberCount: 1 });
+      expect(await roles(college._id)).toEqual({ [hex(asker)]: "admin" });
+      const communityId = college._id.toHexString();
+      expect(verified.json().data.communityId).toBe(communityId);
+      expect((await social("GET", `/institutions/${id}`)).json().data.communityId).toBe(communityId);
+      expect((await social("GET", "/institutions")).json().data).toMatchObject([{ id, communityId }]);
+      expect((await social("GET", "/institutions/me", asker.token)).json().data.representing).toMatchObject([{ institution: { communityId } }]);
+
+      const view = (await social("GET", `/communities/${communityId}`, asker.token)).json().data;
+      expect(view).toMatchObject({
+        kind: "college",
+        institutionId: id,
+        parent: null,
+        myRole: "admin",
+        college: { institutionId: id, type: "college", city: "Hyderabad", status: "verified", logo: null, studentCount: 0, clubCount: 0, me: { representative: "verified", student: null, studentRejection: null } },
+      });
+
+      await social("PATCH", `/institutions/${id}`, asker.token, { name: "Sri Chaitanya College", about: "Now a degree college too." });
+      expect(await collegeOf(id)).toMatchObject({ name: "Sri Chaitanya College", nameKey: "sri chaitanya college", about: "Now a degree college too.", slug: "sri-chaitanya-junior-college-2" });
+      expect((await social("PATCH", `/communities/${communityId}`, asker.token, { about: "Mine" })).statusCode).toBe(409);
+    });
+
+    it("follows representatives as Ruxstar verifies, turns down and revokes them", async () => {
+      const { id, rep } = await verified();
+      const college = await collegeOf(id);
+      expect(await roles(college._id)).toEqual({ [hex(rep)]: "admin" });
+
+      const addRep = async (who: User) => {
+        const added = await social("POST", `/institutions/${id}/representatives`, rep.token, { userId: hex(who), designation: "Teacher", proof: "Staff ID SCJC-0200" });
+        return added.json().data.id as string;
+      };
+      const teacher = await signIn(stack);
+      const alsoStudent = await link(id, rep);
+      const turnedDown = await signIn(stack);
+      const [teacherRep, studentRep, turnedDownRep] = [await addRep(teacher), await addRep(alsoStudent), await addRep(turnedDown)];
+      for (const r of [teacherRep, studentRep]) await rux("POST", `/institution-reps/${r}/verify`, admin.token);
+      await rux("POST", `/institution-reps/${turnedDownRep}/reject`, admin.token, { reason: "No proof." });
+      expect(await roles(college._id)).toEqual({ [hex(rep)]: "admin", [hex(teacher)]: "admin", [hex(alsoStudent)]: "admin" });
+      expect(await countOf(college._id)).toBe(3);
+
+      // A representative leaving as a student stays an admin; revoked, they are out unless still a linked student.
+      const club = (await social("POST", `/communities/${college._id}/clubs`, teacher.token, { name: "Robotics Club" })).json().data;
+      await social("POST", `/communities/${club.id}/join`, alsoStudent.token);
+      await rux("POST", `/institution-reps/${studentRep}/revoke`, admin.token, { reason: "Not staff." });
+      await rux("POST", `/institution-reps/${teacherRep}/revoke`, admin.token, { reason: "Left." });
+      expect(await roles(college._id)).toEqual({ [hex(rep)]: "admin", [hex(alsoStudent)]: "member" });
+      expect(await countOf(college._id)).toBe(2);
+      expect(await roles(club.id)).toEqual({ [hex(teacher)]: "admin", [hex(alsoStudent)]: "member" });
+    });
+
+    it("follows students as they are approved, leave, are removed or switch institutions, along with its clubs", async () => {
+      const a = await verified();
+      const b = await verified({ name: "Narayana Junior College" });
+      const [collegeA, collegeB] = [await collegeOf(a.id), await collegeOf(b.id)];
+      const club = (await social("POST", `/institutions/${a.id}/clubs`, a.rep.token, { name: "Robotics Club" })).json().data;
+
+      const leaver = await link(a.id, a.rep);
+      const removed = await link(a.id, a.rep);
+      const switcher = await link(a.id, a.rep);
+      expect(await roles(collegeA._id)).toMatchObject({ [hex(leaver)]: "member", [hex(removed)]: "member", [hex(switcher)]: "member" });
+      expect(await countOf(collegeA._id)).toBe(4);
+      expect((await social("GET", `/communities/${collegeA._id}`, leaver.token)).json().data).toMatchObject({ myRole: "member", college: { studentCount: 3, clubCount: 1, me: { student: "active" } } });
+      for (const s of [leaver, removed, switcher]) await social("POST", `/communities/${club.id}/join`, s.token);
+      expect(await countOf(club.id)).toBe(4);
+
+      await social("POST", `/institutions/${a.id}/leave`, leaver.token);
+      await social("DELETE", `/institutions/${a.id}/students/${hex(removed)}`, a.rep.token);
+      const asked = (await social("POST", `/institutions/${b.id}/join`, switcher.token, {})).json().data;
+      await social("POST", `/institutions/${b.id}/requests/${asked.id}/approve`, b.rep.token);
+
+      expect(await roles(collegeA._id)).toEqual({ [hex(a.rep)]: "admin" });
+      expect(await countOf(collegeA._id)).toBe(1);
+      expect(await roles(club.id)).toEqual({ [hex(a.rep)]: "admin" });
+      expect(await countOf(club.id)).toBe(1);
+      expect(await roles(collegeB._id)).toEqual({ [hex(b.rep)]: "admin", [hex(switcher)]: "member" });
+    });
+
+    it("is joined by asking to be linked as a student, and left by ending the link or taking the request back", async () => {
+      const { id, rep } = await verified();
+      const communityId = (await collegeOf(id))._id.toHexString();
+      const student = await signIn(stack);
+
+      const joined = await social("POST", `/communities/${communityId}/join`, student.token, { rollNo: "21B81A0501", course: "MPC", year: 2 });
+      expect(joined.statusCode).toBe(200);
+      expect(joined.json().data).toMatchObject({ requested: true, myRole: null, memberCount: 1, college: { me: { student: "requested" } } });
+      expect((await social("POST", `/communities/${communityId}/join`, student.token)).json().data).toMatchObject({ requested: true, myRole: null });
+      const requests = (await social("GET", `/institutions/${id}/requests`, rep.token)).json().data;
+      expect(requests).toMatchObject([{ user: { id: hex(student) }, rollNo: "21B81A0501", course: "MPC", year: 2 }]);
+      expect(await notes(rep.userId, "institution.student_request")).toHaveLength(1);
+
+      expect((await social("POST", `/communities/${communityId}/leave`, student.token)).json().data).toMatchObject({ myRole: null, college: { me: { student: null } } });
+      expect(await stack.db.institutionStudents.countDocuments({ userId: student.userId })).toBe(0);
+
+      const again = (await social("POST", `/communities/${communityId}/join`, student.token)).json().data;
+      expect(again.requested).toBe(true);
+      const request = await stack.db.institutionStudents.findOne({ userId: student.userId, status: "requested" });
+      await social("POST", `/institutions/${id}/requests/${request!._id}/approve`, rep.token);
+      expect((await social("POST", `/communities/${communityId}/join`, student.token)).json().data).toMatchObject({ requested: false, myRole: "member", memberCount: 2 });
+
+      expect((await social("POST", `/communities/${communityId}/leave`, student.token)).json().data).toMatchObject({ myRole: null, memberCount: 1 });
+      expect(await stack.db.institutionStudents.findOne({ userId: student.userId })).toMatchObject({ status: "ended", endReason: "left" });
+      expect((await social("POST", `/communities/${communityId}/leave`, rep.token)).statusCode).toBe(409);
+    });
+
+    it("takes its admins only from the representatives: no making, demoting or removing them through the community", async () => {
+      const { id, rep } = await verified();
+      const communityId = (await collegeOf(id))._id.toHexString();
+      const student = await link(id, rep);
+      const role = (who: User, value: string, by = rep) => social("PUT", `/communities/${communityId}/members/${hex(who)}/role`, by.token, { role: value });
+
+      expect((await role(student, "admin")).json().error).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("representatives") });
+      expect((await role(rep, "member")).statusCode).toBe(409);
+      expect((await role(rep, "admin")).statusCode).toBe(200);
+      expect((await role(student, "poster")).statusCode).toBe(200);
+      expect((await role(rep, "member", student)).statusCode).toBe(403);
+
+      const otherRep = await signIn(stack);
+      const added = (await social("POST", `/institutions/${id}/representatives`, rep.token, { userId: hex(otherRep), designation: "Teacher", proof: "Staff ID SCJC-0300" })).json().data;
+      await rux("POST", `/institution-reps/${added.id}/verify`, admin.token);
+      expect((await social("DELETE", `/communities/${communityId}/members/${hex(otherRep)}`, rep.token)).statusCode).toBe(409);
+      expect((await social("DELETE", `/communities/${communityId}/members/${hex(student)}`, rep.token)).statusCode).toBe(200);
+      expect(await stack.db.institutionStudents.findOne({ userId: student.userId })).toMatchObject({ status: "ended", endReason: "removed" });
+      expect(await roles(communityId)).toEqual({ [hex(rep)]: "admin", [hex(otherRep)]: "admin" });
+      expect(await countOf(communityId)).toBe(2);
+    });
+
+    it("starts clubs from the college community, and stays while the institution is on hold, closed to joins and new clubs", async () => {
+      const { id, rep } = await verified();
+      const college = await collegeOf(id);
+      const student = await link(id, rep);
+
+      expect((await social("POST", `/communities/${college._id}/clubs`, student.token, { name: "Robotics Club" })).statusCode).toBe(403);
+      const made = await social("POST", `/communities/${college._id}/clubs`, rep.token, { name: "Robotics Club" });
+      expect(made.statusCode).toBe(201);
+      const club = made.json().data;
+      expect(club).toMatchObject({ kind: "club", institutionId: id, myRole: "admin", parent: { id: college._id.toHexString(), name: page.name, slug: college.slug }, college: null });
+      expect((await stack.db.communities.findOne({ _id: new ObjectId(club.id) }))!.parentId).toEqual(college._id);
+      const drama = (await social("POST", `/institutions/${id}/clubs`, rep.token, { name: "Drama Club" })).json().data;
+      expect(drama.parent.id).toBe(college._id.toHexString());
+
+      const names = async (url: string) => (await social("GET", url)).json().data.map((c: { name: string }) => c.name);
+      expect(await names(`/communities/${college._id}/clubs`)).toEqual(["Drama Club", "Robotics Club"]);
+      expect(await names(`/institutions/${id}/clubs`)).toEqual(["Drama Club", "Robotics Club"]);
+      expect((await social("GET", `/institutions/${id}`)).json().data.clubCount).toBe(2);
+      expect((await social("GET", `/communities/${club.id}/clubs`)).statusCode).toBe(404);
+
+      await rux("POST", `/institutions/${id}/suspend`, admin.token, { reason: "Checking complaints." });
+      const held = (await social("GET", `/communities/${college._id}`)).json().data;
+      expect(held).toMatchObject({ kind: "college", college: { status: "suspended" } });
+      const newcomer = await signIn(stack);
+      expect((await social("POST", `/communities/${college._id}/join`, newcomer.token)).statusCode).toBe(409);
+      expect((await social("POST", `/communities/${club.id}/join`, student.token)).statusCode).toBe(409);
+      expect((await social("POST", `/communities/${college._id}/clubs`, rep.token, { name: "Chess Club" })).statusCode).toBe(409);
+
+      await rux("POST", `/institutions/${id}/restore`, admin.token);
+      expect((await social("POST", `/communities/${college._id}/join`, newcomer.token)).json().data.requested).toBe(true);
+      expect((await social("POST", `/communities/${club.id}/join`, student.token)).json().data.myRole).toBe("member");
+      expect(await stack.db.communities.countDocuments({ kind: "college" })).toBe(1);
+    });
+
+    it("is made for institutions verified before college communities by a migration that is safe to run again", async () => {
+      const a = await verified();
+      const held = await verified({ name: "Narayana Junior College" });
+      const student = await link(a.id, a.rep);
+      const club = (await social("POST", `/institutions/${a.id}/clubs`, a.rep.token, { name: "Robotics Club" })).json().data;
+      await social("POST", `/communities/${club.id}/join`, student.token);
+      const general = (await social("POST", "/communities", student.token, { name: "Hyderabad Coders" })).json().data;
+      await rux("POST", `/institutions/${held.id}/suspend`, admin.token, { reason: "Checking." });
+
+      // As things were before college communities.
+      const colleges = await stack.db.communities.find({ kind: "college" }).toArray();
+      await stack.db.communityMembers.deleteMany({ communityId: { $in: colleges.map((c) => c._id) } });
+      await stack.db.communities.deleteMany({ kind: "college" });
+      await stack.db.communities.updateMany({}, { $unset: { kind: "", parentId: "" } });
+      await stack.db.institutions.updateMany({}, { $unset: { communityId: "" } });
+      expect((await social("GET", `/communities/${club.id}`)).json().data).toMatchObject({ kind: "club", parent: null });
+      expect((await social("GET", `/communities/${general.id}`)).json().data).toMatchObject({ kind: "general" });
+
+      expect(await migrateCommunities(stack.db)).toEqual({ kinds: 2, colleges: 2 });
+      const [collegeA, collegeHeld] = [await collegeOf(a.id), await collegeOf(held.id)];
+      expect(await roles(collegeA._id)).toEqual({ [hex(a.rep)]: "admin", [hex(student)]: "member" });
+      expect(collegeA.memberCount).toBe(2);
+      expect(await roles(collegeHeld._id)).toEqual({ [hex(held.rep)]: "admin" });
+      expect(await stack.db.communities.findOne({ _id: new ObjectId(club.id) })).toMatchObject({ kind: "club", parentId: collegeA._id, memberCount: 2 });
+      expect(await stack.db.communities.findOne({ _id: new ObjectId(general.id) })).toMatchObject({ kind: "general", parentId: null });
+      expect((await stack.db.institutions.findOne({ _id: new ObjectId(a.id) }))!.communityId).toEqual(collegeA._id);
+
+      expect(await migrateCommunities(stack.db)).toEqual({ kinds: 0, colleges: 0 });
+      expect(await stack.db.communities.countDocuments({ kind: "college" })).toBe(2);
+      expect(await countOf(collegeA._id)).toBe(2);
     });
   });
 

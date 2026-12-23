@@ -13,7 +13,9 @@ import { unseal } from "../../platform/sealed.js";
 import { notifyInstitution } from "../notifications/notify.js";
 import { rupees } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
-import { institutionOf, peopleOf, photoView } from "../social/institution-access.js";
+import { syncPerson } from "../social/college-sync.js";
+import { ensureCollegeCommunity } from "../social/communities.js";
+import { institutionOf, peopleOf, photoView, verifiedReps } from "../social/institution-access.js";
 import {
   BankFull,
   ConsoleInstitutionList,
@@ -35,7 +37,7 @@ import {
   type ConsoleRep,
 } from "../social/institution-contracts.js";
 import { balancesOf, institutionAccount, runInstitutionShares, statementMonths, statementOf } from "../social/institution-shares.js";
-import { cardView, institutionView, repViews, verifiedReps } from "../social/institutions.js";
+import { cardView, institutionView, repViews } from "../social/institutions.js";
 import { Page } from "../social/contracts.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -103,6 +105,21 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       body,
       to: reps.map((r) => ({ userId: r.userId, link: { screen: "institution", id: institution._id.toHexString() } })),
     });
+  }
+
+  /**
+   * Makes the institution's college community if it has none yet, and returns the institution as it is now. A failure is
+   * logged, not returned: the decision is saved, and the next start's migration makes the community.
+   */
+  async function collegeFor(institution: InstitutionDoc): Promise<InstitutionDoc> {
+    if (institution.communityId) return institution;
+    try {
+      await ensureCollegeCommunity(db(), institution);
+      return await institutionOf(db(), institution._id);
+    } catch (err) {
+      app.log.error({ err: (err as Error).message, institutionId: institution._id.toHexString() }, "College community not made");
+      return institution;
+    }
   }
 
   /** Moves an institution to `to`, only from one of `from`, audited, and returns it as it is now. */
@@ -200,14 +217,17 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["ruxstar"],
         summary: "Verify a waiting institution: it becomes public, takes students and earns a share",
-        description: "Its representatives are checked one by one in the representatives queue. Audited; the person who asked is told.",
+        description:
+          "Its representatives are checked one by one in the representatives queue. Its college community is made, with its verified " +
+          "representatives as admins and linked students as members. Audited; the person who asked is told.",
         params: InstitutionParams,
         response: { 200: ConsoleInstitutionResult, ...Errors },
         security,
       },
     },
     async (request) => {
-      const after = await move(request, request.params.id, ["pending"], "verified", null, "institution.verify");
+      const verified = await move(request, request.params.id, ["pending"], "verified", null, "institution.verify");
+      const after = await collegeFor(verified);
       await notifyInstitution(db(), app.log, {
         actor: request.auth!.userId,
         type: "institution.verified",
@@ -255,8 +275,8 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["ruxstar"],
         summary: "Put a verified institution on hold",
         description:
-          "It leaves the public list, takes no students, and purchases while it is on hold earn no share. Audited; its verified " +
-          "representatives are told the reason.",
+          "It leaves the public list, takes no students, and purchases while it is on hold earn no share. Its college community stays, " +
+          "showing the hold, but no one joins it or its clubs and no clubs start. Audited; its verified representatives are told the reason.",
         params: InstitutionParams,
         body: ReasonBody,
         response: { 200: ConsoleInstitutionResult, ...Errors },
@@ -285,7 +305,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const after = await move(request, request.params.id, ["suspended"], "verified", null, "institution.restore");
+      const after = await collegeFor(await move(request, request.params.id, ["suspended"], "verified", null, "institution.restore"));
       await tellReps(request.auth!.userId, after, "institution.restored", `${after.name} is back`, "Its page is public again and it takes students.");
       return ok(request, await detail(after));
     },
@@ -553,6 +573,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       );
       return after;
     });
+    await syncPerson(db(), after.institutionId, after.userId).catch((err: unknown) => app.log.warn({ err: (err as Error).message }, "College community not synced"));
     const name = institution.name;
     await notifyInstitution(db(), app.log, {
       actor: request.auth!.userId,

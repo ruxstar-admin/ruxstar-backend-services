@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signIn, startStack, web, type Stack } from "./helpers.js";
+import { stamp } from "../src/platform/db.js";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 
@@ -196,6 +197,26 @@ describe("communities", () => {
 
     const found = await call("GET", "/communities?q=trail");
     expect(found.json().data.map((c: { name: string }) => c.name).sort()).toEqual(["Trail Runners", "Trail Walkers"]);
+  });
+
+  it("finds communities of one kind, counting those made before kinds", async () => {
+    const admin = await signIn(stack);
+    const made = await start(admin, "Trail Runners");
+    expect(made).toMatchObject({ kind: "general", parent: null, college: null, institutionId: null });
+    const old = { about: "", createdBy: admin.userId, memberCount: 0, status: "live" as const, ...stamp() };
+    await stack.db.communities.insertMany([
+      { ...old, _id: new ObjectId(), name: "Trail Old", nameKey: "trail old", slug: "trail-old" },
+      { ...old, _id: new ObjectId(), name: "Trail Club", nameKey: "trail club", slug: "trail-club", institutionId: new ObjectId() },
+      { ...old, _id: new ObjectId(), name: "Trail College", nameKey: "trail college", slug: "trail-college", kind: "college", institutionId: new ObjectId(), parentId: null },
+    ]);
+
+    const names = async (query: string) => (await call("GET", `/communities${query}`)).json().data.map((c: { name: string }) => c.name).sort();
+    expect(await names("?kind=general")).toEqual(["Trail Old", "Trail Runners"]);
+    expect(await names("?kind=club&q=trail")).toEqual(["Trail Club"]);
+    expect(await names("?kind=college")).toEqual(["Trail College"]);
+    expect(await names("?q=trail")).toHaveLength(4);
+    expect((await call("GET", "/communities?kind=school")).statusCode).toBe(400);
+    expect((await call("GET", `/communities/${made.id}/clubs`)).json().error.code).toBe("NOT_FOUND");
   });
 
   it("answers not found for a community that does not exist", async () => {

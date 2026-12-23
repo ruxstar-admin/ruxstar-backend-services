@@ -1,5 +1,4 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import type { FastifyBaseLogger } from "fastify";
 import { MongoServerError, ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
@@ -12,10 +11,22 @@ import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { seal } from "../../platform/sealed.js";
 import { notifyInstitution } from "../notifications/notify.js";
-import { startCommunity, viewsOf } from "./communities.js";
+import { askToJoin, clubFilter, endLink, syncPerson } from "./college-sync.js";
+import { startClub, viewsOf } from "./communities.js";
 import { CommunityCreate, CommunityList, CommunityResult } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
-import { claimPhotos, institutionOf, peopleOf, photosNotIn, photoView, releasePhotos, repOf, requireRep } from "./institution-access.js";
+import {
+  claimPhotos,
+  institutionOf,
+  linksOf,
+  peopleOf,
+  photosNotIn,
+  photoView,
+  releasePhotos,
+  repOf,
+  requireRep,
+  studentPlace,
+} from "./institution-access.js";
 import {
   BankBody,
   DEFAULT_SHARE_PERCENT,
@@ -69,17 +80,16 @@ export const cardView = (i: InstitutionDoc): InstitutionCard => ({
   city: i.cityName,
   logo: photoView(i.logo),
   status: i.status,
+  communityId: i.communityId?.toHexString() ?? null,
 });
 
 export async function institutionView(db: Database, i: InstitutionDoc, me: ObjectId | null): Promise<Institution> {
-  const [studentCount, clubCount, rep, student, latest] = await Promise.all([
+  const [studentCount, clubCount, rep, links] = await Promise.all([
     db.institutionStudents.countDocuments({ institutionId: i._id, status: "active" }),
-    db.communities.countDocuments({ institutionId: i._id, status: "live" }),
+    db.communities.countDocuments(clubFilter(i._id)),
     me ? repOf(db, i._id, me) : null,
-    me ? db.institutionStudents.findOne({ institutionId: i._id, userId: me, status: { $in: ["requested", "active"] } }, { projection: { status: 1 } }) : null,
-    me ? db.institutionStudents.findOne({ institutionId: i._id, userId: me }, { sort: { requestedAt: -1 }, projection: { status: 1, reason: 1, decidedAt: 1, updatedAt: 1 } }) : null,
+    me ? linksOf(db, i._id, me) : [],
   ]);
-  const rejected = !student && latest?.status === "rejected" ? latest : null;
   return {
     ...cardView(i),
     address: i.address,
@@ -90,11 +100,7 @@ export async function institutionView(db: Database, i: InstitutionDoc, me: Objec
     reason: i.reason,
     studentCount,
     clubCount,
-    me: {
-      representative: rep?.status ?? null,
-      student: (student?.status as "requested" | "active" | undefined) ?? null,
-      studentRejection: rejected ? { reason: rejected.reason, at: (rejected.decidedAt ?? rejected.updatedAt).toISOString() } : null,
-    },
+    me: { representative: rep?.status ?? null, ...studentPlace(links) },
     createdAt: i.createdAt.toISOString(),
   };
 }
@@ -127,31 +133,6 @@ async function linkViews(db: Database, links: InstitutionStudentDoc[]): Promise<
     endReason: l.endReason,
     reason: l.reason,
   }));
-}
-
-/** Verified representatives, who hear about join requests, holds and payouts. */
-export const verifiedReps = (db: Database, institutionId: ObjectId) =>
-  db.institutionReps.find({ institutionId, status: "verified" }, { projection: { userId: 1 } }).toArray();
-
-/**
- * Takes someone out of an institution's clubs when their link ends, unless they still represent it. Admins stay: a club
- * keeps at least one.
- */
-export async function leaveClubs(db: Database, institutionId: ObjectId, userId: ObjectId): Promise<void> {
-  if (await db.institutionReps.findOne({ institutionId, userId, status: "verified" }, { projection: { _id: 1 } })) return;
-  const clubs = await db.communities.find({ institutionId, status: "live" }, { projection: { _id: 1 } }).toArray();
-  for (const club of clubs) {
-    const removed = await db.communityMembers.deleteOne({ communityId: club._id, userId, role: { $ne: "admin" } });
-    if (removed.deletedCount) await db.communities.updateOne({ _id: club._id }, { $inc: { memberCount: -1 } });
-  }
-}
-
-/** Ends a student's link: they left, a representative removed them, or they joined another institution. */
-async function endLink(db: Database, link: InstitutionStudentDoc, reason: "left" | "removed", log: FastifyBaseLogger) {
-  const now = new Date();
-  const ended = await db.institutionStudents.updateOne({ _id: link._id, status: "active" }, { $set: { status: "ended", endAt: now, endReason: reason, updatedAt: now } });
-  if (!ended.modifiedCount) throw new AppError("CONFLICT", "This link just changed. Refresh and try again.");
-  await leaveClubs(db, link.institutionId, link.userId).catch((err: unknown) => log.warn({ err: (err as Error).message }, "Clubs not left"));
 }
 
 /**
@@ -395,6 +376,13 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       }
       const replaced = before.filter((p): p is PostPhoto => p !== null);
       await releasePhotos(db(), [institution._id], photosNotIn(replaced, [after!.logo, after!.cover]));
+      if (body.name !== undefined || body.about !== undefined) {
+        // Its college community carries its name and about; the community's address stays as it was made.
+        await db().communities.updateOne(
+          { kind: "college", institutionId: institution._id },
+          { $set: { name: after!.name, nameKey: after!.nameKey, about: after!.about, updatedAt: new Date() } },
+        );
+      }
       return ok(request, await institutionView(db(), after!, me));
     },
   );
@@ -408,6 +396,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "An institution's clubs, newest first",
+        description: "The same list as GET /communities/:communityId/clubs for its college community.",
         params: InstitutionParams,
         querystring: Page,
         response: { 200: CommunityList, ...Errors },
@@ -418,7 +407,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth?.userId ?? null;
       const institution = await visible(idOf(request.params.id), me);
       const { items, nextCursor } = await findPage(db().communities, {
-        filter: { institutionId: institution._id, status: "live" },
+        filter: clubFilter(institution._id),
         sortField: "createdAt",
         cursor: request.query.cursor,
         limit: request.query.limit,
@@ -435,7 +424,9 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Start a club for the institution. Verified representatives only; you become its admin.",
-        description: "A club is a community only the institution's linked students and verified representatives can join.",
+        description:
+          "A club is a community inside the institution's college community that only its linked students and verified representatives " +
+          "can join. The same as POST /communities/:communityId/clubs for its college community.",
         params: InstitutionParams,
         body: CommunityCreate,
         response: { 201: CommunityResult, ...Errors },
@@ -446,7 +437,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth!.userId;
       const institution = await institutionOf(db(), idOf(request.params.id));
       await requireRep(db(), institution, me);
-      return reply.status(201).send(ok(request, await startCommunity(db(), me, request.body, institution._id)));
+      return reply.status(201).send(ok(request, await startClub(db(), institution, me, request.body)));
     },
   );
 
@@ -620,7 +611,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Ask to be linked to the institution as its student",
         description:
           "Its representatives approve or turn it down. You can be the linked student of one institution at a time: being approved " +
-          "here ends your link to any other.",
+          "here ends your link to any other. Joining its college community asks the same way.",
         params: InstitutionParams,
         body: JoinBody,
         response: { 201: StudentLinkResult, ...Errors },
@@ -628,44 +619,9 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request, reply) => {
-      const me = request.auth!.userId;
       const institution = await institutionOf(db(), idOf(request.params.id));
       if (institution.status !== "verified") throw new AppError("NOT_FOUND", "That institution isn't here.");
-      if (await db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active" }, { projection: { _id: 1 } })) {
-        throw new AppError("CONFLICT", "You are already its linked student.");
-      }
-      const now = new Date();
-      const doc: InstitutionStudentDoc = {
-        _id: new ObjectId(),
-        institutionId: institution._id,
-        userId: me,
-        rollNo: orNull(request.body.rollNo),
-        course: orNull(request.body.course),
-        year: request.body.year ?? null,
-        status: "requested",
-        requestedAt: now,
-        decidedBy: null,
-        decidedAt: null,
-        reason: null,
-        startAt: null,
-        endAt: null,
-        endReason: null,
-        ...stamp(now),
-      };
-      try {
-        await db().institutionStudents.insertOne(doc);
-      } catch (err) {
-        if (err instanceof MongoServerError && err.code === 11000) throw new AppError("CONFLICT", "You already asked. Its representatives will answer.");
-        throw err;
-      }
-      const user = await db().users.findOne({ _id: me }, { projection: { name: 1 } });
-      await notifyInstitution(db(), app.log, {
-        actor: me,
-        type: "institution.student_request",
-        title: `${institution.name}: a student wants to join`,
-        body: `${user?.name || "Someone"} asked to be linked as a student.`,
-        to: (await verifiedReps(db(), institution._id)).map((r) => ({ userId: r.userId, link: { screen: "institution_requests", id: institution._id.toHexString() } })),
-      });
+      const doc = await askToJoin(db(), app.log, institution, request.auth!.userId, request.body);
       return reply.status(201).send(ok(request, (await linkViews(db(), [doc]))[0]!));
     },
   );
@@ -677,7 +633,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Stop being the institution's linked student, or take back your join request",
-        description: "Your link is kept as history with its dates. You leave its clubs too.",
+        description: "Your link is kept as history with its dates. You leave its college community and clubs too, unless you represent it.",
         params: InstitutionParams,
         response: { 200: Done, ...Errors },
         security,
@@ -756,12 +712,14 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         if (!after) throw new AppError("CONFLICT", "This request was just answered.");
         return { after, before };
       });
-      if (before) await leaveClubs(db(), before.institutionId, before.userId);
+      for (const institutionId of before ? [before.institutionId, institution._id] : [institution._id]) {
+        await syncPerson(db(), institutionId, found.userId).catch((err: unknown) => app.log.warn({ err: (err as Error).message }, "College community not synced"));
+      }
       await notifyInstitution(db(), app.log, {
         actor: me,
         type: "institution.student_approved",
         title: `You are linked to ${institution.name}`,
-        body: "You can join its clubs now.",
+        body: "You are in its college community and can join its clubs now.",
         to: [{ userId: found.userId, link: { screen: "institution", id: institution._id.toHexString() } }],
       });
       return ok(request, (await linkViews(db(), [after]))[0]!);
@@ -810,7 +768,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Remove a linked student. Verified representatives only.",
-        description: "Their link is kept as history with its dates, and they leave the institution's clubs.",
+        description: "Their link is kept as history with its dates, and they leave the institution's college community and clubs.",
         params: InstitutionStudentParams,
         response: { 200: Done, ...Errors },
         security,

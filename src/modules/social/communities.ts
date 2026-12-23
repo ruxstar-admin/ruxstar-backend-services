@@ -3,14 +3,17 @@ import { MongoServerError, ObjectId, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import { stamp, type CommunityDoc, type CommunityRole, type Database } from "../../platform/db.js";
+import { stamp, type CommunityDoc, type CommunityKind, type Database, type InstitutionDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
+import { askToJoin, clubFilter, collegeOf, endLink, kindFilter, kindOf, REPS_ONLY, syncCollege, syncPerson } from "./college-sync.js";
 import {
   COMMUNITY_NAME_MIN,
   CommunityCreate,
+  CommunityJoinBody,
+  CommunityJoinResult,
   CommunityList,
   CommunityListQuery,
   CommunityMemberList,
@@ -22,7 +25,7 @@ import {
   type Community,
 } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
-import { canJoinClub } from "./institution-access.js";
+import { canJoinClub, institutionOf, photoView, requireRep, studentPlace } from "./institution-access.js";
 import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
@@ -43,19 +46,93 @@ export const slugOf = (name: string) =>
 const idOf = (hex: string) => new ObjectId(hex);
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const communityView = (c: WithId<CommunityDoc>, myRole: CommunityRole | null): Community => ({
-  id: c._id.toHexString(),
-  name: c.name,
-  slug: c.slug,
-  about: c.about,
-  memberCount: c.memberCount,
-  myRole,
-  institutionId: c.institutionId?.toHexString() ?? null,
-  createdAt: c.createdAt.toISOString(),
-});
+type CollegeBlock = NonNullable<Community["college"]>;
 
-/** Starts a community, or an institution's club, with `me` as its admin. */
-export async function startCommunity(db: Database, me: ObjectId, body: { name: string; about?: string | undefined }, institutionId: ObjectId | null = null) {
+/** The institution behind each college community, by institution id, read in a few queries for the whole list. */
+async function collegeBlocks(db: Database, ids: ObjectId[], me: ObjectId | null): Promise<Map<string, CollegeBlock>> {
+  if (!ids.length) return new Map();
+  const counted = (rows: { _id: ObjectId; n: number }[]) => new Map(rows.map((r) => [r._id.toHexString(), r.n]));
+  const [institutions, students, clubs, reps, links] = await Promise.all([
+    db.institutions.find({ _id: { $in: ids } }).toArray(),
+    db.institutionStudents
+      .aggregate<{ _id: ObjectId; n: number }>([{ $match: { institutionId: { $in: ids }, status: "active" } }, { $group: { _id: "$institutionId", n: { $sum: 1 } } }])
+      .toArray()
+      .then(counted),
+    db.communities
+      .aggregate<{ _id: ObjectId; n: number }>([{ $match: { institutionId: { $in: ids }, status: "live", kind: { $ne: "college" } } }, { $group: { _id: "$institutionId", n: { $sum: 1 } } }])
+      .toArray()
+      .then(counted),
+    me ? db.institutionReps.find({ institutionId: { $in: ids }, userId: me }, { projection: { institutionId: 1, status: 1 } }).toArray() : [],
+    me
+      ? db.institutionStudents
+          .find({ institutionId: { $in: ids }, userId: me }, { sort: { requestedAt: -1 }, projection: { institutionId: 1, status: 1, reason: 1, decidedAt: 1, updatedAt: 1 } })
+          .toArray()
+      : [],
+  ]);
+  return new Map(
+    institutions.map((i) => {
+      const key = i._id.toHexString();
+      return [
+        key,
+        {
+          institutionId: key,
+          type: i.type,
+          city: i.cityName,
+          status: i.status,
+          logo: photoView(i.logo),
+          cover: photoView(i.cover),
+          studentCount: students.get(key) ?? 0,
+          clubCount: clubs.get(key) ?? 0,
+          me: {
+            representative: reps.find((r) => r.institutionId.equals(i._id))?.status ?? null,
+            ...studentPlace(links.filter((l) => l.institutionId.equals(i._id))),
+          },
+        },
+      ];
+    }),
+  );
+}
+
+/** Each community with the signed-in person's role in it, a club's college and a college's institution, read in a few queries for the whole list. */
+export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[], me: ObjectId | null): Promise<Community[]> {
+  const institutionsOf = (kind: CommunityKind) => communities.flatMap((c) => (kindOf(c) === kind && c.institutionId ? [c.institutionId] : []));
+  const clubOf = institutionsOf("club");
+  const [mine, parents, colleges] = await Promise.all([
+    me && communities.length > 0
+      ? db.communityMembers.find({ userId: me, communityId: { $in: communities.map((c) => c._id) } }, { projection: { communityId: 1, role: 1 } }).toArray()
+      : [],
+    clubOf.length ? db.communities.find({ kind: "college", institutionId: { $in: clubOf } }, { projection: { name: 1, slug: 1, institutionId: 1 } }).toArray() : [],
+    collegeBlocks(db, institutionsOf("college"), me),
+  ]);
+  const roles = new Map(mine.map((m) => [m.communityId.toHexString(), m.role]));
+  return communities.map((c) => {
+    const kind = kindOf(c);
+    const parent = kind === "club" ? parents.find((p) => p.institutionId?.equals(c.institutionId!)) : undefined;
+    return {
+      id: c._id.toHexString(),
+      name: c.name,
+      slug: c.slug,
+      about: c.about,
+      memberCount: c.memberCount,
+      myRole: roles.get(c._id.toHexString()) ?? null,
+      kind,
+      institutionId: c.institutionId?.toHexString() ?? null,
+      parent: parent ? { id: parent._id.toHexString(), name: parent.name, slug: parent.slug } : null,
+      college: (kind === "college" && colleges.get(c.institutionId!.toHexString())) || null,
+      createdAt: c.createdAt.toISOString(),
+    };
+  });
+}
+
+const viewOf = async (db: Database, community: WithId<CommunityDoc>, me: ObjectId | null) => (await viewsOf(db, [community], me))[0]!;
+
+/** Starts a community, or a club inside a college community, with `me` as its admin. */
+export async function startCommunity(
+  db: Database,
+  me: ObjectId,
+  body: { name: string; about?: string | undefined },
+  club: { institutionId: ObjectId; parentId: ObjectId } | null = null,
+) {
   const name = body.name.trim();
   if (name.length < COMMUNITY_NAME_MIN) {
     throw new AppError("VALIDATION_FAILED", "Use at least 3 letters for the name.", [{ path: "body/name", message: "Too short" }]);
@@ -70,7 +147,8 @@ export async function startCommunity(db: Database, me: ObjectId, body: { name: s
     createdBy: me,
     memberCount: 1,
     status: "live",
-    ...(institutionId ? { institutionId } : {}),
+    kind: club ? "club" : "general",
+    ...(club ?? { parentId: null }),
     ...stamp(now),
   };
   try {
@@ -80,7 +158,70 @@ export async function startCommunity(db: Database, me: ObjectId, body: { name: s
     throw err;
   }
   await db.communityMembers.insertOne({ communityId: doc._id, userId: me, role: "admin", joinedAt: now });
-  return communityView(doc as WithId<CommunityDoc>, "admin");
+  return viewOf(db, doc as WithId<CommunityDoc>, me);
+}
+
+/** Starts a club in the institution's college community. Callers check `me` may. */
+export async function startClub(db: Database, institution: InstitutionDoc, me: ObjectId, body: { name: string; about?: string | undefined }) {
+  const college = (await collegeOf(db, institution._id)) ?? (await ensureCollegeCommunity(db, institution));
+  return startCommunity(db, me, body, { institutionId: institution._id, parentId: college._id });
+}
+
+/** Addresses taken by others are tried with -2, -3 and so on. */
+const SLUG_TRIES = 20;
+
+/**
+ * The institution's college community, made the first time with its name and about and the next free address, its clubs
+ * under it, its verified representatives as admins and its linked students as members. Safe to repeat, and to run on two
+ * instances at once: the unique index keeps one per institution. The institution points at it once its people are in.
+ */
+export async function ensureCollegeCommunity(db: Database, institution: InstitutionDoc): Promise<WithId<CommunityDoc>> {
+  let college = await collegeOf(db, institution._id);
+  const base = slugOf(institution.name);
+  for (let n = 1; !college; n++) {
+    const doc: CommunityDoc = {
+      _id: new ObjectId(),
+      name: institution.name,
+      nameKey: institution.nameKey,
+      slug: n === 1 ? base : `${base.slice(0, 55)}-${n}`,
+      about: institution.about,
+      createdBy: institution.createdBy,
+      memberCount: 0,
+      status: "live",
+      kind: "college",
+      institutionId: institution._id,
+      parentId: null,
+      ...stamp(),
+    };
+    try {
+      await db.communities.insertOne(doc);
+      college = doc as WithId<CommunityDoc>;
+    } catch (err) {
+      if (!(err instanceof MongoServerError && err.code === 11000) || n >= SLUG_TRIES) throw err;
+      // Another instance made it, or the address is taken and the next one is tried.
+      college = await collegeOf(db, institution._id);
+    }
+  }
+  await db.communities.updateMany(
+    { institutionId: institution._id, kind: { $ne: "college" }, parentId: { $not: { $type: "objectId" } } },
+    { $set: { kind: "club", parentId: college._id } },
+  );
+  await syncCollege(db, college, institution._id);
+  if (!institution.communityId?.equals(college._id)) await db.institutions.updateOne({ _id: institution._id }, { $set: { communityId: college._id } });
+  return college;
+}
+
+/**
+ * Brings communities made before kinds up to date. Runs at every start and is safe to repeat: each community gets its
+ * kind, and each verified or on-hold institution without a college community gets one with its admins, members and
+ * clubs. Once done, a run finds nothing to change.
+ */
+export async function migrateCommunities(db: Database): Promise<{ kinds: number; colleges: number }> {
+  const clubs = await db.communities.updateMany({ kind: { $exists: false }, institutionId: { $type: "objectId" } }, { $set: { kind: "club" } });
+  const general = await db.communities.updateMany({ kind: { $exists: false } }, { $set: { kind: "general", parentId: null } });
+  const waiting = await db.institutions.find({ status: { $in: ["verified", "suspended"] }, communityId: { $not: { $type: "objectId" } } }).toArray();
+  for (const institution of waiting) await ensureCollegeCommunity(db, institution);
+  return { kinds: clubs.modifiedCount + general.modifiedCount, colleges: waiting.length };
 }
 
 const liveCommunity = async (db: Database, id: ObjectId) => {
@@ -113,19 +254,20 @@ export async function assertCanPost(db: Database, communityId: ObjectId, userId:
   return community;
 }
 
-/** Each community with the signed-in person's role in it, read in one query for the whole list. */
-export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[], me: ObjectId | null): Promise<Community[]> {
-  const mine =
-    me && communities.length > 0
-      ? await db.communityMembers
-          .find({ userId: me, communityId: { $in: communities.map((c) => c._id) } }, { projection: { communityId: 1, role: 1 } })
-          .toArray()
-      : [];
-  const roles = new Map(mine.map((m) => [m.communityId.toHexString(), m.role]));
-  return communities.map((c) => communityView(c, roles.get(c._id.toHexString()) ?? null));
+/** Only a college community, with its institution. */
+async function collegeAndInstitution(db: Database, id: ObjectId) {
+  const community = await liveCommunity(db, id);
+  if (kindOf(community) !== "college" || !community.institutionId) throw new AppError("NOT_FOUND", "Only a college community has clubs.");
+  return { community, institution: await institutionOf(db, community.institutionId) };
 }
 
-/** Public communities: anyone reads and joins; admins run them; posting is for admins and granted posters. */
+const ON_HOLD = "This college is on hold. No one can join it or its clubs for now.";
+
+/**
+ * Public communities: anyone reads them. General ones anyone joins; joining a college community asks to be linked as its
+ * student, and its clubs are only for its students and representatives. Admins run them; posting is for admins and
+ * granted posters.
+ */
 const communities: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
 
@@ -152,7 +294,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: signedInIfPossible,
       schema: {
         tags: ["social"],
-        summary: "Find public communities by the start of their name, newest first",
+        summary: "Find public communities by the start of their name, newest first, of one kind or all",
         querystring: CommunityListQuery,
         response: { 200: CommunityList, ...Errors },
         security: signedInOrNot,
@@ -160,8 +302,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const q = request.query.q?.trim().toLowerCase();
+      const { kind } = request.query;
       const { items, nextCursor } = await findPage(db().communities, {
-        filter: { status: "live", ...(q ? { nameKey: { $regex: `^${escapeRegex(q)}` } } : {}) },
+        filter: { status: "live", ...(q ? { nameKey: { $regex: `^${escapeRegex(q)}` } } : {}), ...(kind ? kindFilter(kind) : {}) },
         sortField: "createdAt",
         cursor: request.query.cursor,
         limit: request.query.limit,
@@ -192,11 +335,8 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       });
       const found = await db().communities.find({ _id: { $in: items.map((m) => m.communityId) }, status: "live" }).toArray();
       const byId = new Map(found.map((c) => [c._id.toHexString(), c]));
-      const rows = items.flatMap((m) => {
-        const community = byId.get(m.communityId.toHexString());
-        return community ? [communityView(community, m.role)] : [];
-      });
-      return page(request, rows, nextCursor);
+      const inOrder = items.flatMap((m) => byId.get(m.communityId.toHexString()) ?? []);
+      return page(request, await viewsOf(db(), inOrder, me), nextCursor);
     },
   );
 
@@ -214,7 +354,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const found = await liveCommunity(db(), idOf(request.params.id));
-      return ok(request, (await viewsOf(db(), [found], request.auth?.userId ?? null))[0]!);
+      return ok(request, await viewOf(db(), found, request.auth?.userId ?? null));
     },
   );
 
@@ -225,7 +365,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Change a community's name or its about text. Admins only.",
-        description: "The address (slug) stays as it was made. A new name must not be the name of another community.",
+        description:
+          "The address (slug) stays as it was made. A new name must not be the name of another community. A college community " +
+          "takes both from its institution's page: CONFLICT here, change them with PATCH /institutions/:id.",
         params: CommunityParams,
         body: CommunityPatch,
         response: { 200: CommunityResult, ...Errors },
@@ -236,6 +378,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth!.userId;
       const community = await liveCommunity(db(), idOf(request.params.id));
       await requireAdmin(db(), community._id, me);
+      if (kindOf(community) === "college") {
+        throw new AppError("CONFLICT", "A college community's name and about come from its institution's page. Change them there.");
+      }
       const name = request.body.name?.trim();
       if (name !== undefined) {
         if (name.length < COMMUNITY_NAME_MIN) {
@@ -255,9 +400,22 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
         },
       );
       const fresh = await liveCommunity(db(), community._id);
-      return ok(request, (await viewsOf(db(), [fresh], me))[0]!);
+      return ok(request, await viewOf(db(), fresh, me));
     },
   );
+
+  /** Joining a college community asks to be linked as its student. True while that request waits for its representatives. */
+  async function joinCollege(community: WithId<CommunityDoc>, me: ObjectId, body: { rollNo?: string; course?: string; year?: number }) {
+    const institution = await institutionOf(db(), community.institutionId!);
+    if (institution.status !== "verified") throw new AppError("CONFLICT", ON_HOLD);
+    const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: { $in: ["requested", "active"] } });
+    if (link?.status === "active") {
+      await syncPerson(db(), institution._id, me);
+      return false;
+    }
+    if (!link) await askToJoin(db(), app.log, institution, me, body);
+    return true;
+  }
 
   app.post(
     "/communities/:id/join",
@@ -267,29 +425,41 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Join a community as a member. Joining again changes nothing.",
-        description: "An institution's club is only for its linked students and verified representatives; anyone else is FORBIDDEN.",
+        description:
+          "A club is only for its institution's linked students and verified representatives; anyone else is FORBIDDEN. Joining a " +
+          "college community asks its representatives to link you as the institution's student, like POST /institutions/:id/join " +
+          "with the same optional details: `requested` is true while they haven't answered, and you are a member once they approve. " +
+          "A college or club whose institution is on hold is a CONFLICT. The body is only read for a college community.",
         params: CommunityParams,
-        response: { 200: CommunityResult, ...Errors },
+        body: CommunityJoinBody,
+        response: { 200: CommunityJoinResult, ...Errors },
         security,
       },
     },
     async (request) => {
       const me = request.auth!.userId;
       const community = await liveCommunity(db(), idOf(request.params.id));
+      const kind = kindOf(community);
+      let requested = false;
       if (!(await membershipOf(db(), community._id, me))) {
-        if (community.institutionId && !(await canJoinClub(db(), community.institutionId, me))) {
-          throw new AppError("FORBIDDEN", "This club is for the institution's students and representatives.");
-        }
-        try {
-          await db().communityMembers.insertOne({ communityId: community._id, userId: me, role: "member", joinedAt: new Date() });
-          await db().communities.updateOne({ _id: community._id }, { $inc: { memberCount: 1 } });
-        } catch (err) {
-          // Two taps at once: the unique row keeps one membership, and only the insert that won counts.
-          if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
+        if (kind === "college") requested = await joinCollege(community, me, request.body ?? {});
+        else {
+          if (kind === "club") {
+            const institution = await institutionOf(db(), community.institutionId!);
+            if (institution.status === "suspended") throw new AppError("CONFLICT", ON_HOLD);
+            if (!(await canJoinClub(db(), institution._id, me))) throw new AppError("FORBIDDEN", "This club is for the institution's students and representatives.");
+          }
+          try {
+            await db().communityMembers.insertOne({ communityId: community._id, userId: me, role: "member", joinedAt: new Date() });
+            await db().communities.updateOne({ _id: community._id }, { $inc: { memberCount: 1 } });
+          } catch (err) {
+            // Two taps at once: the unique row keeps one membership, and only the insert that won counts.
+            if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
+          }
         }
       }
       const fresh = await liveCommunity(db(), community._id);
-      return ok(request, (await viewsOf(db(), [fresh], me))[0]!);
+      return ok(request, { ...(await viewOf(db(), fresh, me)), requested });
     },
   );
 
@@ -301,7 +471,10 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Leave a community. The last admin must make another member an admin first.",
-        description: "When the last admin is also the last member, leaving closes the community.",
+        description:
+          "When the last admin is also the last member, leaving closes the community. Leaving a college community ends your link to " +
+          "its institution as a student (you leave its clubs too) or takes back your request to join; its admins are its " +
+          "representatives and can't leave this way (CONFLICT).",
         params: CommunityParams,
         response: { 200: CommunityResult, ...Errors },
         security,
@@ -312,7 +485,15 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       const community = await db().communities.findOne({ _id: idOf(request.params.id) });
       if (!community) throw new AppError("NOT_FOUND", "That community isn't here any more.");
       const mine = await membershipOf(db(), community._id, me);
-      if (mine) {
+      if (kindOf(community) === "college" && community.institutionId) {
+        const institutionId = community.institutionId;
+        const link = await db().institutionStudents.findOne({ institutionId, userId: me, status: { $in: ["requested", "active"] } });
+        if (link?.status === "active") await endLink(db(), link, "left", app.log);
+        else if (link) await db().institutionStudents.deleteOne({ _id: link._id, status: "requested" });
+        else if (mine?.role === "admin") {
+          throw new AppError("CONFLICT", "You are an admin here as the institution's verified representative. Ruxstar takes that away when you no longer represent it.");
+        } else if (mine) await syncPerson(db(), institutionId, me);
+      } else if (mine) {
         if (mine.role === "admin" && (await adminCount(db(), community._id)) === 1) {
           const others = await db().communityMembers.countDocuments({ communityId: community._id, userId: { $ne: me } });
           if (others > 0) throw new AppError("CONFLICT", "Make another member an admin before you leave.");
@@ -329,7 +510,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
         }
       }
       const fresh = await db().communities.findOne({ _id: community._id });
-      return ok(request, (await viewsOf(db(), [fresh ?? community], me))[0]!);
+      return ok(request, await viewOf(db(), fresh ?? community, me));
     },
   );
 
@@ -370,7 +551,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Make a member an admin, a poster or a member. Admins only.",
-        description: "A community always keeps at least one admin.",
+        description:
+          "A community always keeps at least one admin. In a college community the admins are the institution's verified " +
+          "representatives: making someone admin there, or an admin anything else, is a CONFLICT.",
         params: CommunityMemberParams,
         body: RoleBody,
         response: { 200: Done, ...Errors },
@@ -382,6 +565,8 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       await requireAdmin(db(), community._id, request.auth!.userId);
       const target = await membershipOf(db(), community._id, idOf(request.params.userId));
       if (!target) throw new AppError("NOT_FOUND", "That person is not a member of this community.");
+      const changesAdmin = (target.role === "admin") !== (request.body.role === "admin");
+      if (kindOf(community) === "college" && changesAdmin) throw new AppError("CONFLICT", REPS_ONLY);
       if (target.role === "admin" && request.body.role !== "admin" && (await adminCount(db(), community._id)) === 1) {
         throw new AppError("CONFLICT", "A community needs at least one admin.");
       }
@@ -397,6 +582,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Remove a member from a community. Admins only. To leave yourself, use leave.",
+        description:
+          "In a college community this removes a linked student from the institution, like DELETE /institutions/:id/students/:userId: " +
+          "they leave its clubs too. Its admins are its representatives and can't be removed here (CONFLICT).",
         params: CommunityMemberParams,
         response: { 200: Done, ...Errors },
         security,
@@ -409,9 +597,69 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       if (idOf(request.params.userId).equals(me)) throw new AppError("VALIDATION_FAILED", "To leave, use the leave action.", [{ path: "params/userId", message: "This is you" }]);
       const target = await membershipOf(db(), community._id, idOf(request.params.userId));
       if (!target) throw new AppError("NOT_FOUND", "That person is not a member of this community.");
+      if (kindOf(community) === "college" && community.institutionId) {
+        if (target.role === "admin") throw new AppError("CONFLICT", REPS_ONLY);
+        const link = await db().institutionStudents.findOne({ institutionId: community.institutionId, userId: target.userId, status: "active" });
+        if (link) await endLink(db(), link, "removed", app.log);
+        else await syncPerson(db(), community.institutionId, target.userId);
+        return ok(request, { done: true as const });
+      }
       await db().communityMembers.deleteOne({ communityId: community._id, userId: target.userId });
       await db().communities.updateOne({ _id: community._id }, { $inc: { memberCount: -1 } });
       return ok(request, { done: true as const });
+    },
+  );
+
+  // Clubs of a college community.
+
+  app.get(
+    "/communities/:id/clubs",
+    {
+      preHandler: signedInIfPossible,
+      schema: {
+        tags: ["social"],
+        summary: "A college community's clubs, newest first",
+        description: "Only a college community has clubs; for any other this is NOT_FOUND.",
+        params: CommunityParams,
+        querystring: Page,
+        response: { 200: CommunityList, ...Errors },
+        security: signedInOrNot,
+      },
+    },
+    async (request) => {
+      const { institution } = await collegeAndInstitution(db(), idOf(request.params.id));
+      const { items, nextCursor } = await findPage(db().communities, {
+        filter: clubFilter(institution._id),
+        sortField: "createdAt",
+        cursor: request.query.cursor,
+        limit: request.query.limit,
+      });
+      return page(request, await viewsOf(db(), items, request.auth?.userId ?? null), nextCursor);
+    },
+  );
+
+  app.post(
+    "/communities/:id/clubs",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: limit(60, 10),
+      schema: {
+        tags: ["social"],
+        summary: "Start a club in a college community. Its admins only; you become the club's admin.",
+        description:
+          "A club is only for the institution's linked students and verified representatives. CONFLICT while the college is on hold. " +
+          "The same as POST /institutions/:id/clubs.",
+        params: CommunityParams,
+        body: CommunityCreate,
+        response: { 201: CommunityResult, ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const me = request.auth!.userId;
+      const { institution } = await collegeAndInstitution(db(), idOf(request.params.id));
+      await requireRep(db(), institution, me);
+      return reply.status(201).send(ok(request, await startClub(db(), institution, me, request.body)));
     },
   );
 };

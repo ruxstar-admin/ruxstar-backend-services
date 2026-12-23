@@ -81,6 +81,7 @@ export const InstitutionCard = Strict({
   city: Type.String(),
   logo: Nullable(Photo),
   status: InstitutionStatus,
+  communityId: Nullable(ObjectIdString, { description: "Its college community, made when Ruxstar verifies it. Null before." }),
 });
 export type InstitutionCard = Static<typeof InstitutionCard>;
 
