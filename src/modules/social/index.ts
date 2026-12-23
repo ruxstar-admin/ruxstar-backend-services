@@ -44,6 +44,7 @@ import { assertNotBlocked, blockBetween, blockedAround } from "./relations.js";
 import { AUTHOR_PROJECTION, authorsOf, authorView, signedInIfPossible, type AuthorFields } from "./shared.js";
 import communities, { assertCanPost, isCommunityAdmin } from "./communities.js";
 import { CommunityParams } from "./community-contracts.js";
+import communityEvents from "./community-events.js";
 import institutions from "./institutions.js";
 import { clearPost, keysOf } from "./takedown.js";
 
@@ -175,6 +176,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(people);
   await app.register(chats);
   await app.register(communities);
+  await app.register(communityEvents);
   await app.register(institutions);
 
   const me = (request: FastifyRequest) => request.auth?.userId ?? null;
