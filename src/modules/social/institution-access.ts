@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { Database, InstitutionDoc, PostPhoto } from "../../platform/db.js";
+import type { Database, InstitutionDoc, InstitutionStudentDoc, PostPhoto } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 
 /** The institution, or NOT_FOUND. */
@@ -10,6 +10,28 @@ export async function institutionOf(db: Database, id: ObjectId): Promise<Institu
 }
 
 export const repOf = (db: Database, institutionId: ObjectId, userId: ObjectId) => db.institutionReps.findOne({ institutionId, userId });
+
+/** Verified representatives, who hear about join requests, holds and payouts. */
+export const verifiedReps = (db: Database, institutionId: ObjectId) =>
+  db.institutionReps.find({ institutionId, status: "verified" }, { projection: { userId: 1 } }).toArray();
+
+/** One person's links to one institution, newest request first. */
+export const linksOf = (db: Database, institutionId: ObjectId, userId: ObjectId) =>
+  db.institutionStudents.find({ institutionId, userId }, { sort: { requestedAt: -1 }, projection: { status: 1, reason: 1, decidedAt: 1, updatedAt: 1, requestedAt: 1 } }).toArray();
+
+/**
+ * Where someone stands as a student, from their links to the institution newest first: linked or asking, and their latest
+ * request turned down while they are neither.
+ */
+export function studentPlace(links: Pick<InstitutionStudentDoc, "status" | "reason" | "decidedAt" | "updatedAt">[]) {
+  const student = links.find((l) => l.status === "requested" || l.status === "active");
+  const latest = links[0];
+  const rejected = !student && latest?.status === "rejected" ? latest : null;
+  return {
+    student: (student?.status as "requested" | "active" | undefined) ?? null,
+    studentRejection: rejected ? { reason: rejected.reason, at: (rejected.decidedAt ?? rejected.updatedAt).toISOString() } : null,
+  };
+}
 
 /** Only verified representatives of a verified institution manage its page, clubs and students. */
 export async function requireRep(db: Database, institution: InstitutionDoc, userId: ObjectId, { verifiedOnly = true } = {}) {

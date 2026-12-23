@@ -385,6 +385,12 @@ export interface PostCommentDoc extends Stamped {
 
 export type CommunityRole = "admin" | "poster" | "member";
 
+/**
+ * `general`: anyone starts and joins one. `college`: a verified institution's own community, one per institution, whose
+ * admins are its verified representatives and members its linked students. `club`: a smaller community inside a college's.
+ */
+export type CommunityKind = "general" | "college" | "club";
+
 /** A public community. Anyone can read it and join; only its admins and members granted posting can post in it. */
 export interface CommunityDoc extends Stamped {
   _id: ObjectId;
@@ -398,8 +404,12 @@ export interface CommunityDoc extends Stamped {
   memberCount: number;
   /** `closed` when its last member, an admin, left. Its name stays taken so old links never point somewhere new. */
   status: "live" | "closed" | "removed";
-  /** A club of this institution: only its linked students and verified representatives can join. */
+  /** Missing on communities made before kinds, until the startup migration sets it: kindOf() reads those. */
+  kind?: CommunityKind;
+  /** The institution of a college community or a club. A club is only for its linked students and verified representatives. */
   institutionId?: ObjectId | null;
+  /** A club's college community. */
+  parentId?: ObjectId | null;
 }
 
 /** One person's place in a community. Admins manage members and roles; posters post; members read and join. */
@@ -446,6 +456,8 @@ export interface InstitutionDoc extends Stamped {
   windowDays: number;
   /** Where Ruxstar pays its share. The account number is sealed with the payout key. */
   bank: { holderName: string; number: string; last4: string; ifsc: string; setBy: ObjectId; at: Date } | null;
+  /** Its college community, made when Ruxstar first verifies it. Set once its admins and members are in. */
+  communityId?: ObjectId | null;
 }
 
 /** `revoked` by the console after being verified. Only `verified` representatives manage the page. */

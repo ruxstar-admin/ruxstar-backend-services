@@ -45,6 +45,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.communities.createIndex({ slug: 1 }, { unique: true }),
     db.communities.createIndex({ status: 1, nameKey: 1 }),
     db.communities.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    db.communities.createIndex({ status: 1, kind: 1, createdAt: -1, _id: -1 }),
     db.communityMembers.createIndex({ communityId: 1, userId: 1 }, { unique: true }),
     db.communityMembers.createIndex({ communityId: 1, joinedAt: -1, _id: -1 }),
     db.communityMembers.createIndex({ userId: 1, joinedAt: -1 }),
@@ -52,11 +53,12 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
       { communityId: 1, status: 1, createdAt: -1, _id: -1 },
       { partialFilterExpression: { communityId: { $type: "objectId" } } },
     ),
-    // Institutions: the public list and the console queue, search by name, an institution's clubs, one row per representative,
+    // Institutions: the public list and the console queue, search by name, its one college community and its clubs, one row per representative,
     // one active link per student and one open request per institution, students and requests newest first, a student's link
     // history, shares by source for clawbacks, a month's statement, and payouts newest first.
     db.institutions.createIndex({ status: 1, createdAt: -1, _id: -1 }),
     db.institutions.createIndex({ status: 1, nameKey: 1 }),
+    db.communities.createIndex({ institutionId: 1 }, { name: "one_college_per_institution", unique: true, partialFilterExpression: { kind: "college" } }),
     db.communities.createIndex({ institutionId: 1, status: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: { institutionId: { $type: "objectId" } } }),
     db.institutionReps.createIndex({ institutionId: 1, userId: 1 }, { unique: true }),
     db.institutionReps.createIndex({ status: 1, createdAt: -1, _id: -1 }),
