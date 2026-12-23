@@ -14,7 +14,7 @@ export const monthOf = (at: Date) => new Date(at.getTime() + IST_MS).toISOString
 export const institutionAccount = (id: ObjectId) => `institution:${id.toHexString()}`;
 
 type SourceType = LedgerEntryDoc["source"]["type"];
-type Sale = { _id: ObjectId; customerId: ObjectId; payment?: { paidAt?: Date | null } | null };
+type Sale = { _id: ObjectId; customerId: ObjectId; payment?: { paidAt?: Date | null } | null; community?: object | null };
 /** Where each kind of sale is kept; every one names its buyer `customerId`. */
 const SALES: Partial<Record<SourceType, (db: Database) => unknown>> = {
   pod_order: (db) => db.podOrders,
@@ -47,14 +47,18 @@ export const MODULE_OF: Partial<Record<SourceType, string>> = {
   grocery_order: "grocery",
 };
 
-/** Who bought it, and when they paid: the gateway's payment line, or the sale's own record of it. */
+/**
+ * Who bought it, and when they paid: the gateway's payment line, or the sale's own record of it. Null for tickets to a
+ * community's event, which earn no share: the organiser's share already goes to the institution.
+ */
 async function purchaseOf(db: Database, source: LedgerEntryDoc["source"]): Promise<{ buyer: ObjectId; at: Date } | null> {
   const sales = salesOf(db, source.type);
   if (!sales) return null;
   const [sale, payment] = await Promise.all([
-    sales.findOne({ _id: source.id }, { projection: { customerId: 1, payment: 1 } }),
+    sales.findOne({ _id: source.id }, { projection: { customerId: 1, payment: 1, community: 1 } }),
     db.ledgerEntries.findOne({ txnId: `payment:${source.id.toHexString()}`, accountId: "gateway" }, { projection: { at: 1 } }),
   ]);
+  if (sale?.community) return null;
   const at = payment?.at ?? sale?.payment?.paidAt ?? null;
   return sale && at ? { buyer: sale.customerId, at } : null;
 }
@@ -137,7 +141,7 @@ async function shareRelease(db: Database, entry: LedgerEntryDoc, now: Date): Pro
 async function clawBack(db: Database, entry: LedgerEntryDoc, now: Date): Promise<boolean> {
   const id = `inst-clawback:${entry.txnId}`;
   if (await db.institutionShares.findOne({ _id: id }, { projection: { _id: 1 } })) return false;
-  const booked = await db.institutionShares.find({ "source.id": entry.source.id }).sort({ at: 1 }).toArray();
+  const booked = await db.institutionShares.find({ "source.id": entry.source.id, kind: { $in: ["share", "clawback"] } }).sort({ at: 1 }).toArray();
   const first = booked.find((s) => s.kind === "share");
   const left = booked.reduce((sum, s) => sum + s.amount, 0);
   if (!first || left <= 0) return false;
@@ -158,12 +162,15 @@ async function clawBack(db: Database, entry: LedgerEntryDoc, now: Date): Promise
   return book(db, share, shareLines(id, "inst_clawback", first.institutionId, -amount, now));
 }
 
-/** Months before this one with shares still pending: each institution's net for the month becomes withdrawable. */
+/**
+ * Months before this one still open: each institution's net of shares for the month becomes withdrawable. Ticket earnings
+ * close with their month but move nothing: their money was withdrawable once each event ended.
+ */
 async function closeMonths(db: Database, now: Date): Promise<number> {
   const rows = await db.institutionShares
     .aggregate<{ _id: { institutionId: ObjectId; month: string }; net: number }>([
       { $match: { releasedAt: null, month: { $lt: monthOf(now) } } },
-      { $group: { _id: { institutionId: "$institutionId", month: "$month" }, net: { $sum: "$amount" } } },
+      { $group: { _id: { institutionId: "$institutionId", month: "$month" }, net: { $sum: { $cond: [{ $eq: ["$kind", "tickets"] }, 0, "$amount"] } } } },
     ])
     .toArray();
   let closed = 0;
@@ -252,20 +259,22 @@ export async function balancesOf(db: Database, institutionId: ObjectId) {
   return { pending: sum("pending"), available: sum("withdrawable"), paidOut: paid[0]?.total ?? 0 };
 }
 
-type Totals = { shares: number; clawbacks: number; net: number; count: number };
-const totalsOf = (rows: Pick<InstitutionShareDoc, "amount">[]): Totals => {
-  const shares = rows.filter((r) => r.amount > 0).reduce((s, r) => s + r.amount, 0);
-  const clawbacks = -rows.filter((r) => r.amount < 0).reduce((s, r) => s + r.amount, 0);
-  return { shares, clawbacks, net: shares - clawbacks, count: rows.length };
+type Totals = { shares: number; clawbacks: number; tickets: number; net: number; count: number };
+const totalsOf = (rows: Pick<InstitutionShareDoc, "kind" | "amount">[]): Totals => {
+  const sum = (keep: (r: Pick<InstitutionShareDoc, "kind" | "amount">) => boolean) => rows.filter(keep).reduce((s, r) => s + r.amount, 0);
+  const shares = sum((r) => r.kind !== "tickets" && r.amount > 0);
+  const clawbacks = -sum((r) => r.kind !== "tickets" && r.amount < 0);
+  const tickets = sum((r) => r.kind === "tickets");
+  return { shares, clawbacks, tickets, net: shares - clawbacks + tickets, count: rows.length };
 };
 
-/** Every month with shares, newest first, with its totals. */
+/** Every month with shares or ticket earnings, newest first, with its totals. */
 export async function statementMonths(db: Database, institutionId: ObjectId) {
   const [rows, closed] = await Promise.all([
     db.institutionShares
-      .aggregate<{ _id: string; amounts: number[] }>([
+      .aggregate<{ _id: string; rows: Pick<InstitutionShareDoc, "kind" | "amount">[] }>([
         { $match: { institutionId } },
-        { $group: { _id: "$month", amounts: { $push: "$amount" } } },
+        { $group: { _id: "$month", rows: { $push: { kind: "$kind", amount: "$amount" } } } },
         { $sort: { _id: -1 } },
         { $limit: 36 },
       ])
@@ -278,12 +287,12 @@ export async function statementMonths(db: Database, institutionId: ObjectId) {
       month: r._id,
       status: statement ? ("closed" as const) : ("open" as const),
       closedAt: statement?.closedAt.toISOString() ?? null,
-      totals: totalsOf(r.amounts.map((amount) => ({ amount }))),
+      totals: totalsOf(r.rows),
     };
   });
 }
 
-/** One month's shares and clawbacks, oldest first. Student names are for the Ruxstar team only. */
+/** One month's shares, clawbacks and ticket earnings, oldest first. Student and buyer names are for the Ruxstar team only. */
 export async function statementOf(db: Database, institutionId: ObjectId, month: string, withStudents: boolean) {
   const [rows, statement] = await Promise.all([
     db.institutionShares.find({ institutionId, month }).sort({ at: 1, _id: 1 }).toArray(),
@@ -307,6 +316,9 @@ export async function statementOf(db: Database, institutionId: ObjectId, month: 
       purchasedAt: r.purchasedAt.toISOString(),
       at: r.at.toISOString(),
       student: withStudents ? { id: r.studentId.toHexString(), name: users.find((u) => u._id.equals(r.studentId))?.name || "Deleted account" } : null,
+      event: r.event
+        ? { id: r.event.id.toHexString(), title: r.event.title, orderNo: r.event.orderNo, community: { id: r.event.communityId.toHexString(), name: r.event.communityName } }
+        : null,
     })),
   };
 }

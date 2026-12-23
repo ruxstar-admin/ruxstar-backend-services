@@ -466,7 +466,7 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
               order: {
                 id: order._id.toHexString(),
                 orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
+                business: { id: order.businessId!.toHexString(), name: order.businessName },
                 label: `${order.eventTitle}, ${count} ${count === 1 ? "ticket" : "tickets"}`,
                 customer: holders.find((h) => h.orderId.equals(order._id))?.holder.name ?? "",
                 total: order.price.total,

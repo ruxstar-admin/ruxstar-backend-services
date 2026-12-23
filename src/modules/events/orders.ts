@@ -2,18 +2,23 @@ import type { FastifyInstance } from "fastify";
 import { ObjectId, type ClientSession, type WithId } from "mongodb";
 import type { Static } from "typebox";
 import { writeAudit } from "../../platform/audit.js";
-import type { AuditLogDoc, Database, EventDoc, EventOrderDoc, EventTicketDoc, EventWaitDoc } from "../../platform/db.js";
+import type { AuditLogDoc, Database, EventDoc, EventOrderDoc, EventTicketDoc, EventWaitDoc, InstitutionShareDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceEventOrder } from "../invoices/issue.js";
 import { notifyEvent } from "../notifications/notify.js";
 import { rupees, signingKey } from "../pod/orders.js";
+import { monthOf } from "../social/institution-shares.js";
 import type { CreateTicketsBody } from "./contracts.js";
 import {
+  auditScope,
+  couponShop,
   eventLedger,
   eventSettings,
+  hiddenFrom,
   HOUR_MS,
+  isPublic,
   MAX_ORDER_TOTAL,
   MAX_PER_ORDER,
   newCode,
@@ -78,7 +83,11 @@ export async function bookTickets(
   const now = new Date();
   if (event.status !== "live") throw new AppError("NOT_FOUND", "This event isn't taking bookings.");
   if (event.startsAt <= now) throw new AppError("CONFLICT", "Bookings closed when the event started.");
-  if (event.vendorId.equals(customer.id)) throw invalid("body/tickets", "You can't book your own event.");
+  if (event.vendorId?.equals(customer.id)) throw invalid("body/tickets", "You can't book your own event.");
+  if ((await hiddenFrom(db, [event], customer.id)).size) {
+    if (isPublic(event)) throw new AppError("NOT_FOUND", "This event isn't taking bookings.");
+    throw new AppError("FORBIDDEN", "This event is for the community's members. Join the community to book.");
+  }
 
   const tierOf = (id: string, path: string) => {
     const tier = event.tiers.find((t) => t.id === id);
@@ -131,10 +140,18 @@ export async function bookTickets(
   }
 
   const items = lines.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+  if (items > 0 && event.community) {
+    const institution = event.community.institutionId
+      ? await db.institutions.findOne({ _id: event.community.institutionId }, { projection: { status: 1 } })
+      : null;
+    if (institution?.status !== "verified") {
+      throw new AppError("CONFLICT", "Paid tickets for this event are paused while Ruxstar has the college on hold. Free tickets still work.");
+    }
+  }
   let coupon: EventOrderDoc["price"]["coupon"] = null;
   let discount = 0;
   if (body.coupon && items > 0) {
-    const check = await checkCode(db, body.coupon, { module: "events", shop: { id: event.businessId, name: event.businessName }, customerId: customer.id, items });
+    const check = await checkCode(db, body.coupon, { module: "events", shop: couponShop(event), customerId: customer.id, items });
     if (check.problem !== null) throw new AppError("COUPON_INVALID", check.problem, [{ path: "body/coupon", message: check.problem }]);
     coupon = { id: check.coupon._id, code: check.coupon.code, fundedBy: check.coupon.fundedBy };
     discount = check.discount;
@@ -163,6 +180,7 @@ export async function bookTickets(
     eventId: event._id,
     businessId: event.businessId,
     vendorId: event.vendorId,
+    ...(event.community ? { community: { id: event.community.id, institutionId: event.community.institutionId } } : {}),
     customerId: customer.id,
     eventTitle: event.title,
     businessName: event.businessName,
@@ -266,6 +284,7 @@ async function tellBooked(app: FastifyInstance, db: Database, order: EventOrderD
     body: `${count(tickets, "ticket")} for ${when(order.startsAt)}. Show the QR codes at the gate.`,
     to: [{ userId: order.customerId, link: { screen: "event_order", id: order._id.toHexString() } }],
   });
+  if (!order.vendorId) return;
   await notifyEvent(db, app.log, {
     actor: order.customerId,
     type: "event.updated",
@@ -353,7 +372,7 @@ export async function cancelTickets(
         db,
         {
           actor: by.actor,
-          scope: { module: "events", businessId: order.businessId },
+          scope: auditScope(order),
           action: "event_order.cancel",
           target: { type: "event_order", id: order._id },
           diff: { status: { from: order.status, to: "cancelled" }, reason: { from: null, to: opts.reason } },
@@ -380,7 +399,7 @@ export async function cancelTickets(
         type: "event.updated",
         title: `Booking #${order.orderNo} cancelled`,
         body: `The customer cancelled ${count(order.lines.reduce((s, l) => s + l.quantity, 0), "ticket")} for ${order.eventTitle}.`,
-        to: [{ userId: order.vendorId, link: { screen: "vendor_event", id: order.eventId.toHexString() } }],
+        to: order.vendorId ? [{ userId: order.vendorId, link: { screen: "vendor_event", id: order.eventId.toHexString() } }] : [],
       });
     } else if (order.status === "awaiting_payment") {
       await notifyEvent(db, app.log, {
@@ -392,7 +411,7 @@ export async function cancelTickets(
       });
     } else {
       await notifyEvent(db, app.log, {
-        actor: by.actor.id ?? order.vendorId,
+        actor: by.actor.id ?? order.vendorId ?? order.customerId,
         type: "event.updated",
         title: `Booking #${order.orderNo} cancelled`,
         body: `${opts.reason}${money}`,
@@ -518,7 +537,7 @@ export async function cancelEvent(app: FastifyInstance, db: Database, event: Wit
   if (!res.modifiedCount) throw new AppError("CONFLICT");
   await writeAudit(db, {
     actor: by.actor,
-    scope: { module: "events", businessId: event.businessId },
+    scope: auditScope(event),
     action: by.kind === "staff" ? "event.take_down" : "event.cancel",
     target: { type: "event", id: event._id },
     diff: { status: { from: event.status, to: "cancelled" }, reason: { from: null, to: reason } },
@@ -536,25 +555,58 @@ export async function cancelEvent(app: FastifyInstance, db: Database, event: Wit
       app.log.error({ err: (err as Error).message, order: order._id.toHexString() }, "Booking not cancelled with its event; the sweep retries it");
     }
   }
+  const actor = by.actor.id ?? event.vendorId ?? event._id;
   await notifyEvent(db, app.log, {
-    actor: by.actor.id ?? event.vendorId,
+    actor,
     type: "event.updated",
     title: `Cancelled: ${event.title}`,
     body: `${reason} Paid tickets are refunded in full.`,
     to: told,
   });
   if (by.kind === "staff") {
+    const organisers = event.community
+      ? (await db.communityMembers.find({ communityId: event.community.id, role: { $in: ["admin", "poster"] } }, { projection: { userId: 1 } }).toArray()).map(
+          (m) => ({ userId: m.userId, link: { screen: "event" as const, id: event._id.toHexString() } }),
+        )
+      : [{ userId: event.vendorId!, link: { screen: "vendor_event" as const, id: event._id.toHexString() } }];
     await notifyEvent(db, app.log, {
-      actor: by.actor.id ?? event.vendorId,
+      actor,
       type: "event.updated",
       title: `Ruxstar took down ${event.title}`,
       body: `${reason} Every booking was refunded. Contact support if you think this is wrong.`,
-      to: [{ userId: event.vendorId, link: { screen: "vendor_event", id: event._id.toHexString() } }],
+      to: organisers,
     });
   }
 }
 
-/** Once an event ends, the organiser's share of each paid booking moves to their available balance. */
+/** A community's booking, released: the organiser's share as a line of its institution's statement for the month. */
+function ticketEarning(order: EventOrderDoc, at: Date): InstitutionShareDoc | null {
+  const amount = vendorShare(order);
+  if (!order.community?.institutionId || amount <= 0) return null;
+  const txnId = `release:${order._id.toHexString()}`;
+  return {
+    _id: `inst-tickets:${txnId}`,
+    kind: "tickets",
+    institutionId: order.community.institutionId,
+    studentId: order.customerId,
+    linkId: null,
+    event: { id: order.eventId, title: order.eventTitle, orderNo: order.orderNo, communityId: order.community.id, communityName: order.businessName },
+    source: { type: "event_order", id: order._id },
+    txnId,
+    purchasedAt: order.payment?.paidAt ?? order.createdAt,
+    commission: order.price.commission,
+    percent: 0,
+    amount,
+    month: monthOf(at),
+    at,
+    releasedAt: null,
+  };
+}
+
+/**
+ * Once an event ends, the organiser's share of each paid booking moves to their available balance: the business owner's, or
+ * the institution's for a community's event, where it is also a line of the month's statement.
+ */
 export async function releaseEventShares(app: FastifyInstance, db: Database, filter: { vendorId?: ObjectId }, now = new Date()): Promise<number> {
   const due = await db.eventOrders
     .find({ ...filter, status: "confirmed", releasedAt: null, releaseAt: { $lte: now } })
@@ -570,6 +622,8 @@ export async function releaseEventShares(app: FastifyInstance, db: Database, fil
       );
       if (!after) return false;
       for (const entry of eventLedger("release", after, now)) await db.ledgerEntries.insertOne(entry, { session });
+      const earning = ticketEarning(after, now);
+      if (earning) await db.institutionShares.insertOne(earning, { session });
       return true;
     });
     if (done) released++;

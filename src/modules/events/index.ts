@@ -41,7 +41,7 @@ import {
 } from "./contracts.js";
 import desk from "./desk.js";
 import { bookTickets, cancelTickets, endWait, syncEventPayment } from "./orders.js";
-import { cancelUntil, eventCard, eventReviewable, eventSettings, MAX_PER_ORDER, ticketOrderView } from "./rules.js";
+import { cancelUntil, couponShop, eventCard, eventReviewable, eventSettings, hiddenFrom, managesCommunity, MAX_PER_ORDER, ticketOrderView } from "./rules.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -78,10 +78,14 @@ export async function ticketOrders(app: FastifyInstance, db: Database, orders: E
   return orders.map((o) => ticketOrderView(o, eventOf(o), ticketsOf(o), { key, rules, review: reviews.get(o._id.toHexString()) }));
 }
 
-/** An event's page is public while it's live or cancelled by its organiser; drafts and Ruxstar's take-downs aren't. */
+/**
+ * An event's page is public while it's live or cancelled by its organiser; drafts and Ruxstar's take-downs aren't, nor are
+ * members-only events and those of closed communities.
+ */
 async function publicEvent(db: Database, id: ObjectId): Promise<boolean> {
-  const event = await db.events.findOne({ _id: id }, { projection: { status: 1, cancellation: 1, businessId: 1 } });
+  const event = await db.events.findOne({ _id: id }, { projection: { status: 1, cancellation: 1, businessId: 1, community: 1, visibility: 1 } });
   if (!event || event.status === "draft" || event.cancellation?.by === "staff") return false;
+  if (!event.businessId) return (await hiddenFrom(db, [event], null)).size === 0;
   return !(await db.businesses.findOne({ _id: event.businessId, suspension: { $exists: true } }, { projection: { _id: 1 } }));
 }
 
@@ -108,10 +112,14 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
   );
   const db = () => requireDatabase(app.db);
 
-  /** Live businesses only: events from one on hold are hidden. */
-  async function heldBusinesses(ids: ObjectId[]) {
-    const held = await db().businesses.find({ _id: { $in: ids }, suspension: { $exists: true } }, { projection: { _id: 1 } }).toArray();
-    return new Set(held.map((b) => b._id.toHexString()));
+  /** Events hidden from a list: from a business on hold, or a community that isn't live. */
+  async function heldEvents(events: EventDoc[]) {
+    const ids = [...new Set(events.flatMap((e) => (e.businessId ? [e.businessId.toHexString()] : [])))].map((id) => new ObjectId(id));
+    const [held, hidden] = await Promise.all([
+      ids.length ? db().businesses.find({ _id: { $in: ids }, suspension: { $exists: true } }, { projection: { _id: 1 } }).toArray() : [],
+      hiddenFrom(db(), events, null),
+    ]);
+    return new Set([...events.filter((e) => e.businessId && held.some((b) => b._id.equals(e.businessId!))).map((e) => e._id.toHexString()), ...hidden]);
   }
 
   async function mine(userId: ObjectId, id: string) {
@@ -156,7 +164,8 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["events"],
         summary: "Events on sale, soonest first",
         description:
-          "No sign-in needed. Including ones under way. With `city`, events there and online ones. Empty while Ruxstar has events switched off.",
+          "No sign-in needed. Including ones under way. With `city`, events there and online ones. Empty while Ruxstar has events switched off. " +
+          "Businesses' events and communities' public ones; members-only events are listed on their community.",
         querystring: EventsQuery,
         response: { 200: EventList, ...Errors },
         security: signedInOrNot,
@@ -167,7 +176,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       if (!(await isModuleLive(db(), "events"))) return page(request, [], null);
       const { city, kind, q, cursor } = request.query;
       const limit = Math.min(request.query.limit ?? 20, 50);
-      const filters: Filter<EventDoc>[] = [{ status: "live", endsAt: { $gt: new Date() } }];
+      const filters: Filter<EventDoc>[] = [{ status: "live", endsAt: { $gt: new Date() }, visibility: { $ne: "members" } }];
       if (city) filters.push({ $or: [{ city: city.trim().toLowerCase() }, { online: { $ne: null } }] });
       if (kind) filters.push({ kind });
       if (q?.trim()) {
@@ -180,10 +189,10 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       }
       const rows = await db().events.find({ $and: filters }).sort({ startsAt: 1, _id: 1 }).limit(limit + 1).toArray();
       const items = rows.slice(0, limit);
-      const held = await heldBusinesses([...new Set(items.map((e) => e.businessId.toHexString()))].map((id) => new ObjectId(id)));
+      const held = await heldEvents(items);
       const last = items.at(-1);
       const next = rows.length > limit && last ? encodeCursor(last.startsAt, last._id) : null;
-      return page(request, items.filter((e) => !held.has(e.businessId.toHexString())).map((e) => eventCard(e)), next);
+      return page(request, items.filter((e) => !held.has(e._id.toHexString())).map((e) => eventCard(e)), next);
     },
   );
 
@@ -204,18 +213,20 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       const userId = request.auth?.userId ?? null;
       const event = await db().events.findOne({ _id: new ObjectId(request.params.id) });
-      const own = Boolean(userId && event?.vendorId.equals(userId));
-      if (!event || (event.status === "draft" && !own) || (!userId && event.cancellation?.by === "staff")) {
+      const mine = Boolean(userId && event?.vendorId?.equals(userId));
+      const runs = mine || Boolean(event?.community && (await managesCommunity(db(), event.community.id, userId)));
+      if (!event || (event.status === "draft" && !runs) || (!userId && event.cancellation?.by === "staff")) {
         throw new AppError("NOT_FOUND", "This event isn't on Ruxstar.");
       }
+      if (!runs && (await hiddenFrom(db(), [event], userId)).size) throw new AppError("NOT_FOUND", "This event isn't on Ruxstar.");
       const [business, settings, live, orders, waits] = await Promise.all([
-        db().businesses.findOne({ _id: event.businessId }, { projection: { suspension: 1, rating: 1, photos: { $slice: 1 } } }),
+        event.businessId ? db().businesses.findOne({ _id: event.businessId }, { projection: { suspension: 1, rating: 1, photos: { $slice: 1 } } }) : null,
         eventSettings(db()),
         isModuleLive(db(), "events"),
         userId ? db().eventOrders.find({ eventId: event._id, customerId: userId }).sort({ createdAt: -1 }).limit(20).toArray() : [],
         userId ? db().eventWaits.find({ eventId: event._id, customerId: userId, open: true }).toArray() : [],
       ]);
-      if (business?.suspension && !own) throw new AppError("NOT_FOUND", "This event isn't on Ruxstar.");
+      if (business?.suspension && !mine) throw new AppError("NOT_FOUND", "This event isn't on Ruxstar.");
       const now = Date.now();
       const tickets = orders.length
         ? await db().eventTickets.countDocuments({ orderId: { $in: orders.filter((o) => o.status === "confirmed").map((o) => o._id) } })
@@ -235,7 +246,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
                 ? "Bookings closed when the event started."
                 : !live
                   ? "Ruxstar isn't taking event bookings right now."
-                  : own
+                  : mine
                     ? "This is your event."
                     : null;
       const until = cancelUntil(event, settings);
@@ -289,7 +300,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       const paid = event.tiers.map((t) => t.price).filter((p) => p > 0);
       const items = request.query.items ?? (paid.length ? Math.min(...paid) : 0);
       if (items === 0) return ok(request, { offers: [], checked: null });
-      const ctx = { module: "events" as const, shop: { id: event.businessId, name: event.businessName }, customerId: request.auth!.userId, items };
+      const ctx = { module: "events" as const, shop: couponShop(event), customerId: request.auth!.userId, items };
       const [offers, check] = await Promise.all([offersFor(db(), ctx), request.query.code ? checkCode(db(), request.query.code, ctx) : null]);
       return ok(request, {
         offers,
@@ -322,7 +333,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       if (!(await isModuleLive(database, "events"))) throw new AppError("MODULE_OFF");
       const event = await database.events.findOne({ _id: new ObjectId(request.params.id) });
       if (!event) throw new AppError("NOT_FOUND", "This event isn't on Ruxstar.");
-      const business = await database.businesses.findOne({ _id: event.businessId }, { projection: { suspension: 1 } });
+      const business = event.businessId ? await database.businesses.findOne({ _id: event.businessId }, { projection: { suspension: 1 } }) : null;
       if (business?.suspension) throw new AppError("BUSINESS_SUSPENDED");
       const user = await database.users.findOne({ _id: userId }, { projection: { phone: 1, name: 1 } });
       const order = await bookTickets(app, database, event, { id: userId, phone: user?.phone ?? request.body.tickets[0]!.phone, name: user?.name ?? null }, request.body);
@@ -350,7 +361,8 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       const userId = request.auth!.userId;
       const event = await db().events.findOne({ _id: new ObjectId(request.params.id), status: "live" });
       if (!event || event.startsAt.getTime() <= Date.now()) throw new AppError("NOT_FOUND", "This event isn't taking bookings.");
-      if (event.vendorId.equals(userId)) throw new AppError("CONFLICT", "This is your event.");
+      if (event.vendorId?.equals(userId)) throw new AppError("CONFLICT", "This is your event.");
+      if ((await hiddenFrom(db(), [event], userId)).size) throw new AppError("FORBIDDEN", "This event is for the community's members. Join the community to book.");
       const tier = event.tiers.find((t) => t.id === request.body.tierId);
       if (!tier) throw new AppError("VALIDATION_FAILED", "This ticket type isn't on sale.", [{ path: "body/tierId", message: "Not found" }]);
       const quantity = event.team ? 1 : request.body.quantity;

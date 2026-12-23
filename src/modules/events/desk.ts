@@ -30,7 +30,7 @@ import {
 } from "./contracts.js";
 
 type ScanResult = Static<typeof ScanResult>;
-import { dayOf, daysOf, lastFour, readQr, sha256 } from "./rules.js";
+import { auditScope, businessView, dayOf, daysOf, hostView, lastFour, managesCommunity, readQr, sha256 } from "./rules.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const time = (at: Date) => at.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
@@ -100,7 +100,10 @@ export async function checkIn(
   return { result: "ok", ticket: scanTicket(ticket), firstAt: null, message: `Welcome, ${ticket.holder.name}.` };
 }
 
-/** The gate: the owner, and people on the team allowed to scan, check tickets in, online or offline. */
+/**
+ * The gate: the owner and people on the team allowed to scan, or a community's admins and posters for its events, check
+ * tickets in, online or offline.
+ */
 const desk: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
   const key = signingKey(app);
@@ -109,13 +112,17 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
     const event = await db().events.findOne({ _id: new ObjectId(id) });
     if (!event || event.status === "draft") throw new AppError("NOT_FOUND", "Event not found.");
     if (event.online) throw new AppError("CONFLICT", "Online events have no tickets to scan.");
-    const business = await db().businesses.findOne({ _id: event.businessId }, { projection: { ownerId: 1, suspension: 1 } });
+    if (event.community) {
+      if (!(await managesCommunity(db(), event.community.id, request.auth!.userId))) throw new AppError("NOT_FOUND", "Event not found.");
+      return { event, role: "owner", canSeeGuests: true };
+    }
+    const business = await db().businesses.findOne({ _id: event.businessId! }, { projection: { ownerId: 1, suspension: 1 } });
     if (!business) throw new AppError("NOT_FOUND", "Event not found.");
     if (business.ownerId.equals(request.auth!.userId)) {
       if (business.suspension) throw new AppError("BUSINESS_SUSPENDED");
       return { event, role: "owner", canSeeGuests: true };
     }
-    const { place } = await teamAccess(db(), request.auth!, { businessId: event.businessId }, permission);
+    const { place } = await teamAccess(db(), request.auth!, { businessId: business._id }, permission);
     return { event, role: "team", canSeeGuests: place.permissions.includes("tickets.guests") && request.auth!.kyc.base === "approved" };
   }
 
@@ -124,7 +131,8 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
     return {
       id: event._id.toHexString(),
       title: event.title,
-      business: { id: event.businessId.toHexString(), name: event.businessName },
+      business: businessView(event),
+      host: hostView(event),
       startsAt: event.startsAt.toISOString(),
       endsAt: event.endsAt.toISOString(),
       venueName: event.venue?.name ?? null,
@@ -144,31 +152,40 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["events"],
         summary: "Events you can check people in at, soonest first",
-        description: "Your own events, and those of businesses where you're on the team with “Scan tickets”. Online events have nothing to scan.",
+        description:
+          "Your own events, those of businesses where you're on the team with “Scan tickets”, and those of communities where you're an admin or poster. " +
+          "Online events have nothing to scan.",
         response: { 200: DeskEventList, ...Errors },
         security,
       },
     },
     async (request) => {
       const userId = request.auth!.userId;
-      const [owned, places] = await Promise.all([
+      const [owned, places, runs] = await Promise.all([
         db().businesses.find({ ownerId: userId, module: "events", suspension: { $exists: false } }, { projection: { _id: 1 } }).toArray(),
         db().employments.find({ userId, status: "active", current: true, permissions: "tickets.scan" }, { projection: { businessId: 1, permissions: 1 } }).toArray(),
+        db().communityMembers.find({ userId, role: { $in: ["admin", "poster"] } }, { projection: { communityId: 1 } }).toArray(),
       ]);
       const ownedIds = owned.map((b) => b._id);
       const teamIds = places.map((p) => p.businessId);
       const held = await db().businesses.find({ _id: { $in: teamIds }, suspension: { $exists: true } }, { projection: { _id: 1 } }).toArray();
       const ids = [...ownedIds, ...teamIds.filter((id) => !held.some((h) => h._id.equals(id)))];
       const events = await db()
-        .events.find({ businessId: { $in: ids }, status: "live", online: null, endsAt: { $gt: new Date() } })
+        .events.find({
+          $or: [{ businessId: { $in: ids } }, { "community.id": { $in: runs.map((r) => r.communityId) } }],
+          status: "live",
+          online: null,
+          endsAt: { $gt: new Date() },
+        })
         .sort({ startsAt: 1 })
         .limit(30)
         .toArray();
       const verified = request.auth!.kyc.base === "approved";
       const views = await Promise.all(
         events.map((event) => {
-          const mine = ownedIds.some((id) => id.equals(event.businessId));
-          const place = places.find((p) => p.businessId.equals(event.businessId));
+          if (event.community) return deskView({ event, role: "owner", canSeeGuests: true });
+          const mine = ownedIds.some((id) => id.equals(event.businessId!));
+          const place = places.find((p) => p.businessId.equals(event.businessId!));
           return deskView({ event, role: mine ? "owner" : "team", canSeeGuests: mine || (verified && !!place?.permissions.includes("tickets.guests")) });
         }),
       );
@@ -270,7 +287,7 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       if (result.result === "ok") {
         await writeAudit(db(), {
           actor: actorOf(request),
-          scope: { module: "events", businessId: event.businessId },
+          scope: auditScope(event),
           action: "event_ticket.check_in",
           target: { type: "event_ticket", id: ticket!._id },
           diff: { manual: { from: null, to: true } },

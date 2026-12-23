@@ -191,8 +191,10 @@ export const BankBody = Strict({
 const Bank = Strict({ holderName: Type.String(), last4: Type.String(), ifsc: Type.String() });
 export const Earnings = Strict({
   balance: Strict({
-    pending: Type.Integer({ description: "Paise booked this month and not closed yet. Can be below zero after a refund." }),
-    available: Type.Integer({ description: "Paise from closed months, not paid yet" }),
+    pending: Type.Integer({
+      description: "Paise booked this month and not closed yet, and ticket money for its communities' events not over yet. Can be below zero after a refund.",
+    }),
+    available: Type.Integer({ description: "Paise from closed months and events that have ended, not paid yet" }),
     paidOut: Paise,
   }),
   sharePercent: Type.Integer({ description: "Its share of Ruxstar's commission, never of the platform fee" }),
@@ -203,19 +205,35 @@ export const EarningsResult = Envelope(Earnings);
 
 export const StatementEntry = Strict({
   id: Type.String(),
-  kind: Type.Union([Type.Literal("share"), Type.Literal("clawback")], { description: "`clawback` takes back a share after a refund" }),
-  module: Type.String({ description: "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery" }),
+  kind: Type.Union([Type.Literal("share"), Type.Literal("clawback"), Type.Literal("tickets")], {
+    description:
+      "`share`: its part of Ruxstar's commission on a student's purchase. `clawback` takes back a share after a refund. `tickets`: the " +
+      "organiser's share of a booking for one of its communities' events, available since the event ended",
+  }),
+  module: Type.String({ description: "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets" }),
   amount: Type.Integer({ description: "Paise, minus for a clawback" }),
-  commission: Type.Integer({ description: "Ruxstar's commission it was worked out from, minus for a refund" }),
-  percent: Type.Integer(),
+  commission: Type.Integer({ description: "Ruxstar's commission it was worked out from, minus for a refund. On tickets, the commission Ruxstar kept" }),
+  percent: Type.Integer({ description: "0 on tickets" }),
   purchasedAt: DateTime,
   at: DateTime,
-  student: Nullable(Strict({ id: ObjectIdString, name: Type.String() }), { description: "For the Ruxstar team only" }),
+  student: Nullable(Strict({ id: ObjectIdString, name: Type.String() }), { description: "For the Ruxstar team only. On tickets, the buyer" }),
+  event: Nullable(
+    Strict({ id: ObjectIdString, title: Type.String(), orderNo: Type.Integer(), community: Strict({ id: ObjectIdString, name: Type.String() }) }),
+    { description: "On tickets: the event, the booking and the community that ran it. Null on shares and clawbacks" },
+  ),
 });
-const Totals = Strict({ shares: Paise, clawbacks: Paise, net: Type.Integer(), count: Type.Integer() });
+const Totals = Strict({
+  shares: Paise,
+  clawbacks: Paise,
+  tickets: Paise,
+  net: Type.Integer({ description: "Shares less clawbacks, plus tickets" }),
+  count: Type.Integer(),
+});
 export const StatementMonth = Strict({
   month: Type.String(),
-  status: Type.Union([Type.Literal("open"), Type.Literal("closed")], { description: "`closed`: its net moved to the available balance" }),
+  status: Type.Union([Type.Literal("open"), Type.Literal("closed")], {
+    description: "`closed`: its shares' net moved to the available balance. Ticket earnings are available as each event ends, open or closed",
+  }),
   closedAt: Nullable(DateTime),
   totals: Totals,
 });

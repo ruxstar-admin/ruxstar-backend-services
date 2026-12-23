@@ -6,7 +6,8 @@ import { appliedView } from "../coupons/coupons.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { openUntil, type Reviewable } from "../reviews/reviews.js";
-import { MAX_EVENT_DAYS, MAX_PER_ORDER, type EventCard, type TicketOrder } from "./contracts.js";
+import { institutionAccount } from "../social/institution-shares.js";
+import { MAX_EVENT_DAYS, MAX_PER_ORDER, type EventCard, type EventHost, type TicketOrder } from "./contracts.js";
 
 export const DEFAULT_EVENT_RULES: EventRules = { refundHours: 24, waitlistHours: 2, maxTicketTypes: 5, maxQuestions: 3 };
 
@@ -68,9 +69,68 @@ export function readQr(key: Uint8Array, text: string): ObjectId | null {
 
 export const lastFour = (phone: string | null) => (phone ? `••${phone.slice(-4)}` : "");
 
+// Who runs it.
+
+export const isPublic = (event: Pick<EventDoc, "visibility">) => event.visibility !== "members";
+
+export function hostView(event: Pick<EventDoc, "businessId" | "businessName" | "community">): EventHost {
+  const c = event.community;
+  if (c) {
+    return {
+      kind: "community",
+      business: null,
+      community: { id: c.id.toHexString(), name: c.name, slug: c.slug, kind: c.kind, institutionId: c.institutionId?.toHexString() ?? null },
+    };
+  }
+  return { kind: "business", business: businessView(event), community: null };
+}
+
+export const businessView = (event: Pick<EventDoc, "businessId" | "businessName">) =>
+  event.businessId ? { id: event.businessId.toHexString(), name: event.businessName } : null;
+
+/** Who a coupon is checked against: a community has no coupons of its own, so only Ruxstar's work on its events. */
+export const couponShop = (event: Pick<EventDoc, "businessId" | "businessName" | "community">) => ({ id: event.businessId ?? event.community!.id, name: event.businessName });
+
+/**
+ * The ids of those of `events` the person can't see: a community's whose community isn't live any more, and members-only
+ * ones of communities they aren't in. Two reads for any number.
+ */
+export async function hiddenFrom(db: Database, events: Pick<EventDoc, "_id" | "community" | "visibility">[], userId: ObjectId | null): Promise<Set<string>> {
+  const hosted = events.filter((e) => e.community);
+  if (!hosted.length) return new Set();
+  const ids = [...new Map(hosted.map((e) => [e.community!.id.toHexString(), e.community!.id])).values()];
+  const membersOnly = hosted.filter((e) => !isPublic(e)).map((e) => e.community!.id);
+  const [live, mine] = await Promise.all([
+    db.communities.find({ _id: { $in: ids }, status: "live" }, { projection: { _id: 1 } }).toArray(),
+    userId && membersOnly.length ? db.communityMembers.find({ userId, communityId: { $in: membersOnly } }, { projection: { communityId: 1 } }).toArray() : [],
+  ]);
+  return new Set(
+    hosted
+      .filter((e) => {
+        const id = e.community!.id;
+        return !live.some((c) => c._id.equals(id)) || (!isPublic(e) && !mine.some((m) => m.communityId.equals(id)));
+      })
+      .map((e) => e._id.toHexString()),
+  );
+}
+
+/** Admins and posters run a community's events. */
+export const managesCommunity = async (db: Database, communityId: ObjectId, userId: ObjectId | null) =>
+  Boolean(userId && (await db.communityMembers.findOne({ communityId, userId, role: { $in: ["admin", "poster"] } }, { projection: { _id: 1 } })));
+
+/** Audit scope: a business's events carry its id, a community's carry none. */
+export const auditScope = (event: Pick<EventDoc, "businessId">) => ({ module: "events", ...(event.businessId ? { businessId: event.businessId } : {}) });
+
 // Money.
 
-const vendorAccount = (order: EventOrderDoc) => `vendor:${order.vendorId.toHexString()}`;
+/** Where the organiser's share goes: the business owner's account, or the institution behind a college community or club. */
+function payeeAccount(order: EventOrderDoc) {
+  if (order.community) {
+    if (!order.community.institutionId) throw new Error(`Paid booking ${order._id.toHexString()} of a community without an institution`);
+    return institutionAccount(order.community.institutionId);
+  }
+  return `vendor:${order.vendorId!.toHexString()}`;
+}
 const discountFrom = (order: Pick<EventOrderDoc, "price">, fundedBy: "ruxstar" | "vendor") =>
   order.price.coupon?.fundedBy === fundedBy ? (order.price.discount ?? 0) : 0;
 /** The organiser's share: the tickets less its own coupon and Ruxstar's commission. */
@@ -86,22 +146,23 @@ type Row = [string, LedgerEntryDoc["bucket"], number];
 export function eventLedger(kind: "payment" | "release" | "refund", order: EventOrderDoc, at: Date): LedgerEntryDoc[] {
   const shop = vendorShare(order);
   const ruxstar = ruxstarShare(order);
+  const payee = payeeAccount(order);
   const rows: Row[] =
     kind === "payment"
       ? [
-          [vendorAccount(order), "pending", shop],
+          [payee, "pending", shop],
           ["ruxstar", "pending", ruxstar],
           ["gateway", "withdrawable", -order.price.total],
         ]
       : kind === "release"
         ? [
-            [vendorAccount(order), "pending", -shop],
-            [vendorAccount(order), "withdrawable", shop],
+            [payee, "pending", -shop],
+            [payee, "withdrawable", shop],
             ["ruxstar", "pending", -ruxstar],
             ["ruxstar", "withdrawable", ruxstar],
           ]
         : [
-            [vendorAccount(order), "pending", -shop],
+            [payee, "pending", -shop],
             ["ruxstar", "pending", -ruxstar],
             ["gateway", "withdrawable", shop + ruxstar],
           ];
@@ -136,7 +197,9 @@ export function eventCard(event: EventDoc, businessPhoto?: EventCard["photo"]): 
     id: event._id.toHexString(),
     title: event.title,
     kind: event.kind,
-    business: { id: event.businessId.toHexString(), name: event.businessName },
+    business: businessView(event),
+    host: hostView(event),
+    visibility: isPublic(event) ? "public" : "members",
     photo: photoOf(event, businessPhoto),
     startsAt: event.startsAt.toISOString(),
     endsAt: event.endsAt.toISOString(),
@@ -152,27 +215,30 @@ export function eventCard(event: EventDoc, businessPhoto?: EventCard["photo"]): 
 
 /**
  * A booking opens for a review once one of its tickets is checked in, or once the event has ended, and stays open for 30 days
- * after the end. Only confirmed bookings of events that weren't cancelled.
+ * after the end. Only confirmed bookings of events that weren't cancelled, and only a business's: reviews rate businesses.
  */
 export function eventReviewable(order: EventOrderDoc, event: Pick<EventDoc, "endsAt" | "status"> | null, checkedIn: boolean, now = Date.now()): Reviewable {
   const endsAt = event?.endsAt ?? order.endsAt;
   const over = endsAt.getTime() <= now;
-  const open = order.status === "confirmed" && event?.status !== "cancelled" && (over || checkedIn);
+  const byCommunity = Boolean(order.community);
+  const open = !byCommunity && order.status === "confirmed" && event?.status !== "cancelled" && (over || checkedIn);
   const until = open ? openUntil(endsAt, now) : null;
   return {
     module: "events",
     orderType: "event_order",
     orderId: order._id,
     orderNo: order.orderNo,
-    businessId: order.businessId,
+    // A community's booking never opens, so these stand-ins are never written to a review.
+    businessId: order.businessId ?? order.community!.id,
     businessName: order.businessName,
-    vendorId: order.vendorId,
+    vendorId: order.vendorId ?? order.customerId,
     customerId: order.customerId,
     label: order.eventTitle,
     listing: { type: "event", id: order.eventId },
     until,
-    closed:
-      order.status !== "confirmed"
+    closed: byCommunity
+      ? "Community events aren't reviewed."
+      : order.status !== "confirmed"
         ? "Only confirmed bookings can be reviewed."
         : event?.status === "cancelled"
           ? "This event was cancelled, so it can't be reviewed."
@@ -210,7 +276,8 @@ export function ticketOrderView(
       photo: event ? photoOf(event) : null,
       cancelled: event?.status === "cancelled",
     },
-    business: { id: order.businessId.toHexString(), name: order.businessName },
+    business: businessView(order),
+    host: hostView(event ?? { businessId: order.businessId, businessName: order.businessName, community: null }),
     lines: order.lines,
     team: order.team?.name ?? null,
     price: { items: order.price.items, platformFee: order.price.platformFee, total: order.price.total, discount: order.price.discount ?? 0 },

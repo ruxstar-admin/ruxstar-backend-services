@@ -502,27 +502,34 @@ export interface InstitutionStudentDoc extends Stamped {
 }
 
 /**
- * One institution share of Ruxstar's commission on a release (`inst-share:<releaseTxnId>`), or a clawback of it after a
- * refund (`inst-clawback:<refundTxnId>`). `month` is the month in India it was booked in, which its statement covers.
+ * One institution share of Ruxstar's commission on a release (`inst-share:<releaseTxnId>`), a clawback of it after a
+ * refund (`inst-clawback:<refundTxnId>`), or the organiser's share of a ticket booking for one of its communities' events,
+ * made available when the event ended (`inst-tickets:<releaseTxnId>`). `month` is the month in India it was booked in,
+ * which its statement covers.
  */
 export interface InstitutionShareDoc {
   _id: string;
-  kind: "share" | "clawback";
+  kind: "share" | "clawback" | "tickets";
   institutionId: ObjectId;
+  /** The buyer. On `tickets`, the ticket buyer, who need not be a student. */
   studentId: ObjectId;
-  linkId: ObjectId;
+  /** Null on `tickets`. */
+  linkId: ObjectId | null;
+  /** On `tickets`: the event, and the community that ran it. */
+  event?: { id: ObjectId; title: string; orderNo: number; communityId: ObjectId; communityName: string };
   source: { type: LedgerEntryDoc["source"]["type"]; id: ObjectId };
   /** The release or refund it follows. */
   txnId: string;
   purchasedAt: Date;
-  /** Ruxstar's commission on the release, or the commission refunded; never the platform fee. */
+  /** Ruxstar's commission on the release, or the commission refunded; never the platform fee. On `tickets`, what Ruxstar kept as commission. */
   commission: number;
+  /** 0 on `tickets`. */
   percent: number;
   /** Signed: a clawback is minus. */
   amount: number;
   month: string;
   at: Date;
-  /** When its month closed and it became withdrawable. */
+  /** When its month closed and it became withdrawable. A `tickets` row's money was withdrawable from `at`. */
   releasedAt: Date | null;
 }
 
@@ -1365,7 +1372,8 @@ export interface RiderStateDoc {
 /**
  * One side of a money movement. Every `txnId`'s entries sum to zero. Accounts are `gateway` (money held at
  * Cashfree), `ruxstar` (commission and fees), `vendor:<userId>`, `rider:<userId>` and `institution:<institutionId>`.
- * `pending` becomes `withdrawable` 48 hours after delivery.
+ * `pending` becomes `withdrawable` 48 hours after delivery. An institution's account also takes the organiser's share of
+ * tickets for its communities' events, with the same payment, release and refund lines a vendor's would.
  */
 export interface LedgerEntryDoc {
   _id?: ObjectId;
@@ -1421,14 +1429,32 @@ export interface EventTierDoc {
 }
 
 /**
- * One event from an events business. Customers buy tickets once it is live; each person gets their own ticket with a QR code,
- * and a team entry gives every player one. Online events have a link instead of a venue and nothing to scan.
+ * The community running an event. Its admins and posters manage it. Paid tickets need a college community or one of its
+ * clubs, whose institution is verified with a bank account: the organiser's share goes to the institution.
+ */
+export interface EventCommunity {
+  id: ObjectId;
+  kind: CommunityKind;
+  name: string;
+  slug: string;
+  institutionId: ObjectId | null;
+}
+
+/**
+ * One event from an events business or a community. Customers buy tickets once it is live; each person gets their own ticket
+ * with a QR code, and a team entry gives every player one. Online events have a link instead of a venue and nothing to scan.
  */
 export interface EventDoc extends Stamped {
   _id: ObjectId;
-  businessId: ObjectId;
-  vendorId: ObjectId;
+  /** The events business and its owner; null on a community's event. */
+  businessId: ObjectId | null;
+  vendorId: ObjectId | null;
+  /** The organiser's name as shown: the business's, or the community's. */
   businessName: string;
+  /** Set on a community's event. Missing on business events, made before communities hosted any. */
+  community?: EventCommunity | null;
+  /** `members`: only the community's members see it and book. Missing is `public`. */
+  visibility?: "public" | "members";
   title: string;
   description: string | null;
   kind: EventKind;
@@ -1458,8 +1484,11 @@ export interface EventOrderDoc extends Stamped {
   _id: ObjectId;
   orderNo: number;
   eventId: ObjectId;
-  businessId: ObjectId;
-  vendorId: ObjectId;
+  /** Null when a community runs the event. */
+  businessId: ObjectId | null;
+  vendorId: ObjectId | null;
+  /** A community's event: the organiser's share of a paid booking goes to `institution:<institutionId>`. */
+  community?: { id: ObjectId; institutionId: ObjectId | null } | null;
   customerId: ObjectId;
   eventTitle: string;
   businessName: string;
@@ -1582,9 +1611,11 @@ export interface InvoiceDoc extends Stamped {
     id: ObjectId;
     orderNo: number;
   };
+  /** The community's id on a community's event, which numbers its own documents. */
   businessId: ObjectId;
   businessName: string;
-  vendorId: ObjectId;
+  /** Null on a community's event. */
+  vendorId: ObjectId | null;
   customerId: ObjectId;
   seller: InvoiceParty;
   buyer: InvoiceParty;
@@ -1623,7 +1654,8 @@ export interface EventTicketDoc {
   _id: ObjectId;
   orderId: ObjectId;
   eventId: ObjectId;
-  businessId: ObjectId;
+  /** Null when a community runs the event. */
+  businessId: ObjectId | null;
   customerId: ObjectId;
   tierId: string;
   tierName: string;

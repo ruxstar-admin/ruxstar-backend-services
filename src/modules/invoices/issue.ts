@@ -55,7 +55,9 @@ interface Context {
   business: BusinessDoc | null;
   businessId: ObjectId;
   businessName: string;
-  vendorId: ObjectId;
+  vendorId: ObjectId | null;
+  /** The seller when there is no business: a community running an event. */
+  seller?: InvoiceParty;
   customerId: ObjectId;
   buyer: InvoiceParty;
   /** Where the goods or service are supplied; null for the seller's own state. */
@@ -197,7 +199,7 @@ async function issue(db: Database, ctx: Context, session: ClientSession): Promis
     const registered = Boolean(ctx.business?.gstin);
     const byRuxstar = rules.seller === "ruxstar" || (!registered && rules.withoutGstin === "ruxstar");
     const issuer: Issuer = byRuxstar ? "ruxstar" : "vendor";
-    const seller = byRuxstar ? ruxstarSeller : vendorParty(ctx.business, ctx.businessName);
+    const seller = byRuxstar ? ruxstarSeller : (ctx.seller ?? vendorParty(ctx.business, ctx.businessName));
     // Exempt supplies, such as cheap event tickets, take a bill of supply even from a registered seller.
     const taxed = drafts.some((l) => l.rateBps > 0);
     const kind: InvoiceKind = (byRuxstar ? ruxstar.gstin : registered) && taxed ? "tax_invoice" : "bill_of_supply";
@@ -319,14 +321,33 @@ export async function invoicePodOrder(db: Database, order: PodOrderDoc, session:
   );
 }
 
+/**
+ * A community running an event sells like an events business without a GSTIN. A college community or club names its
+ * institution, with the institution's address.
+ */
+async function communitySeller(db: Database, community: NonNullable<EventOrderDoc["community"]>, name: string, session: ClientSession): Promise<InvoiceParty> {
+  const institution = community.institutionId
+    ? await db.institutions.findOne({ _id: community.institutionId }, { session, projection: { name: 1, address: 1, cityName: 1 } })
+    : null;
+  const state = institution ? stateOfPlace(institution.cityName) : null;
+  return party({
+    name,
+    legalName: institution?.name ?? null,
+    gstin: null,
+    address: institution ? `${institution.address}, ${institution.cityName}` : null,
+    state,
+  });
+}
+
 export async function invoiceEventOrder(db: Database, order: EventOrderDoc, session: ClientSession): Promise<InvoiceRefDoc[]> {
   // One at a time: a transaction's reads share its session.
-  const business = await db.businesses.findOne({ _id: order.businessId }, { session });
+  const business = order.businessId ? await db.businesses.findOne({ _id: order.businessId }, { session }) : null;
+  const seller = order.community ? await communitySeller(db, order.community, order.businessName, session) : undefined;
   const event = await db.events.findOne({ _id: order.eventId }, { session, projection: { kind: 1, venue: 1, online: 1 } });
   const customer = await db.users.findOne({ _id: order.customerId }, { session, projection: { name: 1 } });
   const holder = customer?.name ? null : await db.eventTickets.findOne({ orderId: order._id }, { session, projection: { "holder.name": 1 } });
   // Admission to an event is supplied where it happens; an online one where the organiser is.
-  const venueState = event?.venue ? (stateOfPlace(event.venue.city) ?? business?.location?.state ?? null) : null;
+  const venueState = event?.venue ? (stateOfPlace(event.venue.city) ?? business?.location?.state ?? seller?.state ?? null) : null;
   const discount = order.price.discount ?? 0;
   const vendorDiscount = order.price.coupon?.fundedBy === "vendor" ? discount : 0;
   // The organiser's coupon comes off the lines by their value; the last line takes what rounding leaves.
@@ -342,9 +363,10 @@ export async function invoiceEventOrder(db: Database, order: EventOrderDoc, sess
       module: "events",
       source: { type: "event_order", id: order._id, orderNo: order.orderNo },
       business,
-      businessId: order.businessId,
+      businessId: order.businessId ?? order.community!.id,
       businessName: business?.name ?? order.businessName,
       vendorId: order.vendorId,
+      ...(seller ? { seller } : {}),
       customerId: order.customerId,
       buyer: party({ name: customer?.name ?? holder?.holder.name ?? "Customer", legalName: null, gstin: null, address: null, state: null }),
       supplyState: venueState,

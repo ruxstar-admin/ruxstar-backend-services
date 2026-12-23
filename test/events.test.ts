@@ -167,6 +167,7 @@ describe("events and tickets", () => {
     expect(list).toMatchObject([{ id: live.id, title: "Sunburn Nights", priceFrom: 50_000, free: false, soldOut: false, online: false }]);
     const detail = (await call("GET", `/events/${live.id}`, customer.token)).json().data;
     expect(detail).toMatchObject({ status: "live", canBuy: true, platformFee: 500, refunds: { policy: "standard", hours: 24 } });
+    expect(detail).toMatchObject({ visibility: "public", business: { id: bizId }, host: { kind: "business", business: { id: bizId }, community: null } });
     expect((await call("GET", "/events?city=pune", customer.token)).json().data).toEqual([]);
   });
 

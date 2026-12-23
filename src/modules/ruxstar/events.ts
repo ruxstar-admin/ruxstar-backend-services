@@ -27,12 +27,7 @@ const TakeDownBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300
 /** Events in the console. They go live without review; staff can take one down, which cancels it and refunds everyone. */
 const events: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
-  const views = async (docs: EventDoc[]) => {
-    const live = await db()
-      .businesses.find({ _id: { $in: docs.map((d) => d.businessId) }, status: "live" }, { projection: { _id: 1 } })
-      .toArray();
-    return vendorViews(db(), docs, (id) => live.some((b) => b._id.equals(id)));
-  };
+  const views = (docs: EventDoc[]) => vendorViews(db(), docs);
 
   app.get(
     "/events",

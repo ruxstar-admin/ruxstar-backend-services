@@ -97,11 +97,36 @@ export const BusinessEventsParams = Strict({ id: ObjectIdString });
 const Photo = Nullable(Strict({ url: Type.String(), width: Type.Integer(), height: Type.Integer() }));
 const Venue = Strict({ name: Type.String(), address: Type.String(), city: Type.String(), point: Nullable(Point) });
 
+export const Visibility = Type.Union([Type.Literal("public"), Type.Literal("members")], {
+  description: "public: listed and open to everyone. members: only the community's members see it and book; business events are always public",
+});
+const Business = Strict({ id: ObjectIdString, name: Type.String() });
+const BusinessOrNull = Nullable(Business, { description: "The events business running it. Null on a community's event: see `host`" });
+export const EventHost = Strict(
+  {
+    kind: Type.Union([Type.Literal("business"), Type.Literal("community")]),
+    business: Nullable(Business),
+    community: Nullable(
+      Strict({
+        id: ObjectIdString,
+        name: Type.String(),
+        slug: Type.String(),
+        kind: Type.Union([Type.Literal("general"), Type.Literal("college"), Type.Literal("club")]),
+        institutionId: Nullable(ObjectIdString, { description: "The institution of a college community or club, which gets the ticket money" }),
+      }),
+    ),
+  },
+  { description: "Who runs it, to show “by …”: an events business, or a community (its admins and posters)" },
+);
+export type EventHost = Static<typeof EventHost>;
+
 const cardFields = {
   id: ObjectIdString,
   title: Type.String(),
   kind: EventKind,
-  business: Strict({ id: ObjectIdString, name: Type.String() }),
+  business: BusinessOrNull,
+  host: EventHost,
+  visibility: Visibility,
   photo: Photo,
   startsAt: DateTime,
   endsAt: DateTime,
@@ -238,6 +263,32 @@ export const BookingsQuery = Strict({
   status: Type.Optional(Type.Union([Type.Literal("confirmed"), Type.Literal("cancelled")])),
 });
 
+// A community's events, run by its admins and posters.
+
+const PAID_RULE =
+  "Paid ticket types only in a college community or one of its clubs, while the institution is verified, not on hold, and has a bank " +
+  "account set: the organiser's share goes to the institution. Anywhere else every ticket type is free.";
+export const CommunityEventBody = Strict({ ...eventFields, visibility: Type.Optional(Visibility) }, { description: PAID_RULE });
+export const CommunityEventPatch = Strict(
+  { ...UpdateEventBody.properties, visibility: Type.Optional(Visibility) },
+  { minProperties: 1, description: `Send only what changes, as with an organiser's event. ${PAID_RULE}` },
+);
+export const CommunityEventParams = Strict({ id: ObjectIdString, eventId: ObjectIdString });
+export const CommunityEventCard = Strict({
+  ...cardFields,
+  status: Type.Union([Type.Literal("draft"), Type.Literal("live"), Type.Literal("cancelled"), Type.Literal("ended")], {
+    description: "Drafts are listed for the community's admins and posters only",
+  }),
+});
+export const CommunityEventList = ListEnvelope(CommunityEventCard);
+export const CheckInBody = Strict(
+  {
+    qr: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "What the camera read" })),
+    code: Type.Optional(Type.String({ minLength: 6, maxLength: 6, description: "The ticket's six letters, typed in: recorded as by hand" })),
+  },
+  { minProperties: 1, maxProperties: 1, description: "The QR code read, or the six letters" },
+);
+
 export const EventRulesView = Strict({
   refundHours: Type.Integer(),
   waitlistHours: Type.Integer(),
@@ -316,7 +367,8 @@ export const TicketOrder = Strict({
     photo: Photo,
     cancelled: Type.Boolean(),
   }),
-  business: Strict({ id: ObjectIdString, name: Type.String() }),
+  business: BusinessOrNull,
+  host: EventHost,
   lines: Type.Array(Strict({ tierId: Type.String(), name: Type.String(), quantity: Type.Integer(), unitPrice: Paise })),
   team: Nullable(Type.String()),
   price: Strict({ items: Paise, platformFee: Paise, total: Paise, discount: Type.Optional(Paise) }),
@@ -349,7 +401,8 @@ export const WaitOne = Envelope(MyWait);
 export const DeskEvent = Strict({
   id: ObjectIdString,
   title: Type.String(),
-  business: Strict({ id: ObjectIdString, name: Type.String() }),
+  business: BusinessOrNull,
+  host: EventHost,
   startsAt: DateTime,
   endsAt: DateTime,
   venueName: Nullable(Type.String()),

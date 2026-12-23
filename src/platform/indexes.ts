@@ -183,8 +183,9 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.supportTickets.createIndex({ assigneeId: 1, status: 1, lastAt: -1, _id: -1 }),
     db.supportTickets.createIndex({ status: 1, slaDueAt: 1 }),
     db.supportMessages.createIndex({ ticketId: 1, at: 1 }),
-    // Events: a business's, what's on (by start), and those cancelled lately for the refunds sweep.
+    // Events: a business's, a community's, what's on (by start), and those cancelled lately for the refunds sweep.
     db.events.createIndex({ businessId: 1, startsAt: -1 }),
+    db.events.createIndex({ "community.id": 1, startsAt: -1 }, { partialFilterExpression: { "community.id": { $type: "objectId" } } }),
     db.events.createIndex({ status: 1, startsAt: 1, _id: 1 }),
     db.events.createIndex({ status: 1, "cancellation.at": -1 }),
     db.eventOrders.createIndex({ orderNo: 1 }, { unique: true }),

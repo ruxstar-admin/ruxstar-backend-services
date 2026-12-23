@@ -94,7 +94,7 @@ async function historyOf(db: Database, customerId: ObjectId, couponIds: ObjectId
     db.gymMemberships.find(unpaidFilter, { projection: { "price.coupon.id": 1 } }).toArray(),
     db.podOrders.distinct("shopId", { customerId, status: { $in: PAID } }),
     db.coachingOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
-    db.eventOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
+    db.eventOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }).then((ids) => ids.filter((id) => id !== null)),
     db.turfBookings.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
     db.staysReservations.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
     db.shopOrders.distinct("businessId", { customerId, "payment.paidAt": { $type: "date" } }),
