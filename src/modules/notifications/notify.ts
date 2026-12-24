@@ -369,7 +369,8 @@ export const notifyCoaching = (db: Database, log: FastifyBaseLogger, event: Each
 
 /**
  * An institution verified, turned down, put on hold or restored, a representative checked or revoked, a student's join
- * request and its answer, and a payout to it. Logged, never thrown.
+ * request and its answer, a payout to it, ambassador applications and decisions, its welcome kit, and certificates.
+ * Logged, never thrown.
  */
 export const notifyInstitution = (
   db: Database,
@@ -386,6 +387,13 @@ export const notifyInstitution = (
     | "institution.restored"
     | "institution.rep_revoked"
     | "institution.paid_out"
+    | "institution.ambassador_applied"
+    | "institution.ambassador_approved"
+    | "institution.ambassador_rejected"
+    | "institution.ambassador_removed"
+    | "institution.welcome_kit_ready"
+    | "institution.welcome_kit_changes"
+    | "institution.certificate_issued"
   >,
 ) => notifyEach(db, log, event);
 

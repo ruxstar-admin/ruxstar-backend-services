@@ -419,6 +419,8 @@ export interface CommunityMemberDoc {
   userId: ObjectId;
   role: CommunityRole;
   joinedAt: Date;
+  /** A college community's poster role that came with being an event lead or content creator ambassador, taken back when that ends. */
+  ambassador?: boolean;
 }
 
 export type InstitutionType = "school" | "college" | "university" | "coaching" | "other";
@@ -525,6 +527,8 @@ export interface InstitutionShareDoc {
   commission: number;
   /** 0 on `tickets`. */
   percent: number;
+  /** The version of the console share rule that set `percent`, copied onto its clawbacks. Missing or null: the institution's own `sharePercent` did. */
+  rule?: { id: ObjectId; version: number; scope: ShareRuleScope; value: string } | null;
   /** Signed: a clawback is minus. */
   amount: number;
   month: string;
@@ -551,6 +555,132 @@ export interface InstitutionPayoutDoc {
   note: string | null;
   by: ObjectId;
   paidAt: Date;
+}
+
+/** What a console share rule matches on a purchase: the selling business's module, the business itself, or where it is. */
+export type ShareRuleScope = "module" | "business" | "state" | "city" | "pincode";
+
+/**
+ * One version of a share rule the Ruxstar console sets for every institution: the share of Ruxstar's commission on purchases
+ * matching `scope` and `value`, instead of the institution's own. A change saves a new version under the same `ruleId` and
+ * ends the one before; a removed rule's last version is ended with no new one. Only the `current` version of each rule counts.
+ */
+export interface InstitutionShareRuleDoc {
+  _id: ObjectId;
+  ruleId: ObjectId;
+  /** 1 for the first. */
+  version: number;
+  /** The latest version of a rule that wasn't removed. One per `scope` and `value`. */
+  current: boolean;
+  scope: ShareRuleScope;
+  /** A module name, a business id as hex, a state or city in lower case, or a 6-digit pincode. */
+  value: string;
+  /** `value` as typed, for display. */
+  label: string;
+  /** 0 to 100; 0 shares nothing. */
+  percent: number;
+  /** An inactive rule is skipped, as if it wasn't there. */
+  active: boolean;
+  note: string | null;
+  by: ObjectId;
+  createdAt: Date;
+  /** When a newer version replaced it or the rule was removed. */
+  endedAt: Date | null;
+  endedBy: ObjectId | null;
+  removed: boolean;
+}
+
+export type AmbassadorPosition = "campus_lead" | "community_lead" | "content_creator" | "business_lead" | "event_lead";
+
+/**
+ * A linked student's application to be one of an institution's campus ambassadors, and once Ruxstar approves it their time
+ * in the position. One approved ambassador per position and institution, one position per person, and one open
+ * application per person. `ended` when their student link ended.
+ */
+export interface AmbassadorDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  userId: ObjectId;
+  position: AmbassadorPosition;
+  pitch: string;
+  status: "applied" | "approved" | "rejected" | "withdrawn" | "removed" | "ended";
+  /** Verified representatives who back the application. */
+  endorsements: { userId: ObjectId; at: Date }[];
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+  /** Why Ruxstar turned it down or removed them. */
+  reason: string | null;
+  endedAt: Date | null;
+}
+
+/**
+ * What Ruxstar gives a college when it is verified, one per institution: a QR code opening its college community, a drafted
+ * welcome announcement and an optional poster and reel. Its representatives approve it, which posts the announcement in
+ * the community, or ask for changes.
+ */
+export interface WelcomeKitDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  communityId: ObjectId;
+  /** The college community's page on the website, which the QR code opens. */
+  link: string;
+  /** A PNG in the post media bucket. */
+  qr: { key: string; url: string; width: number };
+  announcement: string;
+  /** A photo the Ruxstar team uploaded with POST /social/media, held by the kit. */
+  poster: PostPhoto | null;
+  /** A link to the reel; video isn't uploaded to Ruxstar. */
+  reelUrl: string | null;
+  /** `draft` while the Ruxstar team prepares it, `ready` for the representatives, `changes` when they asked for changes. */
+  status: "draft" | "ready" | "changes" | "approved";
+  /** The representatives' request for changes. */
+  note: string | null;
+  sentBy: ObjectId | null;
+  sentAt: Date | null;
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+  /** The welcome post in the college community, once approved. */
+  postId: ObjectId | null;
+}
+
+/** Who in an institution issues certificates, like its Department of CSE or Coding Club. Its verified representatives make them. */
+export interface CertificateIssuerDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  name: string;
+  /** Lower case, one per institution. */
+  nameKey: string;
+  logo: PostPhoto | null;
+  createdBy: ObjectId;
+}
+
+/**
+ * A certificate an institution's issuer gave a student who is or was linked to it. Anyone can check it by `credentialId`.
+ * It is on the student's education board, and on their public profile only once they show it.
+ */
+export interface CertificateDoc extends Stamped {
+  _id: ObjectId;
+  /** Unique, like RX-7K2M-9QHD-W4TP. */
+  credentialId: string;
+  institutionId: ObjectId;
+  issuerId: ObjectId;
+  /** The institution's and issuer's names when it was issued, as checks show them. */
+  institutionName: string;
+  issuerName: string;
+  userId: ObjectId;
+  title: string;
+  description: string;
+  /** YYYY-MM-DD. */
+  issuedOn: string;
+  /** A photo of it, uploaded with POST /social/media and held by the certificate. */
+  file: PostPhoto | null;
+  /** On their public profile. */
+  shown: boolean;
+  status: "valid" | "revoked";
+  issuedBy: ObjectId;
+  revokedBy: ObjectId | null;
+  revokedAt: Date | null;
+  revokeReason: string | null;
 }
 
 export type ReportReason = "spam" | "fake" | "abuse" | "undelivered" | "other";
@@ -736,6 +866,13 @@ export type NotificationType =
   | "institution.restored"
   | "institution.rep_revoked"
   | "institution.paid_out"
+  | "institution.ambassador_applied"
+  | "institution.ambassador_approved"
+  | "institution.ambassador_rejected"
+  | "institution.ambassador_removed"
+  | "institution.welcome_kit_ready"
+  | "institution.welcome_kit_changes"
+  | "institution.certificate_issued"
   | "gym.joined"
   | "gym.reminder"
   | "gym.updated"
@@ -770,7 +907,8 @@ export interface NotificationDoc {
    * `clinic_order` a customer's appointment there, and `vendor_salon` and `vendor_clinic` the place's day board for its owner or team.
    * `halls` opens a function hall venue's page, `hall_order` a customer's hall booking, and `vendor_halls` the venue's calendar
    * for its owner or team. `institution` opens an institution's page, and `institution_requests` its students' join requests
-   * for its representatives.
+   * for its representatives, `institution_ambassadors` its ambassador applications and `institution_welcome_kit` its welcome
+   * kit. `console_institution` opens an institution in the Ruxstar console, and `certificates` the student's own certificates.
    * `gym` opens a gym's page, `gym_order` a customer's membership, and `vendor_gym` the gym's desk for its owner or team.
    * `grocery` opens a grocery store's page, `grocery_product` one of its products, `grocery_order` a customer's order, and
    * `vendor_grocery_order` the same order at the store's desk.
@@ -825,6 +963,10 @@ export interface NotificationDoc {
       | "vendor_halls"
       | "institution"
       | "institution_requests"
+      | "institution_ambassadors"
+      | "institution_welcome_kit"
+      | "console_institution"
+      | "certificates"
       | "gym"
       | "gym_order"
       | "vendor_gym"
@@ -3567,6 +3709,21 @@ export class Database {
   }
   get institutionPayouts() {
     return this.db.collection<InstitutionPayoutDoc>("institution_payouts");
+  }
+  get institutionShareRules() {
+    return this.db.collection<InstitutionShareRuleDoc>("institution_share_rules");
+  }
+  get ambassadors() {
+    return this.db.collection<AmbassadorDoc>("institution_ambassadors");
+  }
+  get welcomeKits() {
+    return this.db.collection<WelcomeKitDoc>("welcome_kits");
+  }
+  get certificateIssuers() {
+    return this.db.collection<CertificateIssuerDoc>("certificate_issuers");
+  }
+  get certificates() {
+    return this.db.collection<CertificateDoc>("certificates");
   }
 
   get chatMembers() {

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, ObjectId, type ClientSession, type Collection } from "mongodb";
-import type { Database, InstitutionDoc, InstitutionShareDoc, LedgerEntryDoc } from "../../platform/db.js";
+import type { Database, InstitutionDoc, InstitutionShareDoc, LedgerEntryDoc, ShareRuleScope } from "../../platform/db.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const IST_MS = 330 * 60_000;
@@ -14,7 +14,15 @@ export const monthOf = (at: Date) => new Date(at.getTime() + IST_MS).toISOString
 export const institutionAccount = (id: ObjectId) => `institution:${id.toHexString()}`;
 
 type SourceType = LedgerEntryDoc["source"]["type"];
-type Sale = { _id: ObjectId; customerId: ObjectId; payment?: { paidAt?: Date | null } | null; community?: object | null };
+type Sale = {
+  _id: ObjectId;
+  customerId: ObjectId;
+  payment?: { paidAt?: Date | null } | null;
+  community?: object | null;
+  /** The selling business; a print order names it `shopId`. */
+  businessId?: ObjectId | null;
+  shopId?: ObjectId;
+};
 /** Where each kind of sale is kept; every one names its buyer `customerId`. */
 const SALES: Partial<Record<SourceType, (db: Database) => unknown>> = {
   pod_order: (db) => db.podOrders,
@@ -48,19 +56,59 @@ export const MODULE_OF: Partial<Record<SourceType, string>> = {
 };
 
 /**
- * Who bought it, and when they paid: the gateway's payment line, or the sale's own record of it. Null for tickets to a
- * community's event, which earn no share: the organiser's share already goes to the institution.
+ * Who bought it, from which business, and when they paid: the gateway's payment line, or the sale's own record of it. Null
+ * for tickets to a community's event, which earn no share: the organiser's share already goes to the institution.
  */
-async function purchaseOf(db: Database, source: LedgerEntryDoc["source"]): Promise<{ buyer: ObjectId; at: Date } | null> {
+async function purchaseOf(db: Database, source: LedgerEntryDoc["source"]): Promise<{ buyer: ObjectId; at: Date; businessId: ObjectId | null } | null> {
   const sales = salesOf(db, source.type);
   if (!sales) return null;
   const [sale, payment] = await Promise.all([
-    sales.findOne({ _id: source.id }, { projection: { customerId: 1, payment: 1, community: 1 } }),
+    sales.findOne({ _id: source.id }, { projection: { customerId: 1, payment: 1, community: 1, businessId: 1, shopId: 1 } }),
     db.ledgerEntries.findOne({ txnId: `payment:${source.id.toHexString()}`, accountId: "gateway" }, { projection: { at: 1 } }),
   ]);
   if (sale?.community) return null;
   const at = payment?.at ?? sale?.payment?.paidAt ?? null;
-  return sale && at ? { buyer: sale.customerId, at } : null;
+  return sale && at ? { buyer: sale.customerId, at, businessId: sale.businessId ?? sale.shopId ?? null } : null;
+}
+
+/** Most specific first; the institution's own share after all of them. */
+const PRECEDENCE: ShareRuleScope[] = ["business", "pincode", "city", "state", "module"];
+
+/** How a state or city is matched: lower case, single spaces. */
+export const placeKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * The percent of Ruxstar's commission a purchase shares: the most specific console rule, active at `at`, matching the
+ * selling business, its location or its module, or else the institution's own share. Rules are read as they were at
+ * `at`, the commission's release, so a later scan of the same release decides the same way. Location is the business's,
+ * as its vendor gave it.
+ */
+export async function rateFor(
+  db: Database,
+  institution: Pick<InstitutionDoc, "sharePercent">,
+  sale: { module: string | null; businessId: ObjectId | null },
+  at: Date,
+): Promise<{ percent: number; rule: NonNullable<InstitutionShareDoc["rule"]> | null }> {
+  const business = sale.businessId ? await db.businesses.findOne({ _id: sale.businessId }, { projection: { location: 1 } }) : null;
+  const where = business?.location;
+  const pincode = where?.pincode?.replace(/\D/g, "") ?? "";
+  const wanted: { scope: ShareRuleScope; value: string }[] = [
+    ...(business ? [{ scope: "business" as const, value: business._id.toHexString() }] : []),
+    ...(pincode ? [{ scope: "pincode" as const, value: pincode }] : []),
+    ...(where?.city ? [{ scope: "city" as const, value: placeKey(where.city) }] : []),
+    ...(where?.state ? [{ scope: "state" as const, value: placeKey(where.state) }] : []),
+    ...(sale.module ? [{ scope: "module" as const, value: sale.module }] : []),
+  ];
+  const rules = wanted.length
+    ? await db.institutionShareRules
+        .find({ active: true, createdAt: { $lte: at }, $and: [{ $or: wanted }, { $or: [{ endedAt: null }, { endedAt: { $gt: at } }] }] })
+        .toArray()
+    : [];
+  for (const scope of PRECEDENCE) {
+    const rule = rules.find((r) => r.scope === scope);
+    if (rule) return { percent: rule.percent, rule: { id: rule.ruleId, version: rule.version, scope: rule.scope, value: rule.value } };
+  }
+  return { percent: institution.sharePercent, rule: null };
 }
 
 const verifiedAt = (institution: InstitutionDoc, at: Date) =>
@@ -113,7 +161,8 @@ async function shareRelease(db: Database, entry: LedgerEntryDoc, now: Date): Pro
     .limit(1)
     .next();
   if (!first?.startAt || purchase.at.getTime() >= first.startAt.getTime() + institution.windowDays * DAY_MS) return false;
-  const amount = Math.floor((commission * institution.sharePercent) / 100);
+  const { percent, rule } = await rateFor(db, institution, { module: MODULE_OF[entry.source.type] ?? null, businessId: purchase.businessId }, entry.at);
+  const amount = Math.floor((commission * percent) / 100);
   if (amount <= 0) return false;
   const share: InstitutionShareDoc = {
     _id: id,
@@ -125,7 +174,8 @@ async function shareRelease(db: Database, entry: LedgerEntryDoc, now: Date): Pro
     txnId: entry.txnId,
     purchasedAt: purchase.at,
     commission,
-    percent: institution.sharePercent,
+    percent,
+    rule,
     amount,
     month: monthOf(now),
     at: now,
@@ -313,6 +363,7 @@ export async function statementOf(db: Database, institutionId: ObjectId, month: 
       amount: r.amount,
       commission: r.commission,
       percent: r.percent,
+      rule: r.rule ? { id: r.rule.id.toHexString(), version: r.rule.version, scope: r.rule.scope, value: r.rule.value } : null,
       purchasedAt: r.purchasedAt.toISOString(),
       at: r.at.toISOString(),
       student: withStudents ? { id: r.studentId.toHexString(), name: users.find((u) => u._id.equals(r.studentId))?.name || "Deleted account" } : null,
