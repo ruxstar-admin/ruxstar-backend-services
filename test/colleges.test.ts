@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
+import jsqr from "jsqr";
 import sharp from "sharp";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 // The app first: the modules' order files import each other through it.
 import { signIn, startStack, web, type Stack } from "./helpers.js";
 import { stamp, type BusinessDoc, type NotificationType, type ShopOrderDoc } from "../src/platform/db.js";
-import { qrModules } from "../src/platform/qr.js";
 import { releaseShopShares } from "../src/modules/shop/orders.js";
 import { shopLedger } from "../src/modules/shop/rules.js";
 import { syncCollege } from "../src/modules/social/college-sync.js";
@@ -357,11 +357,15 @@ describe("colleges", () => {
   describe("welcome kit", () => {
     it("is drafted with a QR code when Ruxstar verifies the college, and approving it posts the announcement", async () => {
       const { id, rep, communityId } = await verified();
+      const student = await link(id, rep);
       const kit = (await stack.db.welcomeKits.findOne({ institutionId: new ObjectId(id) }))!;
       expect(kit).toMatchObject({ status: "draft", link: `${stack.app.config.siteUrl}/communities/${communityId}` });
       const png = stack.media.get(kit.qr.key)!;
       expect(png.subarray(1, 4).toString()).toBe("PNG");
       expect(await sharp(png).metadata()).toMatchObject({ format: "png", width: kit.qr.width, height: kit.qr.width });
+      const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      // jsqr is CommonJS: its function is the module and its `default`.
+      expect(jsqr.default(new Uint8ClampedArray(data), info.width, info.height)?.data).toBe(kit.link);
 
       expect((await social("GET", `/institutions/${id}/welcome-kit`, rep.token)).statusCode).toBe(404);
       const draft = (await rux("GET", `/institutions/${id}/welcome-kit`, admin.token)).json().data;
@@ -388,8 +392,12 @@ describe("colleges", () => {
       const approved = (await social("POST", `/institutions/${id}/welcome-kit/approve`, rep.token)).json().data;
       expect(approved).toMatchObject({ status: "approved", decidedBy: { id: rep.userId.toHexString() } });
       const post = (await stack.db.posts.findOne({ _id: new ObjectId(approved.postId) }))!;
-      expect(post).toMatchObject({ communityId: new ObjectId(communityId), authorId: rep.userId, text: announcement, status: "live" });
+      expect(post).toMatchObject({ communityId: new ObjectId(communityId), authorId: rep.userId, text: announcement, status: "live", visibility: "public", announcement: true });
       expect(post.media.map((m) => m.key)).toEqual([withPoster.poster.url.replace("https://media.test/", "")]);
+      await vi.waitFor(async () => expect(await notes(student.userId, "community.announcement")).toMatchObject([{ link: { screen: "post", id: approved.postId } }]));
+      expect(await notes(rep.userId, "community.announcement")).toEqual([]);
+      const listed = (await social("GET", `/communities/${communityId}/announcements`, student.token)).json().data;
+      expect(listed.map((p: { id: string; announcement: boolean }) => [p.id, p.announcement])).toEqual([[approved.postId, true]]);
       expect((await rux("PUT", `/institutions/${id}/welcome-kit`, admin.token, { announcement })).statusCode).toBe(409);
       expect((await social("POST", `/institutions/${id}/welcome-kit/approve`, rep.token)).statusCode).toBe(409);
 
@@ -399,25 +407,6 @@ describe("colleges", () => {
       expect(stack.media.has(posterKey)).toBe(true);
     });
 
-    it("draws QR codes the right size, with finder patterns in three corners", () => {
-      const small = qrModules("https://ruxstar.test/c/1");
-      expect(small.length).toBe(25);
-      const big = qrModules(`https://ruxstar.test/communities/${new ObjectId().toHexString()}?from=poster`);
-      expect(big.length).toBe(37);
-      for (const m of [small, big]) {
-        const n = m.length;
-        for (const [r, c] of [
-          [0, 0],
-          [0, n - 7],
-          [n - 7, 0],
-        ] as const) {
-          expect(m[r]!.slice(c, c + 7).every(Boolean)).toBe(true);
-          expect(m[r + 3]!.slice(c + 2, c + 5).every(Boolean)).toBe(true);
-          expect(m[r + 1]![c + 1]).toBe(false);
-        }
-        expect(m[n - 8]![8]).toBe(true);
-      }
-    });
   });
 
   describe("certificates", () => {

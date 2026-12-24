@@ -22,7 +22,8 @@ import {
 import { placeKey } from "../social/institution-shares.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
-const MODULES: BusinessModule[] = ["pod", "events", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym", "grocery"];
+/** Event tickets earn no share, so there is no rule for them. */
+const MODULES: BusinessModule[] = ["pod", "coaching", "stays", "turf", "shop", "gigs", "salon", "clinic", "halls", "gym", "grocery"];
 const TAKEN = "There is already a rule for that. Change it instead.";
 
 const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.code === 11000;

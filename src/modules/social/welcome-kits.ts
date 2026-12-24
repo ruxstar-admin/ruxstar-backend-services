@@ -11,6 +11,7 @@ import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { qrPng } from "../../platform/qr.js";
 import { notifyInstitution } from "../notifications/notify.js";
+import { notifyAnnouncement, notifyFollowersOfPost } from "../notifications/notify-posts.js";
 import { ChangesBody, WELCOME_TEXT_MAX, WelcomeKitResult } from "./college-contracts.js";
 import { institutionOf, peopleOf, photoView, requireRep } from "./institution-access.js";
 import { InstitutionParams } from "./institution-contracts.js";
@@ -122,7 +123,9 @@ const welcomeKits: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Approve the welcome kit. Verified representatives only.",
-        description: "Posts its announcement, with the poster, in the college community as you. Only a kit waiting for you (`ready`).",
+        description:
+          "Posts its announcement, with the poster, in the college community as you: a public announcement its members are told " +
+          "about (community.announcement). Only a kit waiting for you (`ready`).",
         params: InstitutionParams,
         response: { 200: WelcomeKitResult, ...Errors },
         security,
@@ -140,6 +143,9 @@ const welcomeKits: FastifyPluginAsyncTypebox = async (app) => {
         authorId: me,
         kind: "personal",
         communityId: kit.communityId,
+        visibility: "public",
+        announcement: true,
+        announcedAt: now,
         text: kit.announcement,
         media: kit.poster ? [kit.poster] : [],
         counts: { likes: 0, comments: 0 },
@@ -158,6 +164,15 @@ const welcomeKits: FastifyPluginAsyncTypebox = async (app) => {
         await db().users.updateOne({ _id: me }, { $inc: { "social.posts": 1 } }, { session });
         return after;
       });
+      // After the answer, as for any announcement: the college community's members, then followers not already told.
+      void (async () => {
+        const community = await db().communities.findOne({ _id: kit.communityId }, { projection: { name: 1 } });
+        const hasPhotos = post.media.length > 0;
+        const members = community
+          ? await notifyAnnouncement(db(), app.log, { actor: me, authorId: me, postId: post._id, communityId: kit.communityId, communityName: community.name, text: post.text, hasPhotos })
+          : [];
+        await notifyFollowersOfPost(db(), app.log, { authorId: me, businessId: null, postId: post._id, post, text: post.text, hasPhotos, skip: members });
+      })();
       return ok(request, await kitView(db(), after));
     },
   );
