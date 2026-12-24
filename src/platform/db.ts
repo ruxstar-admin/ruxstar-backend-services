@@ -427,7 +427,8 @@ export type InstitutionStatus = "pending" | "verified" | "rejected" | "suspended
 
 /**
  * A school, college, university or coaching institute's page, asked for by a user and checked by the Ruxstar console. Its
- * linked students' purchases earn it `sharePercent` of Ruxstar's commission for `windowDays` from each student's first link.
+ * linked students' purchases earn it `sharePercent` of Ruxstar's commission for `windowDays` from each student's first link;
+ * event tickets earn none.
  */
 export interface InstitutionDoc extends Stamped {
   _id: ObjectId;
@@ -443,6 +444,13 @@ export interface InstitutionDoc extends Stamped {
   website: string | null;
   /** Affiliation or registration number, as the institution gives it. */
   registrationNo: string | null;
+  /**
+   * The name and city without case, spaces, punctuation or the words "the", "of" and "and", and the registration number
+   * without case, spaces or punctuation: a second institution with either of them waiting, verified or on hold is refused.
+   * Missing on institutions asked for before they were kept, until the startup migration sets them.
+   */
+  matchKey?: string | null;
+  registrationKey?: string | null;
   logo: PostPhoto | null;
   cover: PostPhoto | null;
   status: InstitutionStatus;

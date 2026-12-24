@@ -58,6 +58,9 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // history, shares by source for clawbacks, a month's statement, and payouts newest first.
     db.institutions.createIndex({ status: 1, createdAt: -1, _id: -1 }),
     db.institutions.createIndex({ status: 1, nameKey: 1 }),
+    // Institutions already on Ruxstar, by name and city or by registration number.
+    db.institutions.createIndex({ matchKey: 1, status: 1 }, { partialFilterExpression: { matchKey: { $type: "string" } } }),
+    db.institutions.createIndex({ registrationKey: 1, status: 1 }, { partialFilterExpression: { registrationKey: { $type: "string" } } }),
     db.communities.createIndex({ institutionId: 1 }, { name: "one_college_per_institution", unique: true, partialFilterExpression: { kind: "college" } }),
     db.communities.createIndex({ institutionId: 1, status: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: { institutionId: { $type: "objectId" } } }),
     db.institutionReps.createIndex({ institutionId: 1, userId: 1 }, { unique: true }),

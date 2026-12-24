@@ -197,7 +197,7 @@ export const Earnings = Strict({
     available: Type.Integer({ description: "Paise from closed months and events that have ended, not paid yet" }),
     paidOut: Paise,
   }),
-  sharePercent: Type.Integer({ description: "Its share of Ruxstar's commission, never of the platform fee" }),
+  sharePercent: Type.Integer({ description: "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none." }),
   windowDays: Type.Integer({ description: "Days from a student's first link that their purchases earn a share" }),
   bank: Nullable(Bank),
 });
@@ -207,10 +207,13 @@ export const StatementEntry = Strict({
   id: Type.String(),
   kind: Type.Union([Type.Literal("share"), Type.Literal("clawback"), Type.Literal("tickets")], {
     description:
-      "`share`: its part of Ruxstar's commission on a student's purchase. `clawback` takes back a share after a refund. `tickets`: the " +
-      "organiser's share of a booking for one of its communities' events, available since the event ended",
+      "`share`: its part of Ruxstar's commission on a student's purchase; event tickets earn none, whoever runs the event. `clawback` " +
+      "takes back a share after a refund. `tickets`: the organiser's share of a booking for one of its communities' events, available since the event ended",
   }),
-  module: Type.String({ description: "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets" }),
+  module: Type.String({
+    description:
+      "Where the student bought: pod, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets, and on shares booked on tickets before they stopped earning one",
+  }),
   amount: Type.Integer({ description: "Paise, minus for a clawback" }),
   commission: Type.Integer({ description: "Ruxstar's commission it was worked out from, minus for a refund. On tickets, the commission Ruxstar kept" }),
   percent: Type.Integer({ description: "0 on tickets" }),

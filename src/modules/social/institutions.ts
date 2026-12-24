@@ -16,12 +16,16 @@ import { startClub, viewsOf } from "./communities.js";
 import { CommunityCreate, CommunityList, CommunityResult } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
 import {
+  assertNotOnRuxstar,
   claimPhotos,
   institutionOf,
+  keysOf,
   linksOf,
+  matchKeyOf,
   peopleOf,
   photosNotIn,
   photoView,
+  registrationKeyOf,
   releasePhotos,
   repOf,
   requireRep,
@@ -72,6 +76,10 @@ const tidy = (text: string | undefined | null) => (text ?? "").trim();
 const orNull = (text: string | undefined | null) => tidy(text) || null;
 /** Institutions one person can have waiting for Ruxstar at once. */
 const MAX_PENDING = 3;
+const DUPLICATE =
+  "An institution already on Ruxstar (waiting, verified or on hold, not turned down) with the same name in the same city, ignoring case, " +
+  "spaces, punctuation and the words the, of and and, or with the same registration number, is a CONFLICT: its one detail has `path` " +
+  "body/name or body/registrationNo and `existing: { id, name, status, communityId }`, the institution found.";
 
 export const cardView = (i: InstitutionDoc): InstitutionCard => ({
   id: i._id.toHexString(),
@@ -159,7 +167,8 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Ask for an institution's page. You become its first representative once Ruxstar checks you.",
         description:
           "The page stays hidden until Ruxstar verifies it. Send your designation and proof (an official email, an ID card number or a " +
-          "letter, and photos of it uploaded with POST /social/media); only the Ruxstar team sees the proof. Up to 3 waiting at once.",
+          "letter, and photos of it uploaded with POST /social/media); only the Ruxstar team sees the proof. Up to 3 waiting at once. " +
+          DUPLICATE,
         body: InstitutionCreate,
         response: { 201: InstitutionResult, ...Errors },
         security,
@@ -185,6 +194,8 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         about: tidy(body.about),
         website: orNull(body.website),
         registrationNo: orNull(body.registrationNo),
+        matchKey: matchKeyOf(name, tidy(body.city)),
+        registrationKey: registrationKeyOf(orNull(body.registrationNo)),
         logo: null,
         cover: null,
         status: "pending",
@@ -197,6 +208,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         bank: null,
         ...stamp(now),
       };
+      await assertNotOnRuxstar(db(), doc);
       const rep: InstitutionRepDoc = {
         _id: repId,
         institutionId: id,
@@ -335,7 +347,10 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Change an institution's page. Its verified representatives, or the person who asked for it while it waits.",
-        description: "Changing one Ruxstar turned down sends it back to Ruxstar to check again. Photos come from POST /social/media; null removes one.",
+        description:
+          "Changing one Ruxstar turned down sends it back to Ruxstar to check again. Photos come from POST /social/media; null removes one. " +
+          "A new name, city or registration number, or sending one back, is checked like asking: " +
+          DUPLICATE,
         params: InstitutionParams,
         body: InstitutionPatch,
         response: { 200: InstitutionResult, ...Errors },
@@ -358,6 +373,11 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       if (body.website !== undefined) set.website = orNull(body.website);
       if (body.registrationNo !== undefined) set.registrationNo = orNull(body.registrationNo);
       if (institution.status === "rejected") Object.assign(set, { status: "pending", reason: null });
+      if (body.name !== undefined || body.city !== undefined || body.registrationNo !== undefined || set.status === "pending") {
+        const keys = keysOf({ ...institution, ...set });
+        await assertNotOnRuxstar(db(), keys, institution._id);
+        Object.assign(set, keys);
+      }
       const before = [institution.logo, institution.cover];
       const claimed: PostPhoto[] = [];
       const photo = async (id: string | null, path: string) => {

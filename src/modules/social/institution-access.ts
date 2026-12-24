@@ -11,6 +11,51 @@ export async function institutionOf(db: Database, id: ObjectId): Promise<Institu
 
 export const repOf = (db: Database, institutionId: ObjectId, userId: ObjectId) => db.institutionReps.findOne({ institutionId, userId });
 
+const FILLER = new Set(["the", "of", "and"]);
+const wordsOf = (text: string) =>
+  text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** "The Sri Chaitanya Jr. College", Hyderabad reads the same as "sri chaitanya jr college", HYDERABAD. Null when the name is only filler. */
+export function matchKeyOf(name: string, city: string): string | null {
+  const words = wordsOf(name).filter((w) => !FILLER.has(w));
+  return words.length ? `${words.join("")}|${wordsOf(city).join("")}` : null;
+}
+
+/** "TSBIE-1234" reads the same as "tsbie 1234". */
+export const registrationKeyOf = (registrationNo: string | null) => (registrationNo ? wordsOf(registrationNo).join("") || null : null);
+
+export const keysOf = (i: Pick<InstitutionDoc, "name" | "cityName" | "registrationNo">) => ({
+  matchKey: matchKeyOf(i.name, i.cityName),
+  registrationKey: registrationKeyOf(i.registrationNo),
+});
+
+/**
+ * Refuses a second page for an institution already on Ruxstar, waiting, verified or on hold: the same name in the same city,
+ * or the same registration number. One Ruxstar turned down doesn't count. The CONFLICT's detail names the one found.
+ */
+export async function assertNotOnRuxstar(db: Database, keys: Pick<InstitutionDoc, "matchKey" | "registrationKey">, self: ObjectId | null = null): Promise<void> {
+  const same = [...(keys.matchKey ? [{ matchKey: keys.matchKey }] : []), ...(keys.registrationKey ? [{ registrationKey: keys.registrationKey }] : [])];
+  if (!same.length) return;
+  const found = await db.institutions.findOne(
+    { status: { $in: ["pending", "verified", "suspended"] }, $or: same, ...(self ? { _id: { $ne: self } } : {}) },
+    { projection: { name: 1, status: 1, communityId: 1, matchKey: 1 } },
+  );
+  if (!found) return;
+  const byName = !!keys.matchKey && found.matchKey === keys.matchKey;
+  throw new AppError("CONFLICT", "This institution is already on Ruxstar, or waiting for Ruxstar to check it. Ask its representatives to add you.", [
+    {
+      path: byName ? "body/name" : "body/registrationNo",
+      message: byName ? "Same name and city as an institution on Ruxstar" : "Same registration number as an institution on Ruxstar",
+      existing: { id: found._id.toHexString(), name: found.name, status: found.status, communityId: found.communityId?.toHexString() ?? null },
+    },
+  ]);
+}
+
 /** Verified representatives, who hear about join requests, holds and payouts. */
 export const verifiedReps = (db: Database, institutionId: ObjectId) =>
   db.institutionReps.find({ institutionId, status: "verified" }, { projection: { userId: 1 } }).toArray();

@@ -25,7 +25,7 @@ import {
   type Community,
 } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
-import { canJoinClub, institutionOf, photoView, requireRep, studentPlace } from "./institution-access.js";
+import { canJoinClub, institutionOf, keysOf, photoView, requireRep, studentPlace } from "./institution-access.js";
 import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
@@ -213,15 +213,18 @@ export async function ensureCollegeCommunity(db: Database, institution: Institut
 
 /**
  * Brings communities made before kinds up to date. Runs at every start and is safe to repeat: each community gets its
- * kind, and each verified or on-hold institution without a college community gets one with its admins, members and
- * clubs. Once done, a run finds nothing to change.
+ * kind, each verified or on-hold institution without a college community gets one with its admins, members and clubs,
+ * and each institution gets the keys that find it again by name and city or registration number. Once done, a run finds
+ * nothing to change.
  */
-export async function migrateCommunities(db: Database): Promise<{ kinds: number; colleges: number }> {
+export async function migrateCommunities(db: Database): Promise<{ kinds: number; colleges: number; keys: number }> {
   const clubs = await db.communities.updateMany({ kind: { $exists: false }, institutionId: { $type: "objectId" } }, { $set: { kind: "club" } });
   const general = await db.communities.updateMany({ kind: { $exists: false } }, { $set: { kind: "general", parentId: null } });
   const waiting = await db.institutions.find({ status: { $in: ["verified", "suspended"] }, communityId: { $not: { $type: "objectId" } } }).toArray();
   for (const institution of waiting) await ensureCollegeCommunity(db, institution);
-  return { kinds: clubs.modifiedCount + general.modifiedCount, colleges: waiting.length };
+  const unkeyed = await db.institutions.find({ matchKey: { $exists: false } }, { projection: { name: 1, cityName: 1, registrationNo: 1 } }).toArray();
+  if (unkeyed.length) await db.institutions.bulkWrite(unkeyed.map((i) => ({ updateOne: { filter: { _id: i._id }, update: { $set: keysOf(i) } } })));
+  return { kinds: clubs.modifiedCount + general.modifiedCount, colleges: waiting.length, keys: unkeyed.length };
 }
 
 const liveCommunity = async (db: Database, id: ObjectId) => {

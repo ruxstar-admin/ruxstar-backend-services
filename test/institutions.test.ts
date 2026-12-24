@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // The app first: the modules' order files import each other through it.
 import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
-import { stamp, type NotificationType, type ShopOrderDoc, type TurfBookingDoc } from "../src/platform/db.js";
+import { stamp, type EventOrderDoc, type NotificationType, type ShopOrderDoc, type TurfBookingDoc } from "../src/platform/db.js";
 import { forgetStats } from "../src/modules/ruxstar/stats.js";
 import { releaseShopShares } from "../src/modules/shop/orders.js";
 import { shopLedger } from "../src/modules/shop/rules.js";
@@ -37,6 +37,7 @@ describe("institutions", () => {
       db.ledgerEntries.deleteMany({}),
       db.shopOrders.deleteMany({}),
       db.turfBookings.deleteMany({}),
+      db.eventOrders.deleteMany({}),
       db.communities.deleteMany({}),
       db.communityMembers.deleteMany({}),
       db.postMedia.deleteMany({}),
@@ -221,6 +222,42 @@ describe("institutions", () => {
 
       const audit = await stack.db.auditLogs.find({ "target.id": new ObjectId(made.id) }).toArray();
       expect(audit.map((a) => a.action).sort()).toEqual(["institution.reject", "institution.verify"]);
+    });
+
+    it("refuses a second page for an institution on Ruxstar by name and city or registration number, but not for one turned down", async () => {
+      const first = await ask(await signIn(stack), { registrationNo: "TSBIE-1234" });
+      const other = await signIn(stack);
+      const twin = (overrides: object) => social("POST", "/institutions", other.token, { ...page, ...overrides });
+
+      const sameName = await twin({ name: "  The Sri-Chaitanya junior   college. ", city: " HYDERABAD" });
+      expect(sameName.statusCode).toBe(409);
+      expect(sameName.json().error).toMatchObject({
+        code: "CONFLICT",
+        details: [{ path: "body/name", existing: { id: first.id, name: page.name, status: "pending", communityId: null } }],
+      });
+      const sameNumber = await twin({ name: "Chaitanya Degree College", city: "Guntur", registrationNo: "tsbie 1234" });
+      expect(sameNumber.json().error.details).toMatchObject([{ path: "body/registrationNo", existing: { id: first.id } }]);
+
+      expect((await rux("POST", `/institutions/${first.id}/verify`, admin.token)).statusCode).toBe(200);
+      const verifiedOne = (await twin({})).json().error.details[0].existing;
+      expect(verifiedOne).toMatchObject({ id: first.id, status: "verified", communityId: expect.stringMatching(/^[a-f0-9]{24}$/) });
+      await rux("POST", `/institutions/${first.id}/suspend`, admin.token, { reason: "Checking complaints." });
+      expect((await twin({})).json().error.details[0].existing.status).toBe("suspended");
+
+      // Another city is another institution, until a change makes it the same one.
+      const elsewhere = await ask(other, { city: "Vijayawada" });
+      const moved = await social("PATCH", `/institutions/${elsewhere.id}`, other.token, { city: "hyderabad" });
+      expect(moved.json().error.details).toMatchObject([{ path: "body/name", existing: { id: first.id } }]);
+      expect((await social("PATCH", `/institutions/${elsewhere.id}`, other.token, { registrationNo: "TSBIE 1234" })).statusCode).toBe(409);
+      expect((await social("PATCH", `/institutions/${elsewhere.id}`, other.token, { name: page.name, about: "Vijayawada campus." })).statusCode).toBe(200);
+
+      // One Ruxstar turned down blocks no one, but can't come back while another is on Ruxstar.
+      const firstAsker = await signIn(stack);
+      const turnedDown = await ask(firstAsker, { name: "Narayana Junior College", registrationNo: "TSBIE-9999" });
+      await rux("POST", `/institutions/${turnedDown.id}/reject`, admin.token, { reason: "No proof." });
+      const fresh = await ask(await signIn(stack), { name: "Narayana Junior College", registrationNo: "TSBIE-9999" });
+      const sentBack = await social("PATCH", `/institutions/${turnedDown.id}`, firstAsker.token, { about: "Here is the proof." });
+      expect(sentBack.json().error.details).toMatchObject([{ path: "body/name", existing: { id: fresh.id, status: "pending" } }]);
     });
 
     it("lets Ruxstar put a verified institution on hold and lift it", async () => {
@@ -670,11 +707,13 @@ describe("institutions", () => {
       await stack.db.communityMembers.deleteMany({ communityId: { $in: colleges.map((c) => c._id) } });
       await stack.db.communities.deleteMany({ kind: "college" });
       await stack.db.communities.updateMany({}, { $unset: { kind: "", parentId: "" } });
-      await stack.db.institutions.updateMany({}, { $unset: { communityId: "" } });
+      await stack.db.institutions.updateMany({}, { $unset: { communityId: "", matchKey: "", registrationKey: "" } });
       expect((await social("GET", `/communities/${club.id}`)).json().data).toMatchObject({ kind: "club", parent: null });
       expect((await social("GET", `/communities/${general.id}`)).json().data).toMatchObject({ kind: "general" });
 
-      expect(await migrateCommunities(stack.db)).toEqual({ kinds: 2, colleges: 2 });
+      expect(await migrateCommunities(stack.db)).toEqual({ kinds: 2, colleges: 2, keys: 2 });
+      const again = await social("POST", "/institutions", (await signIn(stack)).token, { ...page, name: "narayana junior college" });
+      expect(again.json().error.details[0]).toMatchObject({ existing: { id: held.id, status: "suspended" } });
       const [collegeA, collegeHeld] = [await collegeOf(a.id), await collegeOf(held.id)];
       expect(await roles(collegeA._id)).toEqual({ [hex(a.rep)]: "admin", [hex(student)]: "member" });
       expect(collegeA.memberCount).toBe(2);
@@ -683,7 +722,7 @@ describe("institutions", () => {
       expect(await stack.db.communities.findOne({ _id: new ObjectId(general.id) })).toMatchObject({ kind: "general", parentId: null });
       expect((await stack.db.institutions.findOne({ _id: new ObjectId(a.id) }))!.communityId).toEqual(collegeA._id);
 
-      expect(await migrateCommunities(stack.db)).toEqual({ kinds: 0, colleges: 0 });
+      expect(await migrateCommunities(stack.db)).toEqual({ kinds: 0, colleges: 0, keys: 0 });
       expect(await stack.db.communities.countDocuments({ kind: "college" })).toBe(2);
       expect(await countOf(collegeA._id)).toBe(2);
     });
@@ -757,6 +796,27 @@ describe("institutions", () => {
 
       await shopOrder(student.userId, new Date());
       expect((await run()).shares).toBe(1);
+    });
+
+    it("shares nothing on event tickets a linked student buys, whether a business or a community runs the event", async () => {
+      const { id, rep } = await verified();
+      const student = await link(id, rep);
+      /** A paid ticket order, released with ₹100 commission, as the events module leaves it. */
+      const tickets = async (host: { businessId: ObjectId | null; community: object | null }) => {
+        const _id = new ObjectId();
+        const paidAt = new Date();
+        await stack.db.eventOrders.insertOne({ _id, orderNo: ++orderNo, customerId: student.userId, ...host, payment: { paidAt }, ...stamp(paidAt) } as unknown as EventOrderDoc);
+        const txnId = `release:${_id.toHexString()}`;
+        const source = { type: "event_order" as const, id: _id };
+        await stack.db.ledgerEntries.insertOne({ txnId, kind: "release", accountId: "ruxstar", bucket: "withdrawable", signedPaise: 10_500, commission: 10_000, source, at: paidAt });
+      };
+      await tickets({ businessId: new ObjectId(), community: null });
+      await tickets({ businessId: null, community: { id: new ObjectId(), kind: "college", institutionId: new ObjectId(id) } });
+      await shopOrder(student.userId, new Date());
+
+      expect(await run()).toEqual({ shares: 1, clawbacks: 0, closed: 0 });
+      const shares = await stack.db.institutionShares.find({}).toArray();
+      expect(shares.map((s) => s.source.type)).toEqual(["shop_order"]);
     });
 
     it("follows the share and window Ruxstar sets for each institution", async () => {

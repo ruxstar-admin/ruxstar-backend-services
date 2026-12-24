@@ -14,11 +14,13 @@ export const monthOf = (at: Date) => new Date(at.getTime() + IST_MS).toISOString
 export const institutionAccount = (id: ObjectId) => `institution:${id.toHexString()}`;
 
 type SourceType = LedgerEntryDoc["source"]["type"];
-type Sale = { _id: ObjectId; customerId: ObjectId; payment?: { paidAt?: Date | null } | null; community?: object | null };
-/** Where each kind of sale is kept; every one names its buyer `customerId`. */
+type Sale = { _id: ObjectId; customerId: ObjectId; payment?: { paidAt?: Date | null } | null };
+/**
+ * Where each kind of sale that earns a share is kept; every one names its buyer `customerId`. Event tickets earn none,
+ * whoever runs the event: a community's pay the organiser's share to its institution instead.
+ */
 const SALES: Partial<Record<SourceType, (db: Database) => unknown>> = {
   pod_order: (db) => db.podOrders,
-  event_order: (db) => db.eventOrders,
   coaching_order: (db) => db.coachingOrders,
   turf_booking: (db) => db.turfBookings,
   stay_reservation: (db) => db.staysReservations,
@@ -32,6 +34,7 @@ const SALES: Partial<Record<SourceType, (db: Database) => unknown>> = {
 };
 const salesOf = (db: Database, type: SourceType) => (SALES[type]?.(db) as Collection<Sale> | undefined) ?? null;
 
+/** `events` names ticket earnings, and shares booked on tickets before they stopped earning one. */
 export const MODULE_OF: Partial<Record<SourceType, string>> = {
   pod_order: "pod",
   event_order: "events",
@@ -47,18 +50,14 @@ export const MODULE_OF: Partial<Record<SourceType, string>> = {
   grocery_order: "grocery",
 };
 
-/**
- * Who bought it, and when they paid: the gateway's payment line, or the sale's own record of it. Null for tickets to a
- * community's event, which earn no share: the organiser's share already goes to the institution.
- */
+/** Who bought it, and when they paid: the gateway's payment line, or the sale's own record of it. Null for sales that earn no share. */
 async function purchaseOf(db: Database, source: LedgerEntryDoc["source"]): Promise<{ buyer: ObjectId; at: Date } | null> {
   const sales = salesOf(db, source.type);
   if (!sales) return null;
   const [sale, payment] = await Promise.all([
-    sales.findOne({ _id: source.id }, { projection: { customerId: 1, payment: 1, community: 1 } }),
+    sales.findOne({ _id: source.id }, { projection: { customerId: 1, payment: 1 } }),
     db.ledgerEntries.findOne({ txnId: `payment:${source.id.toHexString()}`, accountId: "gateway" }, { projection: { at: 1 } }),
   ]);
-  if (sale?.community) return null;
   const at = payment?.at ?? sale?.payment?.paidAt ?? null;
   return sale && at ? { buyer: sale.customerId, at } : null;
 }

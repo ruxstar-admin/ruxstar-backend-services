@@ -34850,7 +34850,7 @@
         "tags": [
           "social"
         ],
-        "description": "The page stays hidden until Ruxstar verifies it. Send your designation and proof (an official email, an ID card number or a letter, and photos of it uploaded with POST /social/media); only the Ruxstar team sees the proof. Up to 3 waiting at once.",
+        "description": "The page stays hidden until Ruxstar verifies it. Send your designation and proof (an official email, an ID card number or a letter, and photos of it uploaded with POST /social/media); only the Ruxstar team sees the proof. Up to 3 waiting at once. An institution already on Ruxstar (waiting, verified or on hold, not turned down) with the same name in the same city, ignoring case, spaces, punctuation and the words the, of and and, or with the same registration number, is a CONFLICT: its one detail has `path` body/name or body/registrationNo and `existing: { id, name, status, communityId }`, the institution found.",
         "requestBody": {
           "required": true,
           "content": {
@@ -37025,7 +37025,7 @@
         "tags": [
           "social"
         ],
-        "description": "Changing one Ruxstar turned down sends it back to Ruxstar to check again. Photos come from POST /social/media; null removes one.",
+        "description": "Changing one Ruxstar turned down sends it back to Ruxstar to check again. Photos come from POST /social/media; null removes one. A new name, city or registration number, or sending one back, is checked like asking: An institution already on Ruxstar (waiting, verified or on hold, not turned down) with the same name in the same city, ignoring case, spaces, punctuation and the words the, of and and, or with the same registration number, is a CONFLICT: its one detail has `path` body/name or body/registrationNo and `existing: { id, name, status, communityId }`, the institution found.",
         "requestBody": {
           "required": true,
           "content": {
@@ -41384,7 +41384,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -41567,7 +41567,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -41981,11 +41981,11 @@
                                     ]
                                   }
                                 ],
-                                "description": "`share`: its part of Ruxstar's commission on a student's purchase. `clawback` takes back a share after a refund. `tickets`: the organiser's share of a booking for one of its communities' events, available since the event ended"
+                                "description": "`share`: its part of Ruxstar's commission on a student's purchase; event tickets earn none, whoever runs the event. `clawback` takes back a share after a refund. `tickets`: the organiser's share of a booking for one of its communities' events, available since the event ended"
                               },
                               "module": {
                                 "type": "string",
-                                "description": "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets"
+                                "description": "Where the student bought: pod, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets, and on shares booked on tickets before they stopped earning one"
                               },
                               "amount": {
                                 "type": "integer",
@@ -452840,7 +452840,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -453636,7 +453636,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -454453,7 +454453,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -455270,7 +455270,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -456066,7 +456066,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -456886,7 +456886,7 @@
                         },
                         "sharePercent": {
                           "type": "integer",
-                          "description": "Its share of Ruxstar's commission, never of the platform fee"
+                          "description": "Its share of Ruxstar's commission, never of the platform fee. Event tickets earn none."
                         },
                         "windowDays": {
                           "type": "integer",
@@ -457630,11 +457630,11 @@
                                     ]
                                   }
                                 ],
-                                "description": "`share`: its part of Ruxstar's commission on a student's purchase. `clawback` takes back a share after a refund. `tickets`: the organiser's share of a booking for one of its communities' events, available since the event ended"
+                                "description": "`share`: its part of Ruxstar's commission on a student's purchase; event tickets earn none, whoever runs the event. `clawback` takes back a share after a refund. `tickets`: the organiser's share of a booking for one of its communities' events, available since the event ended"
                               },
                               "module": {
                                 "type": "string",
-                                "description": "Where the student bought: pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets"
+                                "description": "Where the student bought: pod, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery. `events` for tickets, and on shares booked on tickets before they stopped earning one"
                               },
                               "amount": {
                                 "type": "integer",
