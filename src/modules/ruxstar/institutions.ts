@@ -38,6 +38,7 @@ import {
 } from "../social/institution-contracts.js";
 import { balancesOf, institutionAccount, runInstitutionShares, statementMonths, statementOf } from "../social/institution-shares.js";
 import { cardView, institutionView, repViews } from "../social/institutions.js";
+import { ensureWelcomeKit } from "../social/welcome-kits.js";
 import { Page } from "../social/contracts.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -219,7 +220,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Verify a waiting institution: it becomes public, takes students and earns a share",
         description:
           "Its representatives are checked one by one in the representatives queue. Its college community is made, with its verified " +
-          "representatives as admins and linked students as members. Audited; the person who asked is told.",
+          "representatives as admins and linked students as members, and its welcome kit drafted. Audited; the person who asked is told.",
         params: InstitutionParams,
         response: { 200: ConsoleInstitutionResult, ...Errors },
         security,
@@ -228,6 +229,8 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const verified = await move(request, request.params.id, ["pending"], "verified", null, "institution.verify");
       const after = await collegeFor(verified);
+      // Logged, not returned: the console makes the kit on first look if this failed.
+      await ensureWelcomeKit(app, db(), after).catch((err: unknown) => app.log.error({ err: (err as Error).message, institutionId: after._id.toHexString() }, "Welcome kit not made"));
       await notifyInstitution(db(), app.log, {
         actor: request.auth!.userId,
         type: "institution.verified",

@@ -32,6 +32,7 @@ import coupons from "./coupons.js";
 import events from "./events.js";
 import institutions from "./institutions.js";
 import kycReview from "./kyc.js";
+import collegesConsole from "./colleges.js";
 import shareRules from "./share-rules.js";
 import orderProblems from "./order-problems.js";
 import payouts from "./payouts.js";
@@ -109,6 +110,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(gigs);
   await app.register(institutions);
   await app.register(shareRules);
+  await app.register(collegesConsole);
   await app.register(apptConsole("salon"));
   await app.register(apptConsole("clinic"));
   await app.register(hallsConsole);

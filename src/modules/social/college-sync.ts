@@ -1,6 +1,15 @@
 import type { FastifyBaseLogger } from "fastify";
 import { MongoBulkWriteError, MongoServerError, ObjectId, type AnyBulkWriteOperation, type Filter, type WithId } from "mongodb";
-import { stamp, type CommunityDoc, type CommunityKind, type CommunityMemberDoc, type Database, type InstitutionDoc, type InstitutionStudentDoc } from "../../platform/db.js";
+import {
+  stamp,
+  type AmbassadorPosition,
+  type CommunityDoc,
+  type CommunityKind,
+  type CommunityMemberDoc,
+  type Database,
+  type InstitutionDoc,
+  type InstitutionStudentDoc,
+} from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 import { notifyInstitution } from "../notifications/notify.js";
 import { verifiedReps } from "./institution-access.js";
@@ -35,10 +44,14 @@ const recount = async (db: Database, communityId: ObjectId) => {
   await db.communities.updateOne({ _id: communityId }, { $set: { memberCount } });
 };
 
+/** Ambassadors in these positions post in the college community and run its events. */
+export const POSTER_POSITIONS: AmbassadorPosition[] = ["event_lead", "content_creator"];
+
 /**
  * Brings one person's place in the institution's college community and clubs in line with their links to it: a verified
- * representative is an admin, a linked student a member (a poster stays one), anyone else is out. Someone who is neither
- * leaves its clubs too, except clubs they run: a club keeps at least one admin.
+ * representative is an admin, a linked student a member (a poster stays one, and an event lead or content creator
+ * ambassador is one), anyone else is out. Someone no longer a linked student stops being its ambassador. Someone who is
+ * neither leaves its clubs too, except clubs they run: a club keeps at least one admin.
  */
 export async function syncPerson(db: Database, institutionId: ObjectId, userId: ObjectId): Promise<void> {
   const [rep, student, college] = await Promise.all([
@@ -46,13 +59,22 @@ export async function syncPerson(db: Database, institutionId: ObjectId, userId: 
     db.institutionStudents.findOne({ institutionId, userId, status: "active" }, { projection: { startAt: 1 } }),
     collegeOf(db, institutionId),
   ]);
+  if (!student) {
+    const now = new Date();
+    await db.ambassadors.updateMany({ institutionId, userId, status: { $in: ["applied", "approved"] } }, { $set: { status: "ended", endedAt: now, updatedAt: now } });
+  }
   if (college) {
     const row = { communityId: college._id, userId };
     if (rep) {
-      await db.communityMembers.updateOne(row, { $set: { role: "admin" }, $setOnInsert: { joinedAt: new Date() } }, { upsert: true }).catch(ignoreDuplicate);
+      await db.communityMembers
+        .updateOne(row, { $set: { role: "admin" }, $unset: { ambassador: "" }, $setOnInsert: { joinedAt: new Date() } }, { upsert: true })
+        .catch(ignoreDuplicate);
     } else if (student) {
       await db.communityMembers.updateOne({ ...row, role: "admin" }, { $set: { role: "member" } });
       await db.communityMembers.updateOne(row, { $setOnInsert: { role: "member", joinedAt: student.startAt ?? new Date() } }, { upsert: true }).catch(ignoreDuplicate);
+      const posts = await db.ambassadors.findOne({ institutionId, userId, status: "approved", position: { $in: POSTER_POSITIONS } }, { projection: { _id: 1 } });
+      if (posts) await db.communityMembers.updateOne({ ...row, role: "member" }, { $set: { role: "poster", ambassador: true } });
+      else await db.communityMembers.updateOne({ ...row, ambassador: true }, { $set: { role: "member" }, $unset: { ambassador: "" } });
     } else {
       await db.communityMembers.deleteOne(row);
     }
@@ -88,6 +110,10 @@ export async function syncCollege(db: Database, college: WithId<CommunityDoc>, i
       })),
   ];
   if (writes.length) await db.communityMembers.bulkWrite(writes, { ordered: false }).catch(ignoreDuplicate);
+  const posters = await db.ambassadors.find({ institutionId, status: "approved", position: { $in: POSTER_POSITIONS } }, { projection: { userId: 1 } }).toArray();
+  const ids = posters.map((a) => a.userId);
+  await db.communityMembers.updateMany({ communityId, ambassador: true, userId: { $nin: ids } }, { $set: { role: "member" }, $unset: { ambassador: "" } });
+  await db.communityMembers.updateMany({ communityId, role: "member", userId: { $in: ids } }, { $set: { role: "poster", ambassador: true } });
   await recount(db, communityId);
 }
 
