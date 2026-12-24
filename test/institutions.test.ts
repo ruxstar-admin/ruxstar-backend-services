@@ -444,6 +444,38 @@ describe("institutions", () => {
       expect(history[1]!.endAt).toBeInstanceOf(Date);
     });
 
+    it("are listed for representatives, linked now or before, and found by part of their name, username or roll number", async () => {
+      const { id, rep } = await verified();
+      const named = async (name: string, username: string, rollNo: string) => {
+        const who = await signIn(stack);
+        await stack.db.users.updateOne({ _id: who.userId }, { $set: { name, username: `${username}${Date.now().toString(36)}` } });
+        const asked = (await social("POST", `/institutions/${id}/join`, who.token, { rollNo })).json().data;
+        return { who, asked };
+      };
+      const asha = await named("Asha Reddy", "asha.r", "21B81A0501");
+      const ravi = await named("Ravi Kumar", "ravik", "21B81A0777");
+      const meera = await named("Meera (A+) Rao", "meera", "22CS0042");
+      for (const s of [asha, ravi, meera]) await social("POST", `/institutions/${id}/requests/${s.asked.id}/approve`, rep.token);
+      await social("POST", `/institutions/${id}/leave`, ravi.who.token);
+      const waiting = await named("Kiran Reddy", "kiran", "23EE0100");
+
+      const ids = async (url: string) => (await social("GET", url, rep.token)).json().data.map((l: { user: { id: string } }) => l.user.id).sort();
+      const of = (...people: { who: User }[]) => people.map((p) => p.who.userId.toHexString()).sort();
+      expect(await ids(`/institutions/${id}/students`)).toEqual(of(asha, meera));
+      expect(await ids(`/institutions/${id}/students?status=active`)).toEqual(of(asha, meera));
+      expect(await ids(`/institutions/${id}/students?status=ended`)).toEqual(of(ravi));
+      expect(await ids(`/institutions/${id}/students?status=all`)).toEqual(of(asha, ravi, meera));
+      expect(await ids(`/institutions/${id}/students?status=all&q=REDDY`)).toEqual(of(asha));
+      expect(await ids(`/institutions/${id}/students?status=all&q=ravik`)).toEqual(of(ravi));
+      expect(await ids(`/institutions/${id}/students?q=ravik`)).toEqual([]);
+      expect(await ids(`/institutions/${id}/students?q=a0501`)).toEqual(of(asha));
+      expect(await ids(`/institutions/${id}/students?q=(A%2B)`)).toEqual(of(meera));
+      expect(await ids(`/institutions/${id}/students?q=.*`)).toEqual([]);
+      expect(await ids(`/institutions/${id}/requests?q=reddy`)).toEqual(of(waiting));
+      expect((await social("GET", `/institutions/${id}/students?status=requested`, rep.token)).statusCode).toBe(400);
+      expect((await social("GET", `/institutions/${id}/students?status=ended`, asha.who.token)).statusCode).toBe(403);
+    });
+
     it("see their turned-down request until they ask again", async () => {
       const { id, rep } = await verified();
       const student = await signIn(stack);
@@ -739,6 +771,11 @@ describe("institutions", () => {
         const handed = await heads([hex(second)]);
         expect(handed.statusCode).toBe(200);
         expect(handed.json().data).toMatchObject([{ id: hex(second), role: "admin" }]);
+        const listed = await social("GET", `/communities/${club.id}/heads`);
+        expect(listed.statusCode).toBe(200);
+        expect(listed.json().data).toEqual(handed.json().data);
+        expect((await social("GET", `/communities/${club.id}/heads`, outsider.token)).json().data).toMatchObject([{ id: hex(second) }]);
+        expect((await social("GET", `/communities/${college._id}/heads`)).json().error.code).toBe("NOT_FOUND");
         expect(await roles(club.id)).toEqual({ [hex(first)]: "member", [hex(second)]: "admin" });
         expect(await countOf(club.id)).toBe(2);
         expect(await links(second.userId, "community.club_head")).toEqual([{ screen: "community", id: club.id }]);

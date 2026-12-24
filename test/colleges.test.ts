@@ -317,7 +317,9 @@ describe("colleges", () => {
       expect((await social("GET", `/institutions/${id}/ambassadors`)).json().data).toHaveLength(2);
       const name = (await stack.db.institutions.findOne({ _id: new ObjectId(id) }))!.name;
       expect((await profile(lead)).ambassador).toEqual({ position: "event_lead", college: { id, name, communityId } });
+      expect((await call("/v1/account")("GET", "/me", lead.token)).json().data.ambassador).toEqual({ position: "event_lead", college: { id, name, communityId } });
       expect((await profile(outsider)).ambassador).toBeNull();
+      expect((await rux("POST", `/ambassadors/${second.id}/remove`, admin.token, { reason: "Nope" })).statusCode).toBe(400);
       expect((await rux("GET", `/ambassadors?status=approved&institutionId=${id}`, admin.token)).json().data).toHaveLength(2);
     });
 
@@ -450,6 +452,10 @@ describe("colleges", () => {
       expect((await social("PATCH", `/me/certificates/${certificate.id}`, former.token, { shown: true })).statusCode).toBe(404);
       expect((await social("PATCH", `/me/certificates/${certificate.id}`, student.token, { shown: true })).json().data.shown).toBe(true);
       expect((await profile(student)).certificates).toMatchObject([{ credentialId: certificate.credentialId, title: "Hackathon winner" }]);
+      const me = (await call("/v1/account")("GET", "/me", student.token)).json().data;
+      expect(me).toMatchObject({ id: student.userId.toHexString(), ambassador: null });
+      expect(me.certificates).toEqual((await profile(student)).certificates);
+      expect((await call("/v1/account")("GET", "/me", former.token)).json().data.certificates).toEqual([]);
 
       const check = await social("GET", `/certificates/verify/${certificate.credentialId.toLowerCase()}`);
       expect(check.statusCode).toBe(200);
@@ -457,6 +463,7 @@ describe("colleges", () => {
       expect((await social("GET", "/certificates/verify/RX-0000-0000-0000")).statusCode).toBe(404);
 
       expect((await social("POST", `/institutions/${id}/certificates/${certificate.id}/revoke`, student.token, { reason: "Issued by mistake." })).statusCode).toBe(403);
+      expect((await social("POST", `/institutions/${id}/certificates/${certificate.id}/revoke`, rep.token, { reason: "Oops" })).statusCode).toBe(400);
       const revoked = await social("POST", `/institutions/${id}/certificates/${certificate.id}/revoke`, rep.token, { reason: "Issued by mistake." });
       expect(revoked.json().data).toMatchObject({ status: "revoked", revokeReason: "Issued by mistake." });
       expect((await social("POST", `/institutions/${id}/certificates/${certificate.id}/revoke`, rep.token, { reason: "Again." })).statusCode).toBe(409);

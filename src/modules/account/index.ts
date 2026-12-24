@@ -136,6 +136,12 @@ const view = (user: UserDoc): User => ({
   createdAt: user.createdAt.toISOString(),
 });
 
+/** The signed-in user, with their ambassador position and shown certificates as on their public profile. */
+async function meView(db: Database, user: UserDoc) {
+  const [ambassador, certificates] = await Promise.all([profileAmbassador(db, user._id), shownCertificates(db, user._id)]);
+  return { ...view(user), ambassador, certificates };
+}
+
 const publicView = (user: UserDoc): PublicProfile => ({
   id: user._id.toHexString(),
   name: user.name ?? "",
@@ -565,9 +571,10 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
       schema: { tags: ["account"], summary: "The signed-in user", response: { 200: MeResult, ...Errors }, security: [{ bearer: [] }, { cookie: [] }] },
     },
     async (request) => {
-      const user = await requireDatabase(app.db).users.findOne({ _id: request.auth!.userId }, { projection: WITHOUT_PASSWORDS });
+      const db = requireDatabase(app.db);
+      const user = await db.users.findOne({ _id: request.auth!.userId }, { projection: WITHOUT_PASSWORDS });
       if (!user) throw new AppError("UNAUTHENTICATED");
-      return ok(request, view(user));
+      return ok(request, await meView(db, user));
     },
   );
 
@@ -627,7 +634,7 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
           throw err;
         });
       if (!user) throw new AppError("UNAUTHENTICATED");
-      return ok(request, view(user));
+      return ok(request, await meView(db, user));
     },
   );
 
@@ -664,7 +671,7 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
         throw new AppError("UNAUTHENTICATED");
       }
       if (before.avatarKey) await app.photos.remove(before.avatarKey);
-      return ok(request, view({ ...before, avatar: url, avatarKey: key, updatedAt: now }));
+      return ok(request, await meView(db, { ...before, avatar: url, avatarKey: key, updatedAt: now }));
     },
   );
 
@@ -690,7 +697,7 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
       );
       if (!before) throw new AppError("UNAUTHENTICATED");
       if (before.avatarKey) await app.photos.remove(before.avatarKey);
-      return ok(request, view({ ...before, avatar: null, avatarKey: null, updatedAt: now }));
+      return ok(request, await meView(db, { ...before, avatar: null, avatarKey: null, updatedAt: now }));
     },
   );
 
@@ -814,7 +821,7 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
       const user = await d.db.users.findOne({ _id: request.auth!.userId }, { projection: WITHOUT_PASSWORDS });
       if (!user) throw new AppError("UNAUTHENTICATED");
       if (!user.email) throw noEmail();
-      if (user.emailVerified) return ok(request, view(user));
+      if (user.emailVerified) return ok(request, await meView(d.db, user));
       const { verificationToken } = await checkCode(d, emailTarget(user), "email", request.body.code).catch((err: unknown) => {
         if (err instanceof AppError && err.code === "OTP_INVALID") {
           throw new AppError("OTP_INVALID", "That code is not right. Check the email and try again.", err.details);
@@ -835,7 +842,7 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
           throw err;
         });
       if (!verified) throw new AppError("CONFLICT", "Your email changed. Ask for a new code.");
-      return ok(request, view(verified));
+      return ok(request, await meView(d.db, verified));
     },
   );
 

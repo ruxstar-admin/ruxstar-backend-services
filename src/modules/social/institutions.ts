@@ -1,4 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyRequest } from "fastify";
 import { MongoServerError, ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
@@ -54,10 +55,12 @@ import {
   RepList,
   RepProof,
   RepResult,
+  RequestListQuery,
   Statement,
   StatementMonthList,
   StudentLinkList,
   StudentLinkResult,
+  StudentListQuery,
   type Institution,
   type InstitutionCard,
   type Rep,
@@ -669,27 +672,73 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  const repList = (status: "requested" | "active", summary: string) =>
-    app.get(
-      `/institutions/:id/${status === "requested" ? "requests" : "students"}`,
-      {
-        preHandler: requireAuth,
-        schema: { tags: ["social"], summary, params: InstitutionParams, querystring: Page, response: { 200: StudentLinkList, ...Errors }, security },
+  /**
+   * The institution's links of these statuses, newest request first, for its representatives. `q` matches part of the
+   * student's name or username, or of the roll number they gave, ignoring case.
+   */
+  async function linkList(request: FastifyRequest, statuses: InstitutionStudentDoc["status"][]) {
+    // `params` and `query` are checked by the route schemas.
+    const params = request.params as { id: string };
+    const query = request.query as { cursor?: string; limit?: number; q?: string };
+    const institution = await institutionOf(db(), idOf(params.id));
+    await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
+    const filter: Filter<InstitutionStudentDoc> = { institutionId: institution._id, status: statuses.length === 1 ? statuses[0]! : { $in: statuses } };
+    const q = query.q?.trim();
+    if (q) {
+      const pattern = { $regex: escapeRegex(q), $options: "i" };
+      const linked = await db().institutionStudents.distinct("userId", filter);
+      const people = linked.length
+        ? await db().users.find({ _id: { $in: linked }, $or: [{ name: pattern }, { username: pattern }] }, { projection: { _id: 1 } }).toArray()
+        : [];
+      filter.$or = [{ userId: { $in: people.map((p) => p._id) } }, { rollNo: pattern }];
+    }
+    const { items, nextCursor } = await findPage(db().institutionStudents, {
+      filter,
+      sortField: "requestedAt",
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+    return page(request, await linkViews(db(), items), nextCursor);
+  }
+
+  app.get(
+    "/institutions/:id/requests",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Students waiting for an answer, newest first. Verified representatives only.",
+        description: "`q` finds them by part of their name, username or roll number, in any case.",
+        params: InstitutionParams,
+        querystring: RequestListQuery,
+        response: { 200: StudentLinkList, ...Errors },
+        security,
       },
-      async (request) => {
-        const institution = await institutionOf(db(), idOf(request.params.id));
-        await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
-        const { items, nextCursor } = await findPage(db().institutionStudents, {
-          filter: { institutionId: institution._id, status },
-          sortField: "requestedAt",
-          cursor: request.query.cursor,
-          limit: request.query.limit,
-        });
-        return page(request, await linkViews(db(), items), nextCursor);
+    },
+    async (request) => linkList(request, ["requested"]),
+  );
+
+  app.get(
+    "/institutions/:id/students",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "The institution's linked students, newest first, or its former ones. Verified representatives only.",
+        description:
+          "`status` picks linked students (the default), former ones whose link ended, or both; `q` finds them by part of their " +
+          "name, username or roll number, in any case. Certificates can go to either.",
+        params: InstitutionParams,
+        querystring: StudentListQuery,
+        response: { 200: StudentLinkList, ...Errors },
+        security,
       },
-    );
-  repList("requested", "Students waiting for an answer, newest first. Verified representatives only.");
-  repList("active", "The institution's linked students, newest first. Verified representatives only.");
+    },
+    async (request) => {
+      const status = request.query.status ?? "active";
+      return linkList(request, status === "all" ? ["active", "ended"] : [status]);
+    },
+  );
 
   /** A waiting request at this institution, for one of its verified representatives to answer. */
   async function requestFor(params: { id: string; requestId: string }, me: ObjectId) {

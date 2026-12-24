@@ -5046,7 +5046,9 @@
                         "card",
                         "stats",
                         "showActivity",
-                        "createdAt"
+                        "createdAt",
+                        "ambassador",
+                        "certificates"
                       ],
                       "properties": {
                         "id": {
@@ -5250,6 +5252,271 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "ambassador": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "position",
+                                "college"
+                              ],
+                              "properties": {
+                                "position": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "campus_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "community_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "content_creator"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "business_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "event_lead"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "One ambassador per position at each college. `event_lead` and `content_creator` can post in its college community and run its events."
+                                },
+                                "college": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "communityId"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{24}$",
+                                      "description": "MongoDB ObjectId as hex"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "communityId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{24}$",
+                                          "description": "MongoDB ObjectId as hex"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Their position as a campus ambassador, if they hold one"
+                        },
+                        "certificates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "credentialId",
+                              "title",
+                              "description",
+                              "issuedOn",
+                              "file",
+                              "issuer",
+                              "college"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "credentialId": {
+                                "type": "string",
+                                "description": "Its public credential ID, like RX-7K2M-9QHD-W4TP. Anyone can check it."
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "issuedOn": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD"
+                              },
+                              "file": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "url",
+                                      "width",
+                                      "height",
+                                      "smaller"
+                                    ],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "width": {
+                                        "type": "integer"
+                                      },
+                                      "height": {
+                                        "type": "integer"
+                                      },
+                                      "smaller": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "url",
+                                            "width",
+                                            "height"
+                                          ],
+                                          "properties": {
+                                            "url": {
+                                              "type": "string"
+                                            },
+                                            "width": {
+                                              "type": "integer"
+                                            },
+                                            "height": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "A picture of the certificate"
+                              },
+                              "issuer": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "logo"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "logo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "url",
+                                          "width",
+                                          "height",
+                                          "smaller"
+                                        ],
+                                        "properties": {
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer"
+                                          },
+                                          "height": {
+                                            "type": "integer"
+                                          },
+                                          "smaller": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "url",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "url": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer"
+                                                },
+                                                "height": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "college": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "The certificates you show on your public profile, newest first, as anyone sees them. All of yours, shown or not, are at GET /v1/social/me/certificates"
                         }
                       },
                       "additionalProperties": false
@@ -5442,7 +5709,9 @@
                         "card",
                         "stats",
                         "showActivity",
-                        "createdAt"
+                        "createdAt",
+                        "ambassador",
+                        "certificates"
                       ],
                       "properties": {
                         "id": {
@@ -5646,6 +5915,271 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "ambassador": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "position",
+                                "college"
+                              ],
+                              "properties": {
+                                "position": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "campus_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "community_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "content_creator"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "business_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "event_lead"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "One ambassador per position at each college. `event_lead` and `content_creator` can post in its college community and run its events."
+                                },
+                                "college": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "communityId"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{24}$",
+                                      "description": "MongoDB ObjectId as hex"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "communityId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{24}$",
+                                          "description": "MongoDB ObjectId as hex"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Their position as a campus ambassador, if they hold one"
+                        },
+                        "certificates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "credentialId",
+                              "title",
+                              "description",
+                              "issuedOn",
+                              "file",
+                              "issuer",
+                              "college"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "credentialId": {
+                                "type": "string",
+                                "description": "Its public credential ID, like RX-7K2M-9QHD-W4TP. Anyone can check it."
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "issuedOn": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD"
+                              },
+                              "file": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "url",
+                                      "width",
+                                      "height",
+                                      "smaller"
+                                    ],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "width": {
+                                        "type": "integer"
+                                      },
+                                      "height": {
+                                        "type": "integer"
+                                      },
+                                      "smaller": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "url",
+                                            "width",
+                                            "height"
+                                          ],
+                                          "properties": {
+                                            "url": {
+                                              "type": "string"
+                                            },
+                                            "width": {
+                                              "type": "integer"
+                                            },
+                                            "height": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "A picture of the certificate"
+                              },
+                              "issuer": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "logo"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "logo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "url",
+                                          "width",
+                                          "height",
+                                          "smaller"
+                                        ],
+                                        "properties": {
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer"
+                                          },
+                                          "height": {
+                                            "type": "integer"
+                                          },
+                                          "smaller": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "url",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "url": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer"
+                                                },
+                                                "height": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "college": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "The certificates you show on your public profile, newest first, as anyone sees them. All of yours, shown or not, are at GET /v1/social/me/certificates"
                         }
                       },
                       "additionalProperties": false
@@ -5840,7 +6374,9 @@
                         "card",
                         "stats",
                         "showActivity",
-                        "createdAt"
+                        "createdAt",
+                        "ambassador",
+                        "certificates"
                       ],
                       "properties": {
                         "id": {
@@ -6044,6 +6580,271 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "ambassador": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "position",
+                                "college"
+                              ],
+                              "properties": {
+                                "position": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "campus_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "community_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "content_creator"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "business_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "event_lead"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "One ambassador per position at each college. `event_lead` and `content_creator` can post in its college community and run its events."
+                                },
+                                "college": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "communityId"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{24}$",
+                                      "description": "MongoDB ObjectId as hex"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "communityId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{24}$",
+                                          "description": "MongoDB ObjectId as hex"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Their position as a campus ambassador, if they hold one"
+                        },
+                        "certificates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "credentialId",
+                              "title",
+                              "description",
+                              "issuedOn",
+                              "file",
+                              "issuer",
+                              "college"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "credentialId": {
+                                "type": "string",
+                                "description": "Its public credential ID, like RX-7K2M-9QHD-W4TP. Anyone can check it."
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "issuedOn": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD"
+                              },
+                              "file": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "url",
+                                      "width",
+                                      "height",
+                                      "smaller"
+                                    ],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "width": {
+                                        "type": "integer"
+                                      },
+                                      "height": {
+                                        "type": "integer"
+                                      },
+                                      "smaller": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "url",
+                                            "width",
+                                            "height"
+                                          ],
+                                          "properties": {
+                                            "url": {
+                                              "type": "string"
+                                            },
+                                            "width": {
+                                              "type": "integer"
+                                            },
+                                            "height": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "A picture of the certificate"
+                              },
+                              "issuer": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "logo"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "logo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "url",
+                                          "width",
+                                          "height",
+                                          "smaller"
+                                        ],
+                                        "properties": {
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer"
+                                          },
+                                          "height": {
+                                            "type": "integer"
+                                          },
+                                          "smaller": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "url",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "url": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer"
+                                                },
+                                                "height": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "college": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "The certificates you show on your public profile, newest first, as anyone sees them. All of yours, shown or not, are at GET /v1/social/me/certificates"
                         }
                       },
                       "additionalProperties": false
@@ -6132,7 +6933,9 @@
                         "card",
                         "stats",
                         "showActivity",
-                        "createdAt"
+                        "createdAt",
+                        "ambassador",
+                        "certificates"
                       ],
                       "properties": {
                         "id": {
@@ -6336,6 +7139,271 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "ambassador": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "position",
+                                "college"
+                              ],
+                              "properties": {
+                                "position": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "campus_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "community_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "content_creator"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "business_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "event_lead"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "One ambassador per position at each college. `event_lead` and `content_creator` can post in its college community and run its events."
+                                },
+                                "college": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "communityId"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{24}$",
+                                      "description": "MongoDB ObjectId as hex"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "communityId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{24}$",
+                                          "description": "MongoDB ObjectId as hex"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Their position as a campus ambassador, if they hold one"
+                        },
+                        "certificates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "credentialId",
+                              "title",
+                              "description",
+                              "issuedOn",
+                              "file",
+                              "issuer",
+                              "college"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "credentialId": {
+                                "type": "string",
+                                "description": "Its public credential ID, like RX-7K2M-9QHD-W4TP. Anyone can check it."
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "issuedOn": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD"
+                              },
+                              "file": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "url",
+                                      "width",
+                                      "height",
+                                      "smaller"
+                                    ],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "width": {
+                                        "type": "integer"
+                                      },
+                                      "height": {
+                                        "type": "integer"
+                                      },
+                                      "smaller": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "url",
+                                            "width",
+                                            "height"
+                                          ],
+                                          "properties": {
+                                            "url": {
+                                              "type": "string"
+                                            },
+                                            "width": {
+                                              "type": "integer"
+                                            },
+                                            "height": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "A picture of the certificate"
+                              },
+                              "issuer": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "logo"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "logo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "url",
+                                          "width",
+                                          "height",
+                                          "smaller"
+                                        ],
+                                        "properties": {
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer"
+                                          },
+                                          "height": {
+                                            "type": "integer"
+                                          },
+                                          "smaller": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "url",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "url": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer"
+                                                },
+                                                "height": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "college": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "The certificates you show on your public profile, newest first, as anyone sees them. All of yours, shown or not, are at GET /v1/social/me/certificates"
                         }
                       },
                       "additionalProperties": false
@@ -7211,7 +8279,9 @@
                         "card",
                         "stats",
                         "showActivity",
-                        "createdAt"
+                        "createdAt",
+                        "ambassador",
+                        "certificates"
                       ],
                       "properties": {
                         "id": {
@@ -7415,6 +8485,271 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "ambassador": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "position",
+                                "college"
+                              ],
+                              "properties": {
+                                "position": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "campus_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "community_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "content_creator"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "business_lead"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "event_lead"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "One ambassador per position at each college. `event_lead` and `content_creator` can post in its college community and run its events."
+                                },
+                                "college": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "communityId"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{24}$",
+                                      "description": "MongoDB ObjectId as hex"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "communityId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{24}$",
+                                          "description": "MongoDB ObjectId as hex"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Their position as a campus ambassador, if they hold one"
+                        },
+                        "certificates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "credentialId",
+                              "title",
+                              "description",
+                              "issuedOn",
+                              "file",
+                              "issuer",
+                              "college"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "credentialId": {
+                                "type": "string",
+                                "description": "Its public credential ID, like RX-7K2M-9QHD-W4TP. Anyone can check it."
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "issuedOn": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD"
+                              },
+                              "file": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "url",
+                                      "width",
+                                      "height",
+                                      "smaller"
+                                    ],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "width": {
+                                        "type": "integer"
+                                      },
+                                      "height": {
+                                        "type": "integer"
+                                      },
+                                      "smaller": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "url",
+                                            "width",
+                                            "height"
+                                          ],
+                                          "properties": {
+                                            "url": {
+                                              "type": "string"
+                                            },
+                                            "width": {
+                                              "type": "integer"
+                                            },
+                                            "height": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "A picture of the certificate"
+                              },
+                              "issuer": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "logo"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "logo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "url",
+                                          "width",
+                                          "height",
+                                          "smaller"
+                                        ],
+                                        "properties": {
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer"
+                                          },
+                                          "height": {
+                                            "type": "integer"
+                                          },
+                                          "smaller": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "url",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "url": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer"
+                                                },
+                                                "height": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "college": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "The certificates you show on your public profile, newest first, as anyone sees them. All of yours, shown or not, are at GET /v1/social/me/certificates"
                         }
                       },
                       "additionalProperties": false
@@ -31410,6 +32745,159 @@
             }
           }
         }
+      },
+      "get": {
+        "summary": "A club's heads, its admins, the one made head last first",
+        "tags": [
+          "social"
+        ],
+        "description": "Anyone can read them, like the club. NOT_FOUND for anything but a club.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "username",
+                          "avatarUrl",
+                          "vendor",
+                          "verified",
+                          "role",
+                          "joinedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "avatarUrl": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "vendor": {
+                            "type": "boolean"
+                          },
+                          "verified": {
+                            "type": "boolean",
+                            "description": "Identity verified by Ruxstar"
+                          },
+                          "role": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "admin"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "poster"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "member"
+                                ]
+                              }
+                            ]
+                          },
+                          "joinedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "The club's heads now, its admins"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/social/communities/{id}/events": {
@@ -42757,6 +44245,7 @@
         "tags": [
           "social"
         ],
+        "description": "`q` finds them by part of their name, username or roll number, in any case.",
         "parameters": [
           {
             "schema": {
@@ -42777,6 +44266,17 @@
             "in": "query",
             "name": "limit",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "description": "Part of a name, username or roll number, in any case"
           },
           {
             "schema": {
@@ -43053,10 +44553,11 @@
     },
     "/v1/social/institutions/{id}/students": {
       "get": {
-        "summary": "The institution's linked students, newest first. Verified representatives only.",
+        "summary": "The institution's linked students, newest first, or its former ones. Verified representatives only.",
         "tags": [
           "social"
         ],
+        "description": "`status` picks linked students (the default), former ones whose link ended, or both; `q` finds them by part of their name, username or roll number, in any case. Certificates can go to either.",
         "parameters": [
           {
             "schema": {
@@ -43077,6 +44578,45 @@
             "in": "query",
             "name": "limit",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "description": "Part of a name, username or roll number, in any case"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "active"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "ended"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "all"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "description": "`active`, the default: linked now. `ended`: former students, whose link ended (they left, were removed or switched). `all`: both. Each link is a row, so someone linked again shows once for each."
           },
           {
             "schema": {
@@ -49342,7 +50882,7 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
+                    "minLength": 5,
                     "maxLength": 300,
                     "description": "Why, for the student and the college's records"
                   }
@@ -463833,8 +465373,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 300
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "Shown to the person, so be clear"
                   }
                 },
                 "additionalProperties": false
@@ -464650,8 +466191,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 300
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "Shown to the person, so be clear"
                   }
                 },
                 "additionalProperties": false
@@ -468799,8 +470341,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 300
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "Shown to the person, so be clear"
                   }
                 },
                 "additionalProperties": false
@@ -469129,8 +470672,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 300
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "Shown to the person, so be clear"
                   }
                 },
                 "additionalProperties": false
@@ -472003,8 +473547,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 300
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "Shown to the person, so be clear"
                   }
                 },
                 "additionalProperties": false
@@ -472360,8 +473905,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 300
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "Shown to the person, so be clear"
                   }
                 },
                 "additionalProperties": false

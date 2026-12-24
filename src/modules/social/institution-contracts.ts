@@ -172,6 +172,19 @@ export const JoinBody = Strict({
   year: Type.Optional(Type.Integer({ minimum: 1, maximum: 10, description: "Year of study" })),
 });
 export const RejectBody = Strict({ reason: Type.Optional(Type.String({ maxLength: 300 })) });
+const StudentSearch = Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Part of a name, username or roll number, in any case" }));
+export const RequestListQuery = Strict({ ...PageQuery, q: StudentSearch });
+export const StudentListQuery = Strict({
+  ...PageQuery,
+  q: StudentSearch,
+  status: Type.Optional(
+    Type.Union([Type.Literal("active"), Type.Literal("ended"), Type.Literal("all")], {
+      description:
+        "`active`, the default: linked now. `ended`: former students, whose link ended (they left, were removed or switched). " +
+        "`all`: both. Each link is a row, so someone linked again shows once for each.",
+    }),
+  ),
+});
 export const StudentLink = Strict({
   id: ObjectIdString,
   user: Person,
@@ -271,7 +284,7 @@ export const ConsoleInstitutionQuery = Strict({
   city: Type.Optional(Type.String({ maxLength: 60 })),
 });
 export const ConsoleRepQuery = Strict({ ...PageQuery, status: Type.Optional(RepStatus) });
-export const ReasonBody = Strict({ reason: Type.String({ minLength: 3, maxLength: 300 }) });
+export const ReasonBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "Shown to the person, so be clear" }) });
 export const SharePatch = Strict(
   {
     sharePercent: Type.Optional(Type.Integer({ minimum: 0, maximum: 100 })),

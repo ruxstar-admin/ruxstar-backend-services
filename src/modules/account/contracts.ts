@@ -119,7 +119,15 @@ export const Done = Envelope(Strict({ done: Type.Literal(true) }));
 export const ResetBody = Strict({ verificationToken: Type.String({ minLength: 1, maxLength: 2000 }), password: Password });
 export const ChangePasswordBody = Strict({ currentPassword: Type.String({ minLength: 1, maxLength: 64 }), newPassword: Password });
 
-export const MeResult = Envelope(User);
+export const MeResult = Envelope(
+  Strict({
+    ...User.properties,
+    ambassador: ProfileAmbassador,
+    certificates: Type.Array(CertificateCard, {
+      description: "The certificates you show on your public profile, newest first, as anyone sees them. All of yours, shown or not, are at GET /v1/social/me/certificates",
+    }),
+  }),
+);
 export const DeleteBody = Strict({ password: Type.String({ minLength: 1, maxLength: 64, description: "The current password" }) });
 
 export const EmailCodeSent = Envelope(

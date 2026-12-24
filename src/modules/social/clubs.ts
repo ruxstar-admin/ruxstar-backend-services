@@ -26,10 +26,11 @@ import {
 } from "./community-contracts.js";
 import { RejectBody } from "./institution-contracts.js";
 import { canJoinClub, institutionOf, peopleOf, repOf, requireRep, verifiedReps } from "./institution-access.js";
-import { authorsOf } from "./shared.js";
+import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
 const security: Security = [{ bearer: [] }, { cookie: [] }];
+const signedInOrNot: Security = [{}, { bearer: [] }, { cookie: [] }];
 const limit = (perMinutes: number, max: number) => ({ rateLimit: { max, timeWindow: perMinutes * 60_000 } });
 
 const idOf = (hex: string) => new ObjectId(hex);
@@ -55,6 +56,16 @@ async function proposalViews(db: Database, docs: ClubProposalDoc[]): Promise<Clu
       decidedAt: p.decidedAt?.toISOString() ?? null,
       createdAt: p.createdAt.toISOString(),
     };
+  });
+}
+
+/** A club's admins, with when each joined, newest first. */
+async function headsOf(db: Database, communityId: ObjectId) {
+  const rows = await db.communityMembers.find({ communityId, role: "admin" }).sort({ joinedAt: -1, _id: -1 }).toArray();
+  const authors = await authorsOf(db, rows.map((m) => m.userId));
+  return rows.flatMap((m) => {
+    const author = authors.get(m.userId.toHexString());
+    return author ? [{ ...author, role: m.role, joinedAt: m.joinedAt.toISOString() }] : [];
   });
 }
 
@@ -329,14 +340,27 @@ const clubs: FastifyPluginAsyncTypebox = async (app) => {
         to: fresh.map((userId) => ({ userId, link: { screen: "community", id: communityId.toHexString() } })),
       });
 
-      const [rows, authors] = await Promise.all([db().communityMembers.find({ communityId, role: "admin" }).sort({ joinedAt: -1, _id: -1 }).toArray(), authorsOf(db(), heads)]);
-      return ok(
-        request,
-        rows.flatMap((m) => {
-          const author = authors.get(m.userId.toHexString());
-          return author ? [{ ...author, role: m.role, joinedAt: m.joinedAt.toISOString() }] : [];
-        }),
-      );
+      return ok(request, await headsOf(db(), communityId));
+    },
+  );
+
+  app.get(
+    "/communities/:id/heads",
+    {
+      preHandler: signedInIfPossible,
+      schema: {
+        tags: ["social"],
+        summary: "A club's heads, its admins, the one made head last first",
+        description: "Anyone can read them, like the club. NOT_FOUND for anything but a club.",
+        params: CommunityParams,
+        response: { 200: ClubHeadsResult, ...Errors },
+        security: signedInOrNot,
+      },
+    },
+    async (request) => {
+      const club = await liveCommunity(db(), idOf(request.params.id));
+      if (kindOf(club) !== "club") throw new AppError("NOT_FOUND", "Only a club has heads.");
+      return ok(request, await headsOf(db(), club._id));
     },
   );
 };

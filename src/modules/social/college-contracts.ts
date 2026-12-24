@@ -116,7 +116,7 @@ export const CertificateQuery = Strict({
   userId: Type.Optional(ObjectIdString),
   status: Type.Optional(Type.Union([Type.Literal("valid"), Type.Literal("revoked")])),
 });
-export const RevokeBody = Strict({ reason: Type.String({ minLength: 3, maxLength: 300, description: "Why, for the student and the college's records" }) });
+export const RevokeBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "Why, for the student and the college's records" }) });
 export const CertificateStatus = Type.Union([Type.Literal("valid"), Type.Literal("revoked")]);
 const CredentialId = Type.String({ description: "Its public credential ID, like RX-7K2M-9QHD-W4TP. Anyone can check it." });
 
