@@ -81,6 +81,23 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.institutionShares.createIndex({ institutionId: 1, month: 1, at: 1 }),
     db.institutionShares.createIndex({ releasedAt: 1, month: 1 }),
     db.institutionPayouts.createIndex({ institutionId: 1, paidAt: -1, _id: -1 }),
+    // Share rules: one current version per scope and value, a rule's versions in order, and the console list.
+    db.institutionShareRules.createIndex({ scope: 1, value: 1 }, { name: "one_current_rule", unique: true, partialFilterExpression: { current: true } }),
+    db.institutionShareRules.createIndex({ ruleId: 1, version: 1 }, { unique: true }),
+    db.institutionShareRules.createIndex({ current: 1, createdAt: -1, _id: -1 }),
+    db.institutionShareRules.createIndex({ scope: 1, value: 1, createdAt: -1 }),
+    // Ambassadors: one per position and institution, one position per person, one open application per person, and the queues.
+    db.ambassadors.createIndex({ institutionId: 1, position: 1 }, { name: "one_per_position", unique: true, partialFilterExpression: { status: "approved" } }),
+    db.ambassadors.createIndex({ userId: 1 }, { name: "one_position_each", unique: true, partialFilterExpression: { status: "approved" } }),
+    db.ambassadors.createIndex({ userId: 1, status: 1 }, { name: "one_open_application", unique: true, partialFilterExpression: { status: "applied" } }),
+    db.ambassadors.createIndex({ institutionId: 1, status: 1, createdAt: -1, _id: -1 }),
+    db.ambassadors.createIndex({ status: 1, createdAt: -1, _id: -1 }),
+    // One welcome kit per institution; issuers by name; certificates by credential, a student's board, and an institution's list.
+    db.welcomeKits.createIndex({ institutionId: 1 }, { unique: true }),
+    db.certificateIssuers.createIndex({ institutionId: 1, nameKey: 1 }, { unique: true }),
+    db.certificates.createIndex({ credentialId: 1 }, { unique: true }),
+    db.certificates.createIndex({ userId: 1, status: 1, issuedOn: -1 }),
+    db.certificates.createIndex({ institutionId: 1, createdAt: -1, _id: -1 }),
     db.postMedia.createIndex({ userId: 1, postId: 1, createdAt: 1 }),
     // Releasing and deleting a post's photos.
     db.postMedia.createIndex({ postId: 1 }),

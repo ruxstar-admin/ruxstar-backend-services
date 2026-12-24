@@ -25,7 +25,8 @@ import {
   type Community,
 } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
-import { canJoinClub, institutionOf, keysOf, photoView, requireRep, studentPlace } from "./institution-access.js";
+import { AMBASSADOR_POSITIONS } from "./college-contracts.js";
+import { canJoinClub, institutionOf, keysOf, peopleOf, photoView, requireRep, studentPlace } from "./institution-access.js";
 import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
@@ -97,13 +98,16 @@ async function collegeBlocks(db: Database, ids: ObjectId[], me: ObjectId | null)
 export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[], me: ObjectId | null): Promise<Community[]> {
   const institutionsOf = (kind: CommunityKind) => communities.flatMap((c) => (kindOf(c) === kind && c.institutionId ? [c.institutionId] : []));
   const clubOf = institutionsOf("club");
-  const [mine, parents, colleges] = await Promise.all([
+  const collegeIds = institutionsOf("college");
+  const [mine, parents, colleges, ambassadors] = await Promise.all([
     me && communities.length > 0
       ? db.communityMembers.find({ userId: me, communityId: { $in: communities.map((c) => c._id) } }, { projection: { communityId: 1, role: 1 } }).toArray()
       : [],
     clubOf.length ? db.communities.find({ kind: "college", institutionId: { $in: clubOf } }, { projection: { name: 1, slug: 1, institutionId: 1 } }).toArray() : [],
-    collegeBlocks(db, institutionsOf("college"), me),
+    collegeBlocks(db, collegeIds, me),
+    collegeIds.length ? db.ambassadors.find({ institutionId: { $in: collegeIds }, status: "approved" }, { projection: { institutionId: 1, userId: 1, position: 1 } }).toArray() : [],
   ]);
+  const person = await peopleOf(db, ambassadors.map((a) => a.userId));
   const roles = new Map(mine.map((m) => [m.communityId.toHexString(), m.role]));
   return communities.map((c) => {
     const kind = kindOf(c);
@@ -119,6 +123,13 @@ export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[],
       institutionId: c.institutionId?.toHexString() ?? null,
       parent: parent ? { id: parent._id.toHexString(), name: parent.name, slug: parent.slug } : null,
       college: (kind === "college" && colleges.get(c.institutionId!.toHexString())) || null,
+      ambassadors:
+        kind === "college"
+          ? ambassadors
+              .filter((a) => a.institutionId.equals(c.institutionId!))
+              .sort((a, b) => AMBASSADOR_POSITIONS.indexOf(a.position) - AMBASSADOR_POSITIONS.indexOf(b.position))
+              .map((a) => ({ position: a.position, user: person(a.userId) }))
+          : [],
       createdAt: c.createdAt.toISOString(),
     };
   });
@@ -573,7 +584,8 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       if (target.role === "admin" && request.body.role !== "admin" && (await adminCount(db(), community._id)) === 1) {
         throw new AppError("CONFLICT", "A community needs at least one admin.");
       }
-      await db().communityMembers.updateOne({ communityId: community._id, userId: target.userId }, { $set: { role: request.body.role } });
+      // A role an admin sets is theirs: it no longer goes with an ambassador's position.
+      await db().communityMembers.updateOne({ communityId: community._id, userId: target.userId }, { $set: { role: request.body.role }, $unset: { ambassador: "" } });
       return ok(request, { done: true as const });
     },
   );

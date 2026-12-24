@@ -15,6 +15,14 @@ export const InstitutionStatus = Type.Union([Type.Literal("pending"), Type.Liter
   description: "`pending` waits for Ruxstar. Only `verified` institutions are public, take students and earn a share.",
 });
 export const RepStatus = Type.Union([Type.Literal("pending"), Type.Literal("verified"), Type.Literal("rejected"), Type.Literal("revoked")]);
+export const ShareRuleScope = Type.Union(
+  [Type.Literal("module"), Type.Literal("business"), Type.Literal("state"), Type.Literal("city"), Type.Literal("pincode")],
+  {
+    description:
+      "What a share rule matches on a purchase: `module` the selling business's module, `business` the business itself, `state`, `city` " +
+      "or `pincode` where the business is. The most specific active rule wins: business, pincode, city, state, module, then the institution's own share.",
+  },
+);
 
 const Name = Type.String({ minLength: 3, maxLength: 120 });
 const City = Type.String({ minLength: 2, maxLength: 60 });
@@ -217,6 +225,9 @@ export const StatementEntry = Strict({
   amount: Type.Integer({ description: "Paise, minus for a clawback" }),
   commission: Type.Integer({ description: "Ruxstar's commission it was worked out from, minus for a refund. On tickets, the commission Ruxstar kept" }),
   percent: Type.Integer({ description: "0 on tickets" }),
+  rule: Nullable(Strict({ id: ObjectIdString, version: Type.Integer(), scope: ShareRuleScope, value: Type.String() }), {
+    description: "The version of the Ruxstar share rule that set `percent`. Null when the institution's own share did, and on tickets",
+  }),
   purchasedAt: DateTime,
   at: DateTime,
   student: Nullable(Strict({ id: ObjectIdString, name: Type.String() }), { description: "For the Ruxstar team only. On tickets, the buyer" }),
@@ -297,3 +308,56 @@ export const InstitutionPayout = Strict({ id: ObjectIdString, amount: Paise, utr
 export const InstitutionPayoutResult = Envelope(InstitutionPayout);
 export const InstitutionPayoutList = ListEnvelope(InstitutionPayout);
 export const RunResult = Envelope(Strict({ shares: Type.Integer(), clawbacks: Type.Integer(), closed: Type.Integer() }));
+
+// Share rules, for every institution.
+
+const SharePercent = Type.Integer({ minimum: 0, maximum: 100, description: "Of Ruxstar's commission, never the platform fee. 0 shares nothing on matching purchases." });
+const RuleNote = Type.String({ maxLength: 200, description: "Why, for the Ruxstar team" });
+export const ShareRuleCreate = Strict({
+  scope: ShareRuleScope,
+  value: Type.String({
+    minLength: 1,
+    maxLength: 80,
+    description: "A module (pod, events, coaching, stays, turf, shop, gigs, salon, clinic, halls, gym or grocery), a business id, a state, a city, or a 6-digit pincode",
+  }),
+  percent: SharePercent,
+  active: Type.Optional(Type.Boolean({ description: "An inactive rule is skipped. Defaults to true." })),
+  note: Type.Optional(RuleNote),
+});
+export const ShareRulePatch = Strict(
+  { percent: Type.Optional(SharePercent), active: Type.Optional(Type.Boolean()), note: Type.Optional(Nullable(RuleNote)) },
+  { minProperties: 1 },
+);
+export const ShareRuleParams = Strict({ id: ObjectIdString });
+export const ShareRuleQuery = Strict({
+  ...PageQuery,
+  scope: Type.Optional(ShareRuleScope),
+  removed: Type.Optional(Type.Boolean({ description: "Removed rules instead of current ones" })),
+});
+const ShareRuleVersion = Strict({
+  version: Type.Integer(),
+  percent: Type.Integer(),
+  active: Type.Boolean(),
+  note: Nullable(Type.String()),
+  by: Person,
+  at: DateTime,
+  endedAt: Nullable(DateTime, { description: "When the next version replaced it or the rule was removed. Null on the current one" }),
+});
+export const ShareRule = Strict({
+  id: ObjectIdString,
+  version: Type.Integer({ description: "Its latest version. Shares name the version that set their percent" }),
+  scope: ShareRuleScope,
+  value: Type.String({ description: "As matched: a module, a business id, a state or city in lower case, or a pincode" }),
+  label: Type.String({ description: "As typed" }),
+  business: Nullable(Strict({ id: ObjectIdString, name: Type.String(), module: Type.String() }), { description: "On a `business` rule" }),
+  percent: Type.Integer(),
+  active: Type.Boolean(),
+  note: Nullable(Type.String()),
+  removed: Type.Boolean(),
+  by: Person,
+  updatedAt: DateTime,
+  createdAt: DateTime,
+});
+export type ShareRule = Static<typeof ShareRule>;
+export const ShareRuleList = ListEnvelope(ShareRule);
+export const ShareRuleResult = Envelope(Strict({ ...ShareRule.properties, versions: Type.Array(ShareRuleVersion, { description: "Newest first" }) }));

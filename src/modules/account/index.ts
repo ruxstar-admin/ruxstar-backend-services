@@ -42,6 +42,7 @@ import {
   type PublicProfile,
   type User,
 } from "./contracts.js";
+import { profileAmbassador, shownCertificates } from "../social/certificates.js";
 import { blockBetween, blockedAround } from "../social/relations.js";
 import { eraseChats } from "../social/chats.js";
 import { endPlacesFor } from "../team/team.js";
@@ -764,7 +765,8 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
       if ((await blockBetween(db, request.auth?.userId ?? null, user._id)) === "theirs") throw new AppError("NOT_FOUND", "No one has that username.");
       reply.header("vary", "Cookie, Authorization");
       reply.header("cache-control", request.auth ? "private, no-store" : "public, max-age=60");
-      return ok(request, publicView(user));
+      const [ambassador, certificates] = await Promise.all([profileAmbassador(db, user._id), shownCertificates(db, user._id)]);
+      return ok(request, { ...publicView(user), ambassador, certificates });
     },
   );
 

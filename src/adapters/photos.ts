@@ -4,8 +4,8 @@ import type { BucketSettings, Config } from "../config.js";
 import { AppError } from "../platform/errors.js";
 
 export interface PhotoStore {
-  /** Saves a finished WebP under `key` and returns its public URL. */
-  save(key: string, data: Buffer): Promise<string>;
+  /** Saves a finished WebP, or another image of `contentType`, under `key` and returns its public URL. */
+  save(key: string, data: Buffer, contentType?: string): Promise<string>;
   /** Missing objects are fine; a failure is logged, not thrown, so it never blocks the user. */
   remove(key: string): Promise<void>;
 }
@@ -21,11 +21,11 @@ class GcsPhotos implements PhotoStore {
     this.bucket = new Storage().bucket(settings.bucket);
   }
 
-  async save(key: string, data: Buffer) {
+  async save(key: string, data: Buffer, contentType = "image/webp") {
     try {
       await this.bucket.file(key).save(data, {
         resumable: false,
-        contentType: "image/webp",
+        contentType,
         metadata: { cacheControl: "public, max-age=31536000, immutable" },
       });
     } catch (err) {

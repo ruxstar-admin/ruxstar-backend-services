@@ -1,5 +1,6 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { Client, DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Strict } from "../../contracts/common.js";
+import { CertificateCard, ProfileAmbassador } from "../social/college-contracts.js";
 import { BusinessModule } from "../vendor/contracts.js";
 
 export const Phone = Type.String({
@@ -184,7 +185,13 @@ export const PublicProfile = Strict({
   memberSince: DateTime,
 });
 export type PublicProfile = Static<typeof PublicProfile>;
-export const ProfileResult = Envelope(PublicProfile);
+export const ProfileResult = Envelope(
+  Strict({
+    ...PublicProfile.properties,
+    ambassador: ProfileAmbassador,
+    certificates: Type.Array(CertificateCard, { description: "Certificates they chose to show on their education board, newest first" }),
+  }),
+);
 export const ProfileParams = Strict({
   ref: Type.String({ minLength: 3, maxLength: 24, description: "A username, or a user id" }),
 });

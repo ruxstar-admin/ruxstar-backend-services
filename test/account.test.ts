@@ -659,7 +659,8 @@ describe("profile photos and public profiles", () => {
     expect(byName.statusCode).toBe(200);
     expect(byName.headers["cache-control"]).toBe("public, max-age=60");
     const profile = byName.json().data;
-    expect(Object.keys(profile).sort()).toEqual(["avatarUrl", "badges", "bio", "city", "id", "memberSince", "name", "stats", "username"]);
+    expect(Object.keys(profile).sort()).toEqual(["ambassador", "avatarUrl", "badges", "bio", "certificates", "city", "id", "memberSince", "name", "stats", "username"]);
+    expect(profile).toMatchObject({ ambassador: null, certificates: [] });
     expect(profile.stats).toEqual({ posts: 0, engagements: 0, followers: 0, following: 0 });
     expect(profile).toMatchObject({ id: user.id, name: "Asha Rao", bio: "Bakes on weekends", city: "Pune", badges: { vendor: false, delivery: false } });
     expect(profile.avatarUrl).toMatch(/\.webp$/);

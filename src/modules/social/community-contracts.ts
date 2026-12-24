@@ -1,5 +1,6 @@
 import { Type, type Static } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
+import { AmbassadorCard } from "./college-contracts.js";
 import { Author, Photo } from "./contracts.js";
 import { Institution, InstitutionStatus, InstitutionType, JoinBody, Person } from "./institution-contracts.js";
 
@@ -62,6 +63,7 @@ export const Community = Strict({
     ],
     { description: "The institution behind a college community. `suspended`: on hold, so no one joins and no clubs start. Null for other kinds." },
   ),
+  ambassadors: Type.Array(AmbassadorCard, { description: "A college community's campus ambassadors, in position order. Empty for other kinds." }),
   createdAt: DateTime,
 });
 export type Community = Static<typeof Community>;
