@@ -430,6 +430,29 @@ export interface CommunityMemberDoc {
   joinedAt: Date;
 }
 
+/**
+ * A linked student's proposal for a club in their college community, for the institution's verified representatives to
+ * answer. One waits per student per institution. Approving makes the club with its head as admin.
+ */
+export interface ClubProposalDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  /** The college community the club would be in. */
+  communityId: ObjectId;
+  proposerId: ObjectId;
+  name: string;
+  about: string;
+  status: "pending" | "approved" | "rejected";
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+  /** Why the representatives turned it down. */
+  reason: string | null;
+  /** The club approving made. */
+  clubId: ObjectId | null;
+  /** Who runs that club: the proposer, unless the representative chose another student or representative. */
+  headId: ObjectId | null;
+}
+
 export type InstitutionType = "school" | "college" | "university" | "coaching" | "other";
 /** `pending` waits for the Ruxstar console; only `verified` institutions are public, take students and earn a share. */
 export type InstitutionStatus = "pending" | "verified" | "rejected" | "suspended";
@@ -758,7 +781,11 @@ export type NotificationType =
   | "gym.updated"
   | "grocery.ordered"
   | "grocery.updated"
-  | "community.announcement";
+  | "community.announcement"
+  | "community.club_proposal"
+  | "community.club_approved"
+  | "community.club_rejected"
+  | "community.club_head";
 
 export interface NotificationDoc {
   _id: ObjectId;
@@ -792,6 +819,7 @@ export interface NotificationDoc {
    * `gym` opens a gym's page, `gym_order` a customer's membership, and `vendor_gym` the gym's desk for its owner or team.
    * `grocery` opens a grocery store's page, `grocery_product` one of its products, `grocery_order` a customer's order, and
    * `vendor_grocery_order` the same order at the store's desk.
+   * `community` opens a community or club, and `club_proposals` a college community's club proposals (its id is the college community).
    */
   link: {
     screen:
@@ -849,7 +877,9 @@ export interface NotificationDoc {
       | "grocery"
       | "grocery_product"
       | "grocery_order"
-      | "vendor_grocery_order";
+      | "vendor_grocery_order"
+      | "community"
+      | "club_proposals";
     id: string;
   };
   readAt: Date | null;
@@ -3567,6 +3597,9 @@ export class Database {
 
   get communityMembers() {
     return this.db.collection<CommunityMemberDoc>("community_members");
+  }
+  get clubProposals() {
+    return this.db.collection<ClubProposalDoc>("club_proposals");
   }
   get institutions() {
     return this.db.collection<InstitutionDoc>("institutions");

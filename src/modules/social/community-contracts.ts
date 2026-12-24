@@ -1,7 +1,7 @@
 import { Type, type Static } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { Author, Photo } from "./contracts.js";
-import { Institution, InstitutionStatus, InstitutionType, JoinBody } from "./institution-contracts.js";
+import { Institution, InstitutionStatus, InstitutionType, JoinBody, Person } from "./institution-contracts.js";
 
 export const COMMUNITY_NAME_MIN = 3;
 export const COMMUNITY_NAME_MAX = 60;
@@ -82,3 +82,52 @@ export const CommunityMember = Strict({
   joinedAt: DateTime,
 });
 export const CommunityMemberList = ListEnvelope(CommunityMember);
+
+// Club proposals and heads.
+
+export const CLUB_HEADS_MAX = 5;
+
+export const ClubProposalStatus = Type.Union([Type.Literal("pending"), Type.Literal("approved"), Type.Literal("rejected")], {
+  description: "`pending` waits for the college's verified representatives. A student has one pending proposal per college at a time.",
+});
+export const ClubProposalParams = Strict({ id: ObjectIdString, proposalId: ObjectIdString });
+export const ClubProposalListQuery = Strict({ ...PageQuery, status: Type.Optional(ClubProposalStatus) });
+export const ClubProposalApprove = Type.Union(
+  [
+    Strict({
+      headId: Type.Optional(
+        Type.String({ ...ObjectIdString, description: "Who runs the club: one of the institution's linked students or verified representatives. The proposer when left out." }),
+      ),
+    }),
+    Type.Null(),
+  ],
+  { description: "Optional: the proposer runs the club unless you choose someone else" },
+);
+export const ClubProposal = Strict({
+  id: ObjectIdString,
+  communityId: Type.String({ ...ObjectIdString, description: "The college community the club is for" }),
+  name: Type.String(),
+  about: Type.String(),
+  status: ClubProposalStatus,
+  proposer: Person,
+  head: Type.Union([Person, Type.Null()], { description: "Who runs the club approving made. Null until approved." }),
+  club: Type.Union([Strict({ id: ObjectIdString, name: Type.String(), slug: Type.String() }), Type.Null()], {
+    description: "The club approving made. Null until approved.",
+  }),
+  reason: Type.Union([Type.String(), Type.Null()], { description: "Why the representatives turned it down" }),
+  decidedAt: Type.Union([DateTime, Type.Null()]),
+  createdAt: DateTime,
+});
+export type ClubProposal = Static<typeof ClubProposal>;
+export const ClubProposalResult = Envelope(ClubProposal);
+export const ClubProposalList = ListEnvelope(ClubProposal);
+
+export const ClubHeadsBody = Strict({
+  userIds: Type.Array(ObjectIdString, {
+    minItems: 1,
+    maxItems: CLUB_HEADS_MAX,
+    uniqueItems: true,
+    description: "The club's heads from now on, each one of the institution's linked students or verified representatives",
+  }),
+});
+export const ClubHeadsResult = Envelope(Type.Array(CommunityMember, { description: "The club's heads now, its admins" }));

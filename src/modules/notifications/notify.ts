@@ -389,6 +389,13 @@ export const notifyInstitution = (
   >,
 ) => notifyEach(db, log, event);
 
+/** A club proposed to a college's representatives, their answer to the student, and a club handed to its new heads. Logged, never thrown. */
+export const notifyClubs = (
+  db: Database,
+  log: FastifyBaseLogger,
+  event: Each<"community.club_proposal" | "community.club_approved" | "community.club_rejected" | "community.club_head">,
+) => notifyEach(db, log, event);
+
 async function notifyEach(db: Database, log: FastifyBaseLogger, event: Each<NotificationDoc["type"]>): Promise<void> {
   const seen = new Set<string>();
   const to = event.to.filter(({ userId }) => !seen.has(userId.toHexString()) && seen.add(userId.toHexString()));

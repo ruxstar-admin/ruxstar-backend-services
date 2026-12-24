@@ -42,6 +42,7 @@ import people from "./people.js";
 import { POST_PHOTO_MAX_BYTES, toPostPhoto } from "./photos.js";
 import { assertNotBlocked, blockBetween, blockedAround } from "./relations.js";
 import { AUTHOR_PROJECTION, authorsOf, authorView, signedInIfPossible, type AuthorFields } from "./shared.js";
+import clubs from "./clubs.js";
 import communities, { assertCanPost, isCommunityAdmin } from "./communities.js";
 import { CommunityParams } from "./community-contracts.js";
 import communityEvents from "./community-events.js";
@@ -192,6 +193,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(people);
   await app.register(chats);
   await app.register(communities);
+  await app.register(clubs);
   await app.register(communityEvents);
   await app.register(institutions);
 

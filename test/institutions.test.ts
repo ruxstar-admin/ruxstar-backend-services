@@ -40,6 +40,7 @@ describe("institutions", () => {
       db.eventOrders.deleteMany({}),
       db.communities.deleteMany({}),
       db.communityMembers.deleteMany({}),
+      db.clubProposals.deleteMany({}),
       db.postMedia.deleteMany({}),
       db.platformSettings.deleteMany({ key: "institutions.shares.scannedTo" }),
     ]);
@@ -635,6 +636,126 @@ describe("institutions", () => {
       expect((await social("POST", `/communities/${communityId}/leave`, student.token)).json().data).toMatchObject({ myRole: null, memberCount: 1 });
       expect(await stack.db.institutionStudents.findOne({ userId: student.userId })).toMatchObject({ status: "ended", endReason: "left" });
       expect((await social("POST", `/communities/${communityId}/leave`, rep.token)).statusCode).toBe(409);
+    });
+
+    describe("club proposals and heads", () => {
+      const proposals = (collegeId: ObjectId | string) => `/communities/${collegeId}/club-proposals`;
+      const propose = (collegeId: ObjectId | string, who: User, name: string) => social("POST", proposals(collegeId), who.token, { name, about: "We build robots." });
+      const answer = (collegeId: ObjectId | string, proposalId: string, verb: "approve" | "reject", by: User, body?: object) =>
+        social("POST", `${proposals(collegeId)}/${proposalId}/${verb}`, by.token, body);
+      const links = async (userId: ObjectId, type: NotificationType) => (await notes(userId, type)).map((n) => n.link);
+
+      it("lets a linked student propose a club, one at a time, which a representative approves with them running it", async () => {
+        const { id, rep } = await verified();
+        const college = await collegeOf(id);
+        const student = await link(id, rep);
+        const classmate = await link(id, rep);
+        const outsider = await signIn(stack);
+
+        expect((await propose(college._id, outsider, "Robotics Club")).json().error.code).toBe("FORBIDDEN");
+        expect((await propose(college._id, rep, "Robotics Club")).json().error.code).toBe("FORBIDDEN");
+        const asked = await propose(college._id, student, "  Robotics Club ");
+        expect(asked.statusCode).toBe(201);
+        const proposal = asked.json().data;
+        expect(proposal).toMatchObject({ communityId: college._id.toHexString(), name: "Robotics Club", about: "We build robots.", status: "pending", proposer: { id: hex(student) }, head: null, club: null, reason: null, decidedAt: null });
+        expect((await propose(college._id, student, "Chess Club")).json().error.code).toBe("CONFLICT");
+        expect((await propose(college._id, classmate, page.name)).json().error.code).toBe("COMMUNITY_NAME_TAKEN");
+        expect(await links(rep.userId, "community.club_proposal")).toEqual([{ screen: "club_proposals", id: college._id.toHexString() }]);
+
+        const listed = async (who: User, query = "") => (await social("GET", `${proposals(college._id)}${query}`, who.token)).json().data.map((p: { id: string }) => p.id);
+        expect(await listed(rep)).toEqual([proposal.id]);
+        expect(await listed(student)).toEqual([proposal.id]);
+        expect(await listed(classmate)).toEqual([]);
+        expect(await listed(rep, "?status=approved")).toEqual([]);
+
+        expect((await answer(college._id, proposal.id, "approve", student)).json().error.code).toBe("FORBIDDEN");
+        const approved = await answer(college._id, proposal.id, "approve", rep);
+        expect(approved.statusCode).toBe(200);
+        const club = approved.json().data.club;
+        expect(approved.json().data).toMatchObject({ status: "approved", head: { id: hex(student) }, club: { name: "Robotics Club", slug: "robotics-club" } });
+        expect(await roles(club.id)).toEqual({ [hex(student)]: "admin" });
+        expect((await social("GET", `/communities/${club.id}`, student.token)).json().data).toMatchObject({
+          kind: "club",
+          institutionId: id,
+          parent: { id: college._id.toHexString() },
+          about: "We build robots.",
+          memberCount: 1,
+          myRole: "admin",
+        });
+        expect(await links(student.userId, "community.club_approved")).toEqual([{ screen: "community", id: club.id }]);
+        expect((await answer(college._id, proposal.id, "approve", rep)).json().error.code).toBe("CONFLICT");
+        expect(await listed(rep, "?status=approved")).toEqual([proposal.id]);
+        expect((await propose(college._id, student, "Chess Club")).statusCode).toBe(201);
+      });
+
+      it("lets a representative choose another head, or turn a proposal down with a reason", async () => {
+        const { id, rep } = await verified();
+        const college = await collegeOf(id);
+        const proposer = await link(id, rep);
+        const head = await link(id, rep);
+        const outsider = await signIn(stack);
+
+        const first = (await propose(college._id, proposer, "Drama Club")).json().data;
+        const wrong = await answer(college._id, first.id, "approve", rep, { headId: hex(outsider) });
+        expect([wrong.statusCode, wrong.json().error.details[0].path]).toEqual([400, "body/headId"]);
+        const approved = (await answer(college._id, first.id, "approve", rep, { headId: hex(head) })).json().data;
+        expect(approved).toMatchObject({ status: "approved", proposer: { id: hex(proposer) }, head: { id: hex(head) } });
+        expect(await roles(approved.club.id)).toEqual({ [hex(head)]: "admin" });
+        expect(await links(head.userId, "community.club_head")).toEqual([{ screen: "community", id: approved.club.id }]);
+        expect((await notes(proposer.userId, "community.club_approved"))[0]!.body).toContain(`with`);
+
+        const second = (await propose(college._id, proposer, "Music Club")).json().data;
+        const turnedDown = await answer(college._id, second.id, "reject", rep, { reason: "We already have one." });
+        expect(turnedDown.json().data).toMatchObject({ status: "rejected", reason: "We already have one.", club: null });
+        expect((await notes(proposer.userId, "community.club_rejected")).map((n) => [n.body, n.link])).toEqual([
+          ["We already have one.", { screen: "club_proposals", id: college._id.toHexString() }],
+        ]);
+
+        // A proposer no longer linked can't run it, unless the representative chooses someone else.
+        const third = (await propose(college._id, proposer, "Quiz Club")).json().data;
+        await social("DELETE", `/institutions/${id}/students/${hex(proposer)}`, rep.token);
+        expect((await answer(college._id, third.id, "approve", rep)).json().error.code).toBe("CONFLICT");
+        expect((await answer(college._id, third.id, "approve", rep, { headId: hex(rep) })).json().data).toMatchObject({ status: "approved", head: { id: hex(rep) } });
+        expect(await notes(rep.userId, "community.club_head")).toEqual([]);
+      });
+
+      it("lets representatives hand a club to new heads without being members, and heads run only their own club", async () => {
+        const { id, rep } = await verified();
+        const college = await collegeOf(id);
+        const first = await link(id, rep);
+        const second = await link(id, rep);
+        const outsider = await signIn(stack);
+        const proposal = (await propose(college._id, first, "Robotics Club")).json().data;
+        const club = (await answer(college._id, proposal.id, "approve", rep)).json().data.club as { id: string };
+        const other = (await social("POST", `/communities/${college._id}/clubs`, rep.token, { name: "Chess Club" })).json().data as { id: string };
+        const heads = (userIds: string[], by = rep) => social("PUT", `/communities/${club.id}/heads`, by.token, { userIds });
+
+        expect((await heads([hex(second)], first)).json().error.code).toBe("FORBIDDEN");
+        const refused = await heads([hex(second), hex(outsider)]);
+        expect([refused.statusCode, refused.json().error.details[0].path]).toEqual([400, "body/userIds/1"]);
+        expect((await heads([hex(second), hex(second)])).statusCode).toBe(400);
+        expect((await social("PUT", `/communities/${college._id}/heads`, rep.token, { userIds: [hex(second)] })).json().error.code).toBe("NOT_FOUND");
+
+        const handed = await heads([hex(second)]);
+        expect(handed.statusCode).toBe(200);
+        expect(handed.json().data).toMatchObject([{ id: hex(second), role: "admin" }]);
+        expect(await roles(club.id)).toEqual({ [hex(first)]: "member", [hex(second)]: "admin" });
+        expect(await countOf(club.id)).toBe(2);
+        expect(await links(second.userId, "community.club_head")).toEqual([{ screen: "community", id: club.id }]);
+
+        expect((await social("PATCH", `/communities/${club.id}`, second.token, { about: "Robots and drones." })).statusCode).toBe(200);
+        expect((await social("PATCH", `/communities/${other.id}`, second.token, { about: "Mine" })).statusCode).toBe(403);
+        expect((await social("PUT", `/communities/${college._id}/members/${hex(first)}/role`, second.token, { role: "poster" })).statusCode).toBe(403);
+        expect((await social("POST", "/posts", second.token, { text: "Meet at 5", communityId: club.id, announcement: true })).statusCode).toBe(201);
+
+        // A head who left the institution is out of the club once replaced.
+        await heads([hex(first), hex(second)]);
+        await social("POST", `/institutions/${id}/leave`, first.token);
+        expect(await roles(club.id)).toEqual({ [hex(first)]: "admin", [hex(second)]: "admin" });
+        expect((await heads([hex(second)])).json().data).toHaveLength(1);
+        expect(await roles(club.id)).toEqual({ [hex(second)]: "admin" });
+        expect(await countOf(club.id)).toBe(1);
+      });
     });
 
     it("shows members-only posts to linked students and representatives, not to those still asking or whose link ended", async () => {

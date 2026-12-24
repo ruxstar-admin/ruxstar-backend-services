@@ -26,7 +26,7 @@ const isDuplicate = (err: unknown) =>
   (err instanceof MongoBulkWriteError && [err.writeErrors].flat().every((e) => e.code === 11000));
 
 /** Two syncs at once can both insert the same member; the unique row keeps one. */
-const ignoreDuplicate = (err: unknown) => {
+export const ignoreDuplicate = (err: unknown) => {
   if (!isDuplicate(err)) throw err;
 };
 

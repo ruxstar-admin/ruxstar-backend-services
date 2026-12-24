@@ -227,7 +227,7 @@ export async function migrateCommunities(db: Database): Promise<{ kinds: number;
   return { kinds: clubs.modifiedCount + general.modifiedCount, colleges: waiting.length, keys: unkeyed.length };
 }
 
-const liveCommunity = async (db: Database, id: ObjectId) => {
+export const liveCommunity = async (db: Database, id: ObjectId) => {
   const found = await db.communities.findOne({ _id: id, status: "live" });
   if (!found) throw new AppError("NOT_FOUND", "That community isn't here any more.");
   return found;
@@ -258,13 +258,13 @@ export async function assertCanPost(db: Database, communityId: ObjectId, userId:
 }
 
 /** Only a college community, with its institution. */
-async function collegeAndInstitution(db: Database, id: ObjectId) {
+export async function collegeAndInstitution(db: Database, id: ObjectId) {
   const community = await liveCommunity(db, id);
   if (kindOf(community) !== "college" || !community.institutionId) throw new AppError("NOT_FOUND", "Only a college community has clubs.");
   return { community, institution: await institutionOf(db, community.institutionId) };
 }
 
-const ON_HOLD = "This college is on hold. No one can join it or its clubs for now.";
+export const ON_HOLD = "This college is on hold. No one can join it or its clubs for now.";
 
 /**
  * Public communities: anyone reads them. General ones anyone joins; joining a college community asks to be linked as its
@@ -651,7 +651,7 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Start a club in a college community. Its admins only; you become the club's admin.",
         description:
           "A club is only for the institution's linked students and verified representatives. CONFLICT while the college is on hold. " +
-          "The same as POST /institutions/:id/clubs.",
+          "The same as POST /institutions/:id/clubs. Students propose clubs with POST /communities/:id/club-proposals instead.",
         params: CommunityParams,
         body: CommunityCreate,
         response: { 201: CommunityResult, ...Errors },
