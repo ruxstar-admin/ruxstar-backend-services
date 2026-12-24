@@ -53,6 +53,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
       { communityId: 1, status: 1, createdAt: -1, _id: -1 },
       { partialFilterExpression: { communityId: { $type: "objectId" } } },
     ),
+    // A community's announcements newest first.
+    db.posts.createIndex({ communityId: 1, status: 1, createdAt: -1, _id: -1 }, { name: "community_announcements", partialFilterExpression: { announcement: true } }),
     // Institutions: the public list and the console queue, search by name, its one college community and its clubs, one row per representative,
     // one active link per student and one open request per institution, students and requests newest first, a student's link
     // history, shares by source for clawbacks, a month's statement, and payouts newest first.

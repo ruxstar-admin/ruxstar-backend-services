@@ -637,6 +637,24 @@ describe("institutions", () => {
       expect((await social("POST", `/communities/${communityId}/leave`, rep.token)).statusCode).toBe(409);
     });
 
+    it("shows members-only posts to linked students and representatives, not to those still asking or whose link ended", async () => {
+      const { id, rep } = await verified();
+      const communityId = (await collegeOf(id))._id.toHexString();
+      const post = (await social("POST", "/posts", rep.token, { text: "Hall tickets are out", communityId, visibility: "members" })).json().data;
+      const sees = async (who: User) => (await social("GET", `/posts/${post.id}`, who.token)).statusCode === 200;
+
+      const student = await signIn(stack);
+      await social("POST", `/communities/${communityId}/join`, student.token, { rollNo: "21B81A0501" });
+      expect(await sees(student)).toBe(false);
+      const request = await stack.db.institutionStudents.findOne({ userId: student.userId, status: "requested" });
+      await social("POST", `/institutions/${id}/requests/${request!._id}/approve`, rep.token);
+      expect(await sees(student)).toBe(true);
+      expect(await sees(rep)).toBe(true);
+
+      await social("DELETE", `/institutions/${id}/students/${hex(student)}`, rep.token);
+      expect(await sees(student)).toBe(false);
+    });
+
     it("takes its admins only from the representatives: no making, demoting or removing them through the community", async () => {
       const { id, rep } = await verified();
       const communityId = (await collegeOf(id))._id.toHexString();

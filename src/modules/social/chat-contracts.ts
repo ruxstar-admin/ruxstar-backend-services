@@ -63,7 +63,7 @@ export const ChatDetailResult = Envelope(ChatDetail);
 
 export const SharedPost = Strict({
   id: ObjectIdString,
-  available: Type.Boolean({ description: "False when the post was deleted, or you can't see its author" }),
+  available: Type.Boolean({ description: "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now" }),
   author: Type.Union([Author, Type.Null()]),
   text: Type.String({ description: "The start of the post" }),
   photo: Type.Union([Type.String(), Type.Null()], { description: "A small copy of its first photo" }),

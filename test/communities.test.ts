@@ -14,7 +14,12 @@ describe("communities", () => {
   });
   afterAll(() => stack?.stop());
   beforeEach(async () => {
-    await Promise.all([stack.db.communities.deleteMany({}), stack.db.communityMembers.deleteMany({}), stack.db.posts.deleteMany({})]);
+    await Promise.all([
+      stack.db.communities.deleteMany({}),
+      stack.db.communityMembers.deleteMany({}),
+      stack.db.posts.deleteMany({}),
+      stack.db.notifications.deleteMany({ type: "community.announcement" }),
+    ]);
   });
 
   /** Writes carry an Idempotency-Key, as the apps send them. */
@@ -217,6 +222,157 @@ describe("communities", () => {
     expect(await names("?q=trail")).toHaveLength(4);
     expect((await call("GET", "/communities?kind=school")).statusCode).toBe(400);
     expect((await call("GET", `/communities/${made.id}/clubs`)).json().error.code).toBe("NOT_FOUND");
+  });
+
+  describe("members-only posts", () => {
+    const texts = async (id: string, token?: string) =>
+      (await call("GET", `/communities/${id}/posts`, token)).json().data.map((p: { text: string }) => p.text);
+
+    it("shows them to the community's members only, checked every time, so leaving or being removed takes them away", async () => {
+      const admin = await signIn(stack);
+      const member = await signIn(stack);
+      const leaver = await signIn(stack);
+      const outsider = await signIn(stack);
+      const { id } = await start(admin, "Study Group");
+      for (const who of [member, leaver]) await call("POST", `/communities/${id}/join`, who.token);
+
+      const open = (await call("POST", "/posts", admin.token, { text: "Open day", communityId: id })).json().data;
+      expect(open).toMatchObject({ communityId: id, visibility: "public", announcement: false });
+      const made = await call("POST", "/posts", admin.token, { text: "Answer key", communityId: id, visibility: "members" });
+      expect(made.statusCode).toBe(201);
+      const secret = made.json().data as { id: string };
+      expect(made.json().data).toMatchObject({ communityId: id, visibility: "members" });
+
+      expect(await texts(id)).toEqual(["Open day"]);
+      expect(await texts(id, outsider.token)).toEqual(["Open day"]);
+      expect(await texts(id, member.token)).toEqual(["Answer key", "Open day"]);
+
+      const hidden = async (token?: string) => {
+        for (const [method, url] of [
+          ["GET", `/posts/${secret.id}`],
+          ["GET", `/posts/${secret.id}/comments`],
+          ["PUT", `/posts/${secret.id}/like`],
+          ["PUT", `/posts/${secret.id}/save`],
+          ["POST", `/posts/${secret.id}/report`],
+        ] as const) {
+          const res = await call(method, url, token, method === "POST" ? { reason: "spam" } : undefined);
+          expect([res.statusCode, res.json().error?.code], `${method} ${url}`).toEqual([404, "NOT_FOUND"]);
+        }
+        expect((await call("POST", `/posts/${secret.id}/comments`, token, { text: "Me too" })).statusCode).toBe(404);
+      };
+      await hidden(outsider.token);
+      expect((await call("GET", `/posts/${secret.id}`)).statusCode).toBe(404);
+
+      expect((await call("GET", `/posts/${secret.id}`, member.token)).json().data.text).toBe("Answer key");
+      expect((await call("PUT", `/posts/${secret.id}/like`, member.token)).statusCode).toBe(200);
+      expect((await call("PUT", `/posts/${secret.id}/save`, member.token)).statusCode).toBe(200);
+      expect((await call("POST", `/posts/${secret.id}/comments`, member.token, { text: "Thanks" })).statusCode).toBe(201);
+      expect((await call("GET", "/saved", member.token)).json().data.map((p: { id: string }) => p.id)).toEqual([secret.id]);
+
+      await call("PUT", `/posts/${secret.id}/like`, leaver.token);
+      expect((await call("POST", `/communities/${id}/leave`, leaver.token)).statusCode).toBe(200);
+      await hidden(leaver.token);
+      expect(await texts(id, leaver.token)).toEqual(["Open day"]);
+      // Taking back a like needs no access.
+      expect((await call("DELETE", `/posts/${secret.id}/like`, leaver.token)).json().data).toMatchObject({ likedByMe: false, likes: 1 });
+
+      expect((await call("DELETE", `/communities/${id}/members/${member.userId}`, admin.token)).statusCode).toBe(200);
+      await hidden(member.token);
+      expect((await call("GET", "/saved", member.token)).json().data).toEqual([]);
+      expect(await texts(id, member.token)).toEqual(["Open day"]);
+
+      expect((await call("POST", `/communities/${id}/join`, member.token)).statusCode).toBe(200);
+      expect((await call("GET", `/posts/${secret.id}`, member.token)).statusCode).toBe(200);
+    });
+
+    it("can be made members-only or public again by editing, and only in a community", async () => {
+      const admin = await signIn(stack);
+      const outsider = await signIn(stack);
+      const { id } = await start(admin, "Quiz Club");
+
+      const outside = await call("POST", "/posts", admin.token, { text: "On my profile", visibility: "members" });
+      expect([outside.statusCode, outside.json().error.code, outside.json().error.details[0].path]).toEqual([400, "VALIDATION_FAILED", "body/visibility"]);
+      const announced = await call("POST", "/posts", admin.token, { text: "On my profile", announcement: true });
+      expect([announced.statusCode, announced.json().error.details[0].path]).toEqual([400, "body/announcement"]);
+      const profile = (await call("POST", "/posts", admin.token, { text: "On my profile" })).json().data;
+      expect(profile).toMatchObject({ communityId: null, visibility: "public" });
+      expect((await call("PATCH", `/posts/${profile.id}`, admin.token, { text: "Still mine", visibility: "members" })).statusCode).toBe(400);
+
+      const post = (await call("POST", "/posts", admin.token, { text: "Round one", communityId: id })).json().data;
+      const edited = await call("PATCH", `/posts/${post.id}`, admin.token, { text: "Round one", visibility: "members" });
+      expect(edited.json().data.visibility).toBe("members");
+      expect((await call("GET", `/posts/${post.id}`, outsider.token)).statusCode).toBe(404);
+      await call("PATCH", `/posts/${post.id}`, admin.token, { text: "Round one", visibility: "public" });
+      expect((await call("GET", `/posts/${post.id}`, outsider.token)).statusCode).toBe(200);
+    });
+  });
+
+  describe("announcements", () => {
+    const told = async (who: User) => {
+      // Members are told after the answer.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return (await stack.db.notifications.find({ userId: who.userId, type: "community.announcement" }).toArray()).map((n) => [n.title, n.link]);
+    };
+    const announcements = async (id: string, token?: string) =>
+      (await call("GET", `/communities/${id}/announcements`, token)).json().data.map((p: { text: string }) => p.text);
+
+    it("are made by admins only, listed newest first for those who may see them, and told to the members but their author", async () => {
+      const admin = await signIn(stack);
+      const poster = await signIn(stack);
+      const member = await signIn(stack);
+      const outsider = await signIn(stack);
+      const { id } = await start(admin, "Hostel Block C");
+      for (const who of [poster, member]) await call("POST", `/communities/${id}/join`, who.token);
+      await call("PUT", `/communities/${id}/members/${poster.userId}/role`, admin.token, { role: "poster" });
+
+      const refused = await call("POST", "/posts", poster.token, { text: "Read me", communityId: id, announcement: true });
+      expect([refused.statusCode, refused.json().error.code]).toEqual([403, "FORBIDDEN"]);
+
+      const water = await call("POST", "/posts", admin.token, { text: "No water till 4pm", communityId: id, announcement: true });
+      expect(water.statusCode).toBe(201);
+      const waterId = water.json().data.id as string;
+      expect(water.json().data).toMatchObject({ announcement: true, visibility: "public" });
+      const link = { screen: "post", id: waterId };
+      expect(await told(member)).toEqual([["Announcement in Hostel Block C", link]]);
+      expect(await told(poster)).toEqual([["Announcement in Hostel Block C", link]]);
+      expect(await told(admin)).toEqual([]);
+      expect(await told(outsider)).toEqual([]);
+
+      await call("POST", "/posts", admin.token, { text: "Mess menu", communityId: id });
+      await call("POST", "/posts", admin.token, { text: "Fees due Friday", communityId: id, visibility: "members", announcement: true });
+      expect(await announcements(id, member.token)).toEqual(["Fees due Friday", "No water till 4pm"]);
+      expect(await announcements(id, outsider.token)).toEqual(["No water till 4pm"]);
+      expect(await announcements(id)).toEqual(["No water till 4pm"]);
+      expect((await call("GET", `/communities/${new ObjectId().toHexString()}/announcements`)).statusCode).toBe(404);
+    });
+
+    it("can be marked and unmarked later, telling the members the first time only", async () => {
+      const admin = await signIn(stack);
+      const poster = await signIn(stack);
+      const member = await signIn(stack);
+      const { id } = await start(admin, "Final Years");
+      for (const who of [poster, member]) await call("POST", `/communities/${id}/join`, who.token);
+      await call("PUT", `/communities/${id}/members/${poster.userId}/role`, admin.token, { role: "poster" });
+      const post = (await call("POST", "/posts", poster.token, { text: "Farewell on the 12th", communityId: id })).json().data as { id: string };
+      expect(await told(member)).toEqual([]);
+
+      expect((await call("PUT", `/posts/${post.id}/announcement`, poster.token)).json().error.code).toBe("FORBIDDEN");
+      const marked = await call("PUT", `/posts/${post.id}/announcement`, admin.token);
+      expect(marked.statusCode).toBe(200);
+      expect(marked.json().data).toMatchObject({ id: post.id, announcement: true });
+      expect(await told(member)).toHaveLength(1);
+      expect(await told(poster)).toEqual([]);
+      expect(await announcements(id)).toEqual(["Farewell on the 12th"]);
+
+      expect((await call("DELETE", `/posts/${post.id}/announcement`, admin.token)).json().data.announcement).toBe(false);
+      expect(await announcements(id)).toEqual([]);
+      await call("PUT", `/posts/${post.id}/announcement`, admin.token);
+      expect(await announcements(id)).toEqual(["Farewell on the 12th"]);
+      expect(await told(member)).toHaveLength(1);
+
+      const profile = (await call("POST", "/posts", admin.token, { text: "Mine" })).json().data as { id: string };
+      expect((await call("PUT", `/posts/${profile.id}/announcement`, admin.token)).json().error.code).toBe("CONFLICT");
+    });
   });
 
   it("answers not found for a community that does not exist", async () => {

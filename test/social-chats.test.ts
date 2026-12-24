@@ -193,6 +193,26 @@ describe("messages", () => {
     expect((await list(asha))[0]).toMatchObject({ unread: 1, muted: true });
   });
 
+  it("shares a members-only post from its community's members only, showing it only to those still members", async () => {
+    const asha = await person("Asha Members");
+    const ravi = await person("Ravi Members");
+    await follow(asha, ravi);
+    await follow(ravi, asha);
+    const chat = await dm(ravi, asha);
+    const community = (await call("POST", "/social/communities", asha, { name: `Members ${seq++} ${Date.now()}` })).json().data;
+    const post = (await call("POST", "/social/posts", asha, { text: "Notes for members", communityId: community.id, visibility: "members" })).json().data;
+
+    expect((await call("POST", `/social/chats/${chat.id}/messages`, ravi, { postId: post.id })).statusCode).toBe(400);
+    await call("POST", `/social/communities/${community.id}/join`, ravi);
+    const shared = await call("POST", `/social/chats/${chat.id}/messages`, ravi, { postId: post.id });
+    expect(shared.json().data).toMatchObject({ kind: "post", post: { id: post.id, available: true } });
+
+    await call("POST", `/social/communities/${community.id}/leave`, ravi);
+    const seen = async (who: Person) => (await call("GET", `/social/chats/${chat.id}/messages`, who)).json().data[0].post.available;
+    expect(await seen(ravi)).toBe(false);
+    expect(await seen(asha)).toBe(true);
+  });
+
   it("shares posts and sends photos through private links", async () => {
     const asha = await person("Asha Share");
     const ravi = await person("Ravi Share");

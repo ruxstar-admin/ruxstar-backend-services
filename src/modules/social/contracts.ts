@@ -6,6 +6,11 @@ export const POST_PHOTOS_MAX = 4;
 export const COMMENT_TEXT_MAX = 300;
 
 export const PostKind = Type.Union([Type.Literal("personal"), Type.Literal("business")]);
+export const PostVisibility = Type.Union([Type.Literal("public"), Type.Literal("members")], {
+  description:
+    "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed " +
+    "takes it away at once, from its author too. Only posts in a community can be members-only",
+});
 
 export const Author = Strict({
   id: ObjectIdString,
@@ -62,6 +67,9 @@ export const Post = Strict({
   likedByMe: Type.Boolean(),
   savedByMe: Type.Boolean(),
   mine: Type.Boolean(),
+  communityId: Type.Union([ObjectIdString, Type.Null()], { description: "The community it was posted in. Null on a profile post." }),
+  visibility: PostVisibility,
+  announcement: Type.Boolean({ description: "Marked as an announcement by its community's admins" }),
 });
 export type Post = Static<typeof Post>;
 export const PostResult = Envelope(Post);
@@ -94,8 +102,15 @@ export const PostCreate = Strict({
   communityId: Type.Optional(
     ObjectIdString,
   ),
+  visibility: Type.Optional(PostVisibility),
+  announcement: Type.Optional(
+    Type.Boolean({ description: "Community posts only, by its admins (a club's heads in a club): an announcement, which its members are told about" }),
+  ),
 });
-export const PostPatch = Strict({ text: Type.String({ maxLength: POST_TEXT_MAX }) });
+export const PostPatch = Strict({
+  text: Type.String({ maxLength: POST_TEXT_MAX }),
+  visibility: Type.Optional(PostVisibility),
+});
 export const CommentCreate = Strict({ text: Type.String({ minLength: 1, maxLength: COMMENT_TEXT_MAX }) });
 export const CommentPatch = CommentCreate;
 

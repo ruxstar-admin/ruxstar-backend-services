@@ -46,6 +46,7 @@ import { isMp4, isOneEmoji, nap, parseLevels, reactionCounts, wake } from "./cha
 import { chatPhotoUrl, chatVoiceUrl } from "./chat-photo-links.js";
 import { Done } from "./contracts.js";
 import { toChatPhoto } from "./photos.js";
+import { canSeePost, hiddenPostIds } from "./post-access.js";
 import { blockBetween, blockedAround, blockedError } from "./relations.js";
 import { AUTHOR_PROJECTION, authorView, type AuthorFields } from "./shared.js";
 
@@ -396,12 +397,14 @@ const chats: FastifyPluginAsyncTypebox = async (app) => {
     const quoteIds = messages.flatMap((m) => (m.quoteId ? [m.quoteId] : []));
     const [senders, posts, blocked, replies, quotes] = await Promise.all([
       authorsOf(d, messages.filter((m) => m.kind !== "event").map((m) => m.senderId)),
-      postIds.length ? d.posts.find({ _id: { $in: postIds }, status: "live" }, { projection: { authorId: 1, text: 1, media: 1 } }).toArray() : Promise.resolve([]),
+      postIds.length
+        ? d.posts.find({ _id: { $in: postIds }, status: "live" }, { projection: { authorId: 1, text: 1, media: 1, communityId: 1, visibility: 1 } }).toArray()
+        : Promise.resolve([]),
       postIds.length ? blockedAround(d, viewer) : Promise.resolve([]),
       replyPreviews(request, messages),
       quoteCards(d, quoteIds, viewer),
     ]);
-    const postAuthors = await authorsOf(d, posts.map((p) => p.authorId));
+    const [postAuthors, unseen] = await Promise.all([authorsOf(d, posts.map((p) => p.authorId)), hiddenPostIds(d, posts, viewer)]);
     const hidden = new Set(blocked.map((id) => id.toHexString()));
     const postById = new Map(posts.map((p) => [p._id.toHexString(), p]));
     return messages.flatMap((m) => {
@@ -411,7 +414,7 @@ const chats: FastifyPluginAsyncTypebox = async (app) => {
       if (m.postId) {
         const found = postById.get(m.postId.toHexString());
         const author = found ? postAuthors.get(found.authorId.toHexString()) : undefined;
-        const visible = !!found && !!author && !hidden.has(found.authorId.toHexString());
+        const visible = !!found && !!author && !hidden.has(found.authorId.toHexString()) && !unseen.has(found._id.toHexString());
         const first = visible ? found!.media[0] : undefined;
         post = {
           id: m.postId.toHexString(),
@@ -887,7 +890,8 @@ const chats: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Send text, a post, or a post with a note",
         description:
           "Send an Idempotency-Key, so a retry never sends twice. Sending accepts a request you had. In a 1:1 chat the other person hasn't accepted, " +
-          "you get one message: the next answers CHAT_REQUEST_PENDING.",
+          "you get one message: the next answers CHAT_REQUEST_PENDING. A members-only post can be shared by its community's members only, and " +
+          "shows as not available to anyone in the chat who isn't one.",
         params: ChatParams,
         body: SendMessage,
         response: { 201: MessageResult, ...Errors },
@@ -901,8 +905,8 @@ const chats: FastifyPluginAsyncTypebox = async (app) => {
       const postId = request.body.postId ? new ObjectId(request.body.postId) : null;
       if (!text && !postId) throw new AppError("VALIDATION_FAILED", "Write something.", [{ path: "body/text", message: "Empty message" }]);
       if (postId) {
-        const post = await d.posts.findOne({ _id: postId, status: "live" }, { projection: { authorId: 1 } });
-        if (!post || (await blockBetween(d, me(request), post.authorId))) {
+        const post = await d.posts.findOne({ _id: postId, status: "live" }, { projection: { authorId: 1, communityId: 1, visibility: 1 } });
+        if (!post || (await blockBetween(d, me(request), post.authorId)) || !(await canSeePost(d, post, me(request)))) {
           throw new AppError("VALIDATION_FAILED", "This post can't be shared.", [{ path: "body/postId", message: "Not available" }]);
         }
       }

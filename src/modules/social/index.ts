@@ -6,13 +6,13 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase, type AuthContext } from "../../platform/context.js";
-import type { Database, PostCommentDoc, PostDoc, PostMediaDoc, PostPhoto } from "../../platform/db.js";
+import type { CommunityDoc, Database, PostCommentDoc, PostDoc, PostMediaDoc, PostPhoto } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { findPage } from "../../platform/pagination.js";
 import { notifyPostEvent } from "../notifications/notify.js";
-import { notifyFollowersOfPost, notifyMentions } from "../notifications/notify-posts.js";
+import { notifyAnnouncement, notifyFollowersOfPost, notifyMentions } from "../notifications/notify-posts.js";
 import { teamAccess } from "../team/team.js";
 import {
   CommentCreate,
@@ -46,6 +46,7 @@ import communities, { assertCanPost, isCommunityAdmin } from "./communities.js";
 import { CommunityParams } from "./community-contracts.js";
 import communityEvents from "./community-events.js";
 import institutions from "./institutions.js";
+import { canSeePost, hiddenPostIds } from "./post-access.js";
 import { clearPost, keysOf } from "./takedown.js";
 
 type Security = Record<string, string[]>[];
@@ -114,6 +115,9 @@ async function present(db: Database, posts: WithId<PostDoc>[], me: ObjectId | nu
         likedByMe: mark.has(`${id}:like`),
         savedByMe: mark.has(`${id}:save`),
         mine: !!me && post.authorId.equals(me),
+        communityId: post.communityId?.toHexString() ?? null,
+        visibility: post.visibility ?? "public",
+        announcement: post.announcement ?? false,
       },
     ];
   });
@@ -144,6 +148,18 @@ async function livePost(db: Database, id: string) {
   if (!post) throw removed();
   return post;
 }
+
+/** A live post the person can see: a members-only one only while they are a member of its community. */
+async function visiblePost(db: Database, id: string, me: ObjectId | null) {
+  const post = await livePost(db, id);
+  if (!(await canSeePost(db, post, me))) throw new AppError("NOT_FOUND", "This post isn't available.");
+  return post;
+}
+
+const outsideCommunity = (field: "visibility" | "announcement") =>
+  new AppError("VALIDATION_FAILED", field === "visibility" ? "Only posts in a community can be for its members only." : "Only posts in a community can be announcements.", [
+    { path: `body/${field}`, message: "Not in a community" },
+  ]);
 
 const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.code === 11000;
 
@@ -219,32 +235,66 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
+  /** A community's posts newest first, members-only ones for its members only, without anyone blocked either way. */
+  async function communityPosts(request: FastifyRequest, only: { announcement?: true }) {
+    const db = requireDatabase(app.db);
+    const viewer = me(request);
+    // `params` and `query` are checked by CommunityParams and Page in the route schemas.
+    const params = request.params as { id: string };
+    const query = request.query as { cursor?: string; limit?: number };
+    const community = await db.communities.findOne({ _id: new ObjectId(params.id), status: "live" }, { projection: { _id: 1 } });
+    if (!community) throw new AppError("NOT_FOUND", "That community isn't here any more.");
+    const [hidden, member] = await Promise.all([
+      viewer ? blockedAround(db, viewer) : [],
+      viewer ? db.communityMembers.findOne({ communityId: community._id, userId: viewer }, { projection: { _id: 1 } }) : null,
+    ]);
+    const { items, nextCursor } = await findPage(db.posts, {
+      filter: {
+        communityId: community._id,
+        status: "live",
+        ...only,
+        ...(member ? {} : { visibility: { $ne: "members" as const } }),
+        ...(hidden.length ? { authorId: { $nin: hidden } } : {}),
+      },
+      sortField: "createdAt",
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+    return page(request, await present(db, items, viewer), nextCursor);
+  }
+
   app.get(
     "/communities/:id/posts",
     {
       preHandler: signedInIfPossible,
       schema: {
         tags: ["social"],
-        summary: "A community's posts, newest first. Anyone can read them.",
+        summary: "A community's posts, newest first. Anyone can read them, except members-only ones.",
+        description: "Members-only posts are listed for its current members only; people waiting to join a college community aren't members yet.",
         params: CommunityParams,
         querystring: Page,
         response: { 200: PostList, ...Errors },
         security: signedInOrNot,
       },
     },
-    async (request) => {
-      const db = requireDatabase(app.db);
-      const community = await db.communities.findOne({ _id: new ObjectId(request.params.id), status: "live" }, { projection: { _id: 1 } });
-      if (!community) throw new AppError("NOT_FOUND", "That community isn't here any more.");
-      const hidden = me(request) ? await blockedAround(db, me(request)!) : [];
-      const { items, nextCursor } = await findPage(db.posts, {
-        filter: { communityId: community._id, status: "live", ...(hidden.length ? { authorId: { $nin: hidden } } : {}) },
-        sortField: "createdAt",
-        cursor: request.query.cursor,
-        limit: request.query.limit,
-      });
-      return page(request, await present(db, items, me(request)), nextCursor);
+    async (request) => communityPosts(request, {}),
+  );
+
+  app.get(
+    "/communities/:id/announcements",
+    {
+      preHandler: signedInIfPossible,
+      schema: {
+        tags: ["social"],
+        summary: "A community's announcements, newest first",
+        description: "Its posts its admins marked as announcements; members-only ones for its current members only, like its posts.",
+        params: CommunityParams,
+        querystring: Page,
+        response: { 200: PostList, ...Errors },
+        security: signedInOrNot,
+      },
     },
+    async (request) => communityPosts(request, { announcement: true }),
   );
 
   app.get(
@@ -312,7 +362,8 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const posts = await db.posts
         .find({ _id: { $in: items.map((r) => r.postId) }, status: "live", ...(hidden.length ? { authorId: { $nin: hidden } } : {}) })
         .toArray();
-      const byId = new Map(posts.map((p) => [p._id.toHexString(), p]));
+      const unseen = await hiddenPostIds(db, posts, request.auth!.userId);
+      const byId = new Map(posts.filter((p) => !unseen.has(p._id.toHexString())).map((p) => [p._id.toHexString(), p]));
       const ordered = items.flatMap((r) => byId.get(r.postId.toHexString()) ?? []);
       return page(request, await present(db, ordered, me(request)), nextCursor);
     },
@@ -325,7 +376,8 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "One post",
-        description: "No sign-in needed. Removed posts, and posts by deleted accounts, answer NOT_FOUND.",
+        description:
+          "No sign-in needed. Removed posts, posts by deleted accounts, and members-only posts for anyone not a member of their community now answer NOT_FOUND.",
         params: IdParams,
         response: { 200: PostResult, ...Errors },
         security: signedInOrNot,
@@ -333,7 +385,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request, reply) => {
       const db = requireDatabase(app.db);
-      const found = await livePost(db, request.params.id);
+      const found = await visiblePost(db, request.params.id, me(request));
       if (await blockBetween(db, me(request), found.authorId)) throw new AppError("NOT_FOUND", "This post isn't available.");
       const [post] = await present(db, [found], me(request));
       if (!post) throw removed();
@@ -401,7 +453,9 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Make a post: text, up to 4 photos, or both",
         description:
           "Upload photos first with POST /media. `kind: business` is for vendors from the vendor portal, and for people on a business's " +
-          'team with "Post as the business", from Work; theirs is posted as the owner.',
+          'team with "Post as the business", from Work; theirs is posted as the owner. In a community, `visibility: members` keeps it ' +
+          "for its current members, and its admins can post it as an announcement, which tells up to 5,000 of its newest members " +
+          "(a community.announcement notification opening the post). Outside a community both are VALIDATION_FAILED.",
         body: PostCreate,
         response: { 201: PostResult, ...Errors },
         security,
@@ -420,12 +474,19 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const businessId = as?.businessId ?? null;
       const authorId = as?.authorId ?? auth.userId;
       const communityId = request.body.communityId ? new ObjectId(request.body.communityId) : null;
+      const visibility = request.body.visibility ?? "public";
+      const announcement = request.body.announcement ?? false;
+      let community: WithId<CommunityDoc> | null = null;
       if (communityId) {
         if (kind !== "personal") {
           throw new AppError("VALIDATION_FAILED", "Business posts can't go to a community.", [{ path: "body/kind", message: "Business post" }]);
         }
-        await assertCanPost(db, communityId, authorId);
-      }
+        community = await assertCanPost(db, communityId, authorId);
+        if (announcement && !(await isCommunityAdmin(db, communityId, authorId))) {
+          throw new AppError("FORBIDDEN", "Only the community's admins can make announcements.");
+        }
+      } else if (visibility === "members") throw outsideCommunity("visibility");
+      else if (announcement) throw outsideCommunity("announcement");
 
       const postId = new ObjectId();
       let media: WithId<PostMediaDoc>[] = [];
@@ -450,7 +511,8 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         authorId,
         kind,
         ...(businessId ? { businessId } : {}),
-        ...(communityId ? { communityId } : {}),
+        ...(communityId ? { communityId, visibility } : {}),
+        ...(announcement ? { announcement, announcedAt: now } : {}),
         text,
         media: mediaIds.map((id) => {
           const { key, url, width, height, smaller } = byId.get(id.toHexString())!;
@@ -475,9 +537,17 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
           ip: request.ip,
         });
       }
-      // After the answer: people mentioned hear about it on their notifications screen, and then the followers who were not already told.
-      void notifyMentions(db, app.log, { text, actor: { id: authorId }, postId })
-        .then((told) => notifyFollowersOfPost(db, app.log, { authorId, businessId, postId, text, hasPhotos: media.length > 0, skip: told }));
+      // After the answer: people mentioned hear about it on their notifications screen, then the members of the community an
+      // announcement is made in, and then the followers who were not already told.
+      const hasPhotos = media.length > 0;
+      void (async () => {
+        const mentioned = await notifyMentions(db, app.log, { text, actor: { id: authorId }, postId, post: doc });
+        const members =
+          announcement && community
+            ? await notifyAnnouncement(db, app.log, { actor: authorId, authorId, postId, communityId: community._id, communityName: community.name, text, hasPhotos })
+            : [];
+        await notifyFollowersOfPost(db, app.log, { authorId, businessId, postId, post: doc, text, hasPhotos, skip: [...mentioned, ...members] });
+      })();
       return reply.status(201).send(ok(request, post!));
     },
   );
@@ -499,21 +569,23 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const db = requireDatabase(app.db);
       const userId = request.auth!.userId;
-      const post = await livePost(db, request.params.id);
+      const post = await visiblePost(db, request.params.id, userId);
       if (!post.authorId.equals(userId)) throw new AppError("FORBIDDEN", "You can only edit your own posts.");
       const text = tidy(request.body.text);
       if (!text && post.media.length === 0) {
         throw new AppError("VALIDATION_FAILED", "Write something, or delete the post.", [{ path: "body/text", message: "Empty post" }]);
       }
+      const { visibility } = request.body;
+      if (visibility === "members" && !post.communityId) throw outsideCommunity("visibility");
       const now = new Date();
       const updated = await db.posts.findOneAndUpdate(
         { _id: post._id, status: "live" },
-        { $set: { text, editedAt: now, updatedAt: now } },
+        { $set: { text, editedAt: now, updatedAt: now, ...(visibility && post.communityId ? { visibility } : {}) } },
         { returnDocument: "after" },
       );
       if (!updated) throw removed();
       const [view] = await present(db, [updated], userId);
-      void notifyMentions(db, app.log, { text, before: post.text, actor: { id: post.authorId }, postId: post._id });
+      void notifyMentions(db, app.log, { text, before: post.text, actor: { id: post.authorId }, postId: post._id, post: updated });
       return ok(request, view!);
     },
   );
@@ -553,7 +625,9 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   const react = (kind: "like" | "save", on: boolean) => async (request: FastifyRequest) => {
     const db = requireDatabase(app.db);
     const userId = request.auth!.userId;
-    const post = await livePost(db, (request.params as { id: string }).id);
+    const id = (request.params as { id: string }).id;
+    // Taking back a like or a save works on a post you can't see any more.
+    const post = on ? await visiblePost(db, id, userId) : await livePost(db, id);
     if (on) await assertNotBlocked(db, userId, post.authorId);
     let changed = false;
     if (on) {
@@ -576,7 +650,9 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         db.users.updateOne({ _id: post.authorId }, { $inc: { "social.engagements": step } }),
       ]);
       likes = after?.counts.likes ?? likes + step;
-      if (on) void notifyPostEvent(db, app.log, { type: "post.like", to: post.authorId, actor: { id: userId }, postId: post._id });
+      if (on && (await canSeePost(db, post, post.authorId))) {
+        void notifyPostEvent(db, app.log, { type: "post.like", to: post.authorId, actor: { id: userId }, postId: post._id });
+      }
     }
     return ok(request, { likes, likedByMe: on });
   };
@@ -587,6 +663,46 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     app.delete(`/posts/:id/${kind}`, { preHandler: requireAuth, config: limit(1, 120), schema: schema(kind === "like" ? "Take back a like" : "Remove from saved") }, react(kind, false));
   }
 
+  // `params` is checked by IdParams in the route schema.
+  const announce = (on: boolean) => async (request: FastifyRequest) => {
+    const db = requireDatabase(app.db);
+    const userId = request.auth!.userId;
+    const post = await livePost(db, (request.params as { id: string }).id);
+    if (!post.communityId) throw new AppError("CONFLICT", "Only posts in a community can be announcements.");
+    if (!(await isCommunityAdmin(db, post.communityId, userId))) throw new AppError("FORBIDDEN", "Only the community's admins can make announcements.");
+    const now = new Date();
+    const updated = await db.posts.findOneAndUpdate({ _id: post._id, status: "live" }, { $set: { announcement: on, updatedAt: now } }, { returnDocument: "after" });
+    if (!updated) throw removed();
+    // Its members are told the first time it is marked, however often it is marked again.
+    if (on && (await db.posts.updateOne({ _id: post._id, announcedAt: { $exists: false } }, { $set: { announcedAt: now } })).modifiedCount) {
+      const community = await db.communities.findOne({ _id: post.communityId }, { projection: { name: 1 } });
+      void notifyAnnouncement(db, app.log, {
+        actor: userId,
+        authorId: post.authorId,
+        postId: post._id,
+        communityId: post.communityId,
+        communityName: community?.name ?? "your community",
+        text: post.text,
+        hasPhotos: post.media.length > 0,
+      });
+    }
+    const [view] = await present(db, [updated], userId);
+    if (!view) throw removed();
+    return ok(request, view);
+  };
+  const announcementSchema = (summary: string) => ({
+    tags: ["social"],
+    summary,
+    description:
+      "Its community's admins only; in a club, its heads. The first time a post is marked, up to 5,000 of the community's newest members are told " +
+      "(community.announcement, opening the post), never its author or you. A post outside a community is a CONFLICT.",
+    params: IdParams,
+    response: { 200: PostResult, ...Errors },
+    security,
+  });
+  app.put("/posts/:id/announcement", { preHandler: requireAuth, config: limit(1, 30), schema: announcementSchema("Make a post in your community an announcement") }, announce(true));
+  app.delete("/posts/:id/announcement", { preHandler: requireAuth, config: limit(1, 30), schema: announcementSchema("Make an announcement a plain post again") }, announce(false));
+
   app.get(
     "/posts/:id/comments",
     {
@@ -594,7 +710,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "A post's comments, newest first",
-        description: "No sign-in needed.",
+        description: "No sign-in needed, except for a members-only post: only its community's current members read its comments.",
         params: IdParams,
         querystring: Page,
         response: { 200: CommentList, ...Errors },
@@ -603,7 +719,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request, reply) => {
       const db = requireDatabase(app.db);
-      const post = await livePost(db, request.params.id);
+      const post = await visiblePost(db, request.params.id, me(request));
       if (await blockBetween(db, me(request), post.authorId)) throw new AppError("NOT_FOUND", "This post isn't available.");
       const hidden = await blockedAround(db, me(request));
       const { items, nextCursor } = await findPage(db.postComments, {
@@ -636,7 +752,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const userId = request.auth!.userId;
       const text = tidy(request.body.text);
       if (!text) throw new AppError("VALIDATION_FAILED", "Write a comment first.", [{ path: "body/text", message: "Empty comment" }]);
-      const post = await livePost(db, request.params.id);
+      const post = await visiblePost(db, request.params.id, userId);
       await assertNotBlocked(db, userId, post.authorId);
       const doc: PostCommentDoc = { _id: new ObjectId(), postId: post._id, authorId: userId, text, status: "live", ...stamp() };
       const [, [comment]] = await Promise.all([
@@ -648,8 +764,10 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         ),
         presentComments(db, [doc], userId),
       ]);
-      void notifyPostEvent(db, app.log, { type: "post.comment", to: post.authorId, actor: { id: userId, name: comment!.author.name }, postId: post._id, excerpt: text });
-      void notifyMentions(db, app.log, { text, actor: { id: userId, name: comment!.author.name }, postId: post._id, skip: [post.authorId] });
+      if (await canSeePost(db, post, post.authorId)) {
+        void notifyPostEvent(db, app.log, { type: "post.comment", to: post.authorId, actor: { id: userId, name: comment!.author.name }, postId: post._id, excerpt: text });
+      }
+      void notifyMentions(db, app.log, { text, actor: { id: userId, name: comment!.author.name }, postId: post._id, post, skip: [post.authorId] });
       return reply.status(201).send(ok(request, comment!));
     },
   );
@@ -677,7 +795,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const comment = await db.postComments.findOne({ _id: new ObjectId(request.params.id), status: "live" });
       if (!comment) throw new AppError("NOT_FOUND", "This comment was removed.");
       if (!comment.authorId.equals(userId)) throw new AppError("FORBIDDEN", "You can only edit your own comments.");
-      const post = await livePost(db, comment.postId.toHexString());
+      const post = await visiblePost(db, comment.postId.toHexString(), userId);
       const now = new Date();
       const updated = await db.postComments.findOneAndUpdate(
         { _id: comment._id, status: "live" },
@@ -686,7 +804,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       );
       if (!updated) throw new AppError("NOT_FOUND", "This comment was removed.");
       const [view] = await presentComments(db, [updated], userId);
-      void notifyMentions(db, app.log, { text, before: comment.text, actor: { id: userId, name: view!.author.name }, postId: post._id, skip: [post.authorId] });
+      void notifyMentions(db, app.log, { text, before: comment.text, actor: { id: userId, name: view!.author.name }, postId: post._id, post, skip: [post.authorId] });
       return ok(request, view!);
     },
   );
@@ -738,7 +856,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const db = requireDatabase(app.db);
-      const post = await livePost(db, request.params.id);
+      const post = await visiblePost(db, request.params.id, request.auth!.userId);
       await db.reports.updateOne(
         { "target.id": post._id, userId: request.auth!.userId },
         {

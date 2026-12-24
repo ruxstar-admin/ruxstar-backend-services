@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { DateTime, Envelope, Errors, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
+import type { NotificationType } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { findPage } from "../../platform/pagination.js";
 
@@ -68,6 +69,7 @@ const Notification = Strict({
     Type.Literal("gym.updated"),
     Type.Literal("grocery.ordered"),
     Type.Literal("grocery.updated"),
+    Type.Literal("community.announcement"),
   ]),
   title: Type.String(),
   body: Type.String(),
@@ -142,6 +144,7 @@ const Notification = Strict({
 });
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
+const SOCIAL = new Set<NotificationType>(["post.like", "post.comment", "post.mention", "community.announcement"]);
 
 const notifications: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
@@ -169,7 +172,7 @@ const notifications: FastifyPluginAsyncTypebox = async (app) => {
         request,
         items.map((n) => ({
           id: n._id.toHexString(),
-          kind: n.type === "post.like" || n.type === "post.comment" || n.type === "post.mention" ? ("social" as const) : ("account" as const),
+          kind: SOCIAL.has(n.type) ? ("social" as const) : ("account" as const),
           type: n.type,
           title: n.title,
           body: n.body,

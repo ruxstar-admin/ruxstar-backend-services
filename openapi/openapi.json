@@ -16090,7 +16090,7 @@
                                   },
                                   "available": {
                                     "type": "boolean",
-                                    "description": "False when the post was deleted, or you can't see its author"
+                                    "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                   },
                                   "author": {
                                     "anyOf": [
@@ -16527,7 +16527,7 @@
         "tags": [
           "chats"
         ],
-        "description": "Send an Idempotency-Key, so a retry never sends twice. Sending accepts a request you had. In a 1:1 chat the other person hasn't accepted, you get one message: the next answers CHAT_REQUEST_PENDING.",
+        "description": "Send an Idempotency-Key, so a retry never sends twice. Sending accepts a request you had. In a 1:1 chat the other person hasn't accepted, you get one message: the next answers CHAT_REQUEST_PENDING. A members-only post can be shared by its community's members only, and shows as not available to anyone in the chat who isn't one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -16731,7 +16731,7 @@
                                 },
                                 "available": {
                                   "type": "boolean",
-                                  "description": "False when the post was deleted, or you can't see its author"
+                                  "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                 },
                                 "author": {
                                   "anyOf": [
@@ -17371,7 +17371,7 @@
                                       },
                                       "available": {
                                         "type": "boolean",
-                                        "description": "False when the post was deleted, or you can't see its author"
+                                        "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                       },
                                       "author": {
                                         "anyOf": [
@@ -17899,7 +17899,7 @@
                                       },
                                       "available": {
                                         "type": "boolean",
-                                        "description": "False when the post was deleted, or you can't see its author"
+                                        "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                       },
                                       "author": {
                                         "anyOf": [
@@ -18719,7 +18719,7 @@
                                 },
                                 "available": {
                                   "type": "boolean",
-                                  "description": "False when the post was deleted, or you can't see its author"
+                                  "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                 },
                                 "author": {
                                   "anyOf": [
@@ -19383,7 +19383,7 @@
                                 },
                                 "available": {
                                   "type": "boolean",
-                                  "description": "False when the post was deleted, or you can't see its author"
+                                  "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                 },
                                 "author": {
                                   "anyOf": [
@@ -20017,7 +20017,7 @@
                                 },
                                 "available": {
                                   "type": "boolean",
-                                  "description": "False when the post was deleted, or you can't see its author"
+                                  "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                 },
                                 "author": {
                                   "anyOf": [
@@ -20652,7 +20652,7 @@
                                 },
                                 "available": {
                                   "type": "boolean",
-                                  "description": "False when the post was deleted, or you can't see its author"
+                                  "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                 },
                                 "author": {
                                   "anyOf": [
@@ -21263,7 +21263,7 @@
                                 },
                                 "available": {
                                   "type": "boolean",
-                                  "description": "False when the post was deleted, or you can't see its author"
+                                  "description": "False when the post was deleted, you can't see its author, or it is members-only and you aren't a member of its community now"
                                 },
                                 "author": {
                                   "anyOf": [
@@ -42359,7 +42359,10 @@
                           "editedAt",
                           "likedByMe",
                           "savedByMe",
-                          "mine"
+                          "mine",
+                          "communityId",
+                          "visibility",
+                          "announcement"
                         ],
                         "properties": {
                           "id": {
@@ -42623,6 +42626,40 @@
                           },
                           "mine": {
                             "type": "boolean"
+                          },
+                          "communityId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The community it was posted in. Null on a profile post."
+                          },
+                          "visibility": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "public"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "members"
+                                ]
+                              }
+                            ],
+                            "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                          },
+                          "announcement": {
+                            "type": "boolean",
+                            "description": "Marked as an announcement by its community's admins"
                           }
                         },
                         "additionalProperties": false
@@ -42682,10 +42719,11 @@
     },
     "/v1/social/communities/{id}/posts": {
       "get": {
-        "summary": "A community's posts, newest first. Anyone can read them.",
+        "summary": "A community's posts, newest first. Anyone can read them, except members-only ones.",
         "tags": [
           "social"
         ],
+        "description": "Members-only posts are listed for its current members only; people waiting to join a college community aren't members yet.",
         "parameters": [
           {
             "schema": {
@@ -42755,7 +42793,10 @@
                           "editedAt",
                           "likedByMe",
                           "savedByMe",
-                          "mine"
+                          "mine",
+                          "communityId",
+                          "visibility",
+                          "announcement"
                         ],
                         "properties": {
                           "id": {
@@ -43019,6 +43060,474 @@
                           },
                           "mine": {
                             "type": "boolean"
+                          },
+                          "communityId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The community it was posted in. Null on a profile post."
+                          },
+                          "visibility": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "public"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "members"
+                                ]
+                              }
+                            ],
+                            "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                          },
+                          "announcement": {
+                            "type": "boolean",
+                            "description": "Marked as an announcement by its community's admins"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/social/communities/{id}/announcements": {
+      "get": {
+        "summary": "A community's announcements, newest first",
+        "tags": [
+          "social"
+        ],
+        "description": "Its posts its admins marked as announcements; members-only ones for its current members only, like its posts.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "author",
+                          "kind",
+                          "business",
+                          "text",
+                          "media",
+                          "counts",
+                          "createdAt",
+                          "editedAt",
+                          "likedByMe",
+                          "savedByMe",
+                          "mine",
+                          "communityId",
+                          "visibility",
+                          "announcement"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "author": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "username",
+                              "avatarUrl",
+                              "vendor",
+                              "verified"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "avatarUrl": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "vendor": {
+                                "type": "boolean"
+                              },
+                              "verified": {
+                                "type": "boolean",
+                                "description": "Identity verified by Ruxstar"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "personal"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "business"
+                                ]
+                              }
+                            ]
+                          },
+                          "business": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "module",
+                                  "orderable"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "module": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pod"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "events"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "coaching"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stays"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "turf"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "shop"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "grocery"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gigs"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "salon"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "clinic"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "halls"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gym"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "orderable": {
+                                    "type": "boolean",
+                                    "description": "A live print shop: show Order, which opens its order page"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The business a business post is for"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "media": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "url",
+                                "width",
+                                "height",
+                                "smaller"
+                              ],
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "width": {
+                                  "type": "integer"
+                                },
+                                "height": {
+                                  "type": "integer"
+                                },
+                                "smaller": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "url",
+                                      "width",
+                                      "height"
+                                    ],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "width": {
+                                        "type": "integer"
+                                      },
+                                      "height": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "counts": {
+                            "type": "object",
+                            "required": [
+                              "likes",
+                              "comments"
+                            ],
+                            "properties": {
+                              "likes": {
+                                "type": "integer"
+                              },
+                              "comments": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "editedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "likedByMe": {
+                            "type": "boolean"
+                          },
+                          "savedByMe": {
+                            "type": "boolean"
+                          },
+                          "mine": {
+                            "type": "boolean"
+                          },
+                          "communityId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The community it was posted in. Null on a profile post."
+                          },
+                          "visibility": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "public"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "members"
+                                ]
+                              }
+                            ],
+                            "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                          },
+                          "announcement": {
+                            "type": "boolean",
+                            "description": "Marked as an announcement by its community's admins"
                           }
                         },
                         "additionalProperties": false
@@ -43174,7 +43683,10 @@
                           "editedAt",
                           "likedByMe",
                           "savedByMe",
-                          "mine"
+                          "mine",
+                          "communityId",
+                          "visibility",
+                          "announcement"
                         ],
                         "properties": {
                           "id": {
@@ -43438,6 +43950,40 @@
                           },
                           "mine": {
                             "type": "boolean"
+                          },
+                          "communityId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The community it was posted in. Null on a profile post."
+                          },
+                          "visibility": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "public"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "members"
+                                ]
+                              }
+                            ],
+                            "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                          },
+                          "announcement": {
+                            "type": "boolean",
+                            "description": "Marked as an announcement by its community's admins"
                           }
                         },
                         "additionalProperties": false
@@ -43559,7 +44105,10 @@
                           "editedAt",
                           "likedByMe",
                           "savedByMe",
-                          "mine"
+                          "mine",
+                          "communityId",
+                          "visibility",
+                          "announcement"
                         ],
                         "properties": {
                           "id": {
@@ -43823,6 +44372,40 @@
                           },
                           "mine": {
                             "type": "boolean"
+                          },
+                          "communityId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The community it was posted in. Null on a profile post."
+                          },
+                          "visibility": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "public"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "members"
+                                ]
+                              }
+                            ],
+                            "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                          },
+                          "announcement": {
+                            "type": "boolean",
+                            "description": "Marked as an announcement by its community's admins"
                           }
                         },
                         "additionalProperties": false
@@ -43886,7 +44469,7 @@
         "tags": [
           "social"
         ],
-        "description": "No sign-in needed. Removed posts, and posts by deleted accounts, answer NOT_FOUND.",
+        "description": "No sign-in needed. Removed posts, posts by deleted accounts, and members-only posts for anyone not a member of their community now answer NOT_FOUND.",
         "parameters": [
           {
             "schema": {
@@ -43934,7 +44517,10 @@
                         "editedAt",
                         "likedByMe",
                         "savedByMe",
-                        "mine"
+                        "mine",
+                        "communityId",
+                        "visibility",
+                        "announcement"
                       ],
                       "properties": {
                         "id": {
@@ -44198,6 +44784,40 @@
                         },
                         "mine": {
                           "type": "boolean"
+                        },
+                        "communityId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The community it was posted in. Null on a profile post."
+                        },
+                        "visibility": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "public"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "members"
+                              ]
+                            }
+                          ],
+                          "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                        },
+                        "announcement": {
+                          "type": "boolean",
+                          "description": "Marked as an announcement by its community's admins"
                         }
                       },
                       "additionalProperties": false
@@ -44260,6 +44880,23 @@
                   "text": {
                     "type": "string",
                     "maxLength": 500
+                  },
+                  "visibility": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "public"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "members"
+                        ]
+                      }
+                    ],
+                    "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
                   }
                 },
                 "additionalProperties": false
@@ -44313,7 +44950,10 @@
                         "editedAt",
                         "likedByMe",
                         "savedByMe",
-                        "mine"
+                        "mine",
+                        "communityId",
+                        "visibility",
+                        "announcement"
                       ],
                       "properties": {
                         "id": {
@@ -44577,6 +45217,40 @@
                         },
                         "mine": {
                           "type": "boolean"
+                        },
+                        "communityId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The community it was posted in. Null on a profile post."
+                        },
+                        "visibility": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "public"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "members"
+                              ]
+                            }
+                          ],
+                          "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                        },
+                        "announcement": {
+                          "type": "boolean",
+                          "description": "Marked as an announcement by its community's admins"
                         }
                       },
                       "additionalProperties": false
@@ -44840,7 +45514,7 @@
         "tags": [
           "social"
         ],
-        "description": "Upload photos first with POST /media. `kind: business` is for vendors from the vendor portal, and for people on a business's team with \"Post as the business\", from Work; theirs is posted as the owner.",
+        "description": "Upload photos first with POST /media. `kind: business` is for vendors from the vendor portal, and for people on a business's team with \"Post as the business\", from Work; theirs is posted as the owner. In a community, `visibility: members` keeps it for its current members, and its admins can post it as an announcement, which tells up to 5,000 of its newest members (a community.announcement notification opening the post). Outside a community both are VALIDATION_FAILED.",
         "requestBody": {
           "required": true,
           "content": {
@@ -44898,6 +45572,27 @@
                     "type": "string",
                     "pattern": "^[a-f0-9]{24}$",
                     "description": "MongoDB ObjectId as hex"
+                  },
+                  "visibility": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "public"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "members"
+                        ]
+                      }
+                    ],
+                    "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                  },
+                  "announcement": {
+                    "type": "boolean",
+                    "description": "Community posts only, by its admins (a club's heads in a club): an announcement, which its members are told about"
                   }
                 },
                 "additionalProperties": false
@@ -44939,7 +45634,10 @@
                         "editedAt",
                         "likedByMe",
                         "savedByMe",
-                        "mine"
+                        "mine",
+                        "communityId",
+                        "visibility",
+                        "announcement"
                       ],
                       "properties": {
                         "id": {
@@ -45203,6 +45901,40 @@
                         },
                         "mine": {
                           "type": "boolean"
+                        },
+                        "communityId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The community it was posted in. Null on a profile post."
+                        },
+                        "visibility": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "public"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "members"
+                              ]
+                            }
+                          ],
+                          "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                        },
+                        "announcement": {
+                          "type": "boolean",
+                          "description": "Marked as an announcement by its community's admins"
                         }
                       },
                       "additionalProperties": false
@@ -45616,13 +46348,809 @@
         }
       }
     },
+    "/v1/social/posts/{id}/announcement": {
+      "put": {
+        "summary": "Make a post in your community an announcement",
+        "tags": [
+          "social"
+        ],
+        "description": "Its community's admins only; in a club, its heads. The first time a post is marked, up to 5,000 of the community's newest members are told (community.announcement, opening the post), never its author or you. A post outside a community is a CONFLICT.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "author",
+                        "kind",
+                        "business",
+                        "text",
+                        "media",
+                        "counts",
+                        "createdAt",
+                        "editedAt",
+                        "likedByMe",
+                        "savedByMe",
+                        "mine",
+                        "communityId",
+                        "visibility",
+                        "announcement"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "author": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "username",
+                            "avatarUrl",
+                            "vendor",
+                            "verified"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "username": {
+                              "type": "string"
+                            },
+                            "avatarUrl": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "vendor": {
+                              "type": "boolean"
+                            },
+                            "verified": {
+                              "type": "boolean",
+                              "description": "Identity verified by Ruxstar"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "personal"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "business"
+                              ]
+                            }
+                          ]
+                        },
+                        "business": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "module",
+                                "orderable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "module": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pod"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "events"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "coaching"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stays"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "turf"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "shop"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "grocery"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gigs"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "salon"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "clinic"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "halls"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gym"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "orderable": {
+                                  "type": "boolean",
+                                  "description": "A live print shop: show Order, which opens its order page"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The business a business post is for"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "media": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "url",
+                              "width",
+                              "height",
+                              "smaller"
+                            ],
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "width": {
+                                "type": "integer"
+                              },
+                              "height": {
+                                "type": "integer"
+                              },
+                              "smaller": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "url",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "properties": {
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer"
+                                    },
+                                    "height": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "likes",
+                            "comments"
+                          ],
+                          "properties": {
+                            "likes": {
+                              "type": "integer"
+                            },
+                            "comments": {
+                              "type": "integer"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "editedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "likedByMe": {
+                          "type": "boolean"
+                        },
+                        "savedByMe": {
+                          "type": "boolean"
+                        },
+                        "mine": {
+                          "type": "boolean"
+                        },
+                        "communityId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The community it was posted in. Null on a profile post."
+                        },
+                        "visibility": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "public"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "members"
+                              ]
+                            }
+                          ],
+                          "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                        },
+                        "announcement": {
+                          "type": "boolean",
+                          "description": "Marked as an announcement by its community's admins"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Make an announcement a plain post again",
+        "tags": [
+          "social"
+        ],
+        "description": "Its community's admins only; in a club, its heads. The first time a post is marked, up to 5,000 of the community's newest members are told (community.announcement, opening the post), never its author or you. A post outside a community is a CONFLICT.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "author",
+                        "kind",
+                        "business",
+                        "text",
+                        "media",
+                        "counts",
+                        "createdAt",
+                        "editedAt",
+                        "likedByMe",
+                        "savedByMe",
+                        "mine",
+                        "communityId",
+                        "visibility",
+                        "announcement"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "author": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "username",
+                            "avatarUrl",
+                            "vendor",
+                            "verified"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "username": {
+                              "type": "string"
+                            },
+                            "avatarUrl": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "vendor": {
+                              "type": "boolean"
+                            },
+                            "verified": {
+                              "type": "boolean",
+                              "description": "Identity verified by Ruxstar"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "personal"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "business"
+                              ]
+                            }
+                          ]
+                        },
+                        "business": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "module",
+                                "orderable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "module": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pod"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "events"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "coaching"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stays"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "turf"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "shop"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "grocery"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gigs"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "salon"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "clinic"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "halls"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gym"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "orderable": {
+                                  "type": "boolean",
+                                  "description": "A live print shop: show Order, which opens its order page"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The business a business post is for"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "media": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "url",
+                              "width",
+                              "height",
+                              "smaller"
+                            ],
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "width": {
+                                "type": "integer"
+                              },
+                              "height": {
+                                "type": "integer"
+                              },
+                              "smaller": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "url",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "properties": {
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer"
+                                    },
+                                    "height": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "likes",
+                            "comments"
+                          ],
+                          "properties": {
+                            "likes": {
+                              "type": "integer"
+                            },
+                            "comments": {
+                              "type": "integer"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "editedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "likedByMe": {
+                          "type": "boolean"
+                        },
+                        "savedByMe": {
+                          "type": "boolean"
+                        },
+                        "mine": {
+                          "type": "boolean"
+                        },
+                        "communityId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The community it was posted in. Null on a profile post."
+                        },
+                        "visibility": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "public"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "members"
+                              ]
+                            }
+                          ],
+                          "description": "public: anyone can read it. members: only its community's current members, not people waiting to join; leaving or being removed takes it away at once, from its author too. Only posts in a community can be members-only"
+                        },
+                        "announcement": {
+                          "type": "boolean",
+                          "description": "Marked as an announcement by its community's admins"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/social/posts/{id}/comments": {
       "get": {
         "summary": "A post's comments, newest first",
         "tags": [
           "social"
         ],
-        "description": "No sign-in needed.",
+        "description": "No sign-in needed, except for a members-only post: only its community's current members read its comments.",
         "parameters": [
           {
             "schema": {
@@ -46843,6 +48371,12 @@
                                 "type": "string",
                                 "enum": [
                                   "grocery.updated"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "community.announcement"
                                 ]
                               }
                             ]

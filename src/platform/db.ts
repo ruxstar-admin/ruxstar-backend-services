@@ -352,6 +352,15 @@ export interface PostDoc extends Stamped {
   businessId?: ObjectId | null;
   /** The community a personal post was made in. Only its admins and granted posters can post there. */
   communityId?: ObjectId | null;
+  /**
+   * `members`: only the community's current members see it, checked at every read, so leaving or being removed takes it
+   * away at once. Only in a community. Missing is `public`.
+   */
+  visibility?: "public" | "members";
+  /** Marked by the community's admins as an announcement. */
+  announcement?: boolean;
+  /** When its community's members were told about it as an announcement: once, however often it is marked again. */
+  announcedAt?: Date;
   /** `removed` is a takedown by the Ruxstar team; its photos are deleted like a deleted post's. */
   status: "live" | "deleted" | "removed";
   editedAt: Date | null;
@@ -748,7 +757,8 @@ export type NotificationType =
   | "gym.reminder"
   | "gym.updated"
   | "grocery.ordered"
-  | "grocery.updated";
+  | "grocery.updated"
+  | "community.announcement";
 
 export interface NotificationDoc {
   _id: ObjectId;
