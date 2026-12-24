@@ -37,6 +37,7 @@ import {
   type Post,
 } from "./contracts.js";
 import ambassadors from "./ambassadors.js";
+import certificates from "./certificates.js";
 import chats from "./chats.js";
 import { forYouPage } from "./feed.js";
 import people from "./people.js";
@@ -182,6 +183,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(institutions);
   await app.register(ambassadors);
   await app.register(welcomeKits);
+  await app.register(certificates);
   const me = (request: FastifyRequest) => request.auth?.userId ?? null;
   // A cached anonymous answer must not be reused once someone signs in: it would show "not liked".
   const publicCache = (request: FastifyRequest, reply: FastifyReply) => {
