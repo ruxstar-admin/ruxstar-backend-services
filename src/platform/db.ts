@@ -723,6 +723,61 @@ export interface CertificateDoc extends Stamped {
   revokeReason: string | null;
 }
 
+export type PassportSection = "education" | "career" | "skills" | "achievements" | "projects" | "portfolio";
+
+export interface PassportAttachment {
+  key: string;
+  name: string;
+  contentType: "application/pdf" | "image/jpeg" | "image/png";
+  bytes: number;
+}
+
+/**
+ * A private-by-default Student Passport entry authored by the student. Always marked `self_added`; never overwritten
+ * or removed when the student changes colleges or employers.
+ */
+export interface PassportEntryDoc extends Stamped {
+  _id: ObjectId;
+  userId: ObjectId;
+  section: PassportSection;
+  title: string;
+  organization: string | null;
+  subtitle: string | null;
+  description: string;
+  /** YYYY-MM-DD, or null for undated entries such as skills. */
+  startDate: string | null;
+  /** YYYY-MM-DD, or null when ongoing or single-date. */
+  endDate: string | null;
+  ongoing: boolean;
+  url: string | null;
+  tags: string[];
+  attachment: PassportAttachment | null;
+  verification: "self_added";
+  /** Only visible on the public passport view when passport settings also allow selected items. */
+  shown: boolean;
+}
+
+/** One student's Passport privacy settings. Defaults to `private` when no row exists. */
+export interface PassportSettingsDoc extends Stamped {
+  _id: ObjectId;
+  userId: ObjectId;
+  visibility: "private" | "selected";
+}
+
+/** Private PDF or image uploaded for a Passport entry or college record, stored in the private files bucket. */
+export interface PassportFileDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  institutionId: ObjectId | null;
+  ownerId: ObjectId | null;
+  ownerKind: "passport_entry" | "certificate" | null;
+  key: string;
+  name: string;
+  contentType: "application/pdf" | "image/jpeg" | "image/png";
+  bytes: number;
+  createdAt: Date;
+}
+
 export type ReportReason = "spam" | "fake" | "abuse" | "undelivered" | "other";
 
 export interface ReportDoc {
@@ -3775,6 +3830,15 @@ export class Database {
   }
   get certificates() {
     return this.db.collection<CertificateDoc>("certificates");
+  }
+  get passportEntries() {
+    return this.db.collection<PassportEntryDoc>("passport_entries");
+  }
+  get passportSettings() {
+    return this.db.collection<PassportSettingsDoc>("passport_settings");
+  }
+  get passportFiles() {
+    return this.db.collection<PassportFileDoc>("passport_files");
   }
 
   get chatMembers() {

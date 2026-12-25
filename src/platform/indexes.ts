@@ -98,6 +98,13 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.certificates.createIndex({ credentialId: 1 }, { unique: true }),
     db.certificates.createIndex({ userId: 1, status: 1, issuedOn: -1 }),
     db.certificates.createIndex({ institutionId: 1, createdAt: -1, _id: -1 }),
+    // Student Passport: self-added entries by section and date, privacy settings, and private file staging.
+    db.passportEntries.createIndex({ userId: 1, createdAt: -1, _id: -1 }),
+    db.passportEntries.createIndex({ userId: 1, section: 1, createdAt: -1, _id: -1 }),
+    db.passportEntries.createIndex({ userId: 1, shown: 1 }),
+    db.passportSettings.createIndex({ userId: 1 }, { unique: true }),
+    db.passportFiles.createIndex({ userId: 1, ownerId: 1, createdAt: 1 }),
+    db.passportFiles.createIndex({ ownerId: 1 }),
     db.postMedia.createIndex({ userId: 1, postId: 1, createdAt: 1 }),
     // Releasing and deleting a post's photos.
     db.postMedia.createIndex({ postId: 1 }),

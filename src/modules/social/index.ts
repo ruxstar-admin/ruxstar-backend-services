@@ -49,6 +49,7 @@ import communities, { assertCanPost, isCommunityAdmin } from "./communities.js";
 import { CommunityParams } from "./community-contracts.js";
 import communityEvents from "./community-events.js";
 import institutions from "./institutions.js";
+import passport from "./passport.js";
 import { canSeePost, hiddenPostIds } from "./post-access.js";
 import { clearPost, keysOf } from "./takedown.js";
 import welcomeKits from "./welcome-kits.js";
@@ -202,6 +203,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(ambassadors);
   await app.register(welcomeKits);
   await app.register(certificates);
+  await app.register(passport);
   const me = (request: FastifyRequest) => request.auth?.userId ?? null;
   // A cached anonymous answer must not be reused once someone signs in: it would show "not liked".
   const publicCache = (request: FastifyRequest, reply: FastifyReply) => {
