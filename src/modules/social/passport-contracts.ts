@@ -217,3 +217,110 @@ export const PublicPassportResult = Envelope(
     certificates: Type.Array(CertificateCard, { description: "Valid certificates explicitly shown by the student on their public profile." }),
   }),
 );
+
+// Temporary QR & link sharing.
+
+export const PassportShareStatus = Type.Union([
+  Type.Literal("scheduled"),
+  Type.Literal("active"),
+  Type.Literal("expired"),
+  Type.Literal("revoked"),
+]);
+
+export const PassportShareAccessAction = Type.Union([
+  Type.Literal("view"),
+  Type.Literal("view_file"),
+  Type.Literal("download_file"),
+  Type.Literal("denied_download"),
+]);
+
+export const PassportShareParams = Strict({ shareId: ObjectIdString });
+export const PassportShareTokenParams = Strict({
+  token: Type.String({ minLength: 16, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }),
+});
+export const PassportShareFileParams = Strict({
+  token: Type.String({ minLength: 16, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }),
+  id: ObjectIdString,
+});
+
+export const PassportShareCreate = Strict({
+  label: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: "Optional label for this share, e.g. Placement Drive" })),
+  entryIds: Type.Optional(Type.Array(ObjectIdString, { maxItems: 50, uniqueItems: true })),
+  recordIds: Type.Optional(Type.Array(ObjectIdString, { maxItems: 50, uniqueItems: true })),
+  startsAt: Type.Optional(DateTime),
+  endsAt: DateTime,
+  allowDownload: Type.Optional(Type.Boolean({ description: "Defaults to false (view-only). When false, file downloads are rejected and logged." })),
+});
+
+export const PassportShareRevokeBody = Type.Optional(
+  Type.Union([Strict({ reason: Type.Optional(Type.String({ maxLength: 300 })) }), Type.Null()]),
+);
+
+export const PassportShare = Strict({
+  id: ObjectIdString,
+  label: Nullable(Type.String()),
+  entryIds: Type.Array(ObjectIdString),
+  recordIds: Type.Array(ObjectIdString),
+  startsAt: DateTime,
+  endsAt: DateTime,
+  allowDownload: Type.Boolean(),
+  status: PassportShareStatus,
+  revokedAt: Nullable(DateTime),
+  revokeReason: Nullable(Type.String()),
+  viewCount: Type.Integer(),
+  lastViewedAt: Nullable(DateTime),
+  createdAt: DateTime,
+});
+export type PassportShare = Static<typeof PassportShare>;
+export const PassportShareResult = Envelope(PassportShare);
+export const PassportShareList = ListEnvelope(PassportShare);
+
+export const PassportShareCreatedResult = Envelope(
+  Strict({
+    share: PassportShare,
+    token: Type.String({ description: "Returned once at creation; only its SHA-256 hash is stored on the server." }),
+    shareUrl: Type.String({ description: "Full website share link encoded in the QR code." }),
+    qrDataUrl: Type.String({ description: "Inline PNG data URL (`data:image/png;base64,...`) encoding `shareUrl`; never stored in public storage." }),
+  }),
+);
+
+export const PassportShareAccessLog = Strict({
+  id: ObjectIdString,
+  shareId: ObjectIdString,
+  action: PassportShareAccessAction,
+  itemType: Type.Union([Type.Literal("share"), Type.Literal("entry"), Type.Literal("record")]),
+  itemId: Nullable(ObjectIdString),
+  viewerUserId: Nullable(ObjectIdString),
+  viewerName: Nullable(Type.String()),
+  ip: Nullable(Type.String()),
+  userAgent: Nullable(Type.String()),
+  at: DateTime,
+});
+export const PassportShareAccessLogList = ListEnvelope(PassportShareAccessLog);
+
+export const PassportShareWatermark = Strict({
+  text: Type.String(),
+  screenshotNotice: Type.String(),
+});
+
+export const SharedPassportViewResult = Envelope(
+  Strict({
+    share: Strict({
+      id: ObjectIdString,
+      label: Nullable(Type.String()),
+      startsAt: DateTime,
+      endsAt: DateTime,
+      allowDownload: Type.Boolean(),
+    }),
+    owner: Strict({
+      id: ObjectIdString,
+      name: Type.String(),
+      username: Nullable(Type.String()),
+      avatarUrl: Nullable(Type.String()),
+    }),
+    entries: Type.Array(PassportEntry),
+    records: Type.Array(PassportVerifiedRecord),
+    watermark: PassportShareWatermark,
+  }),
+);
+

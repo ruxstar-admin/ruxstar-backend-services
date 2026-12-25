@@ -121,6 +121,10 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.passportSettings.createIndex({ userId: 1 }, { unique: true }),
     db.passportFiles.createIndex({ userId: 1, ownerId: 1, createdAt: 1 }),
     db.passportFiles.createIndex({ ownerId: 1 }),
+    db.passportShares.createIndex({ tokenHash: 1 }, { unique: true }),
+    db.passportShares.createIndex({ userId: 1, createdAt: -1, _id: -1 }),
+    db.passportShareAccessLogs.createIndex({ shareId: 1, at: -1, _id: -1 }),
+    db.passportShareAccessLogs.createIndex({ ownerId: 1, at: -1, _id: -1 }),
     db.postMedia.createIndex({ userId: 1, postId: 1, createdAt: 1 }),
     // Releasing and deleting a post's photos.
     db.postMedia.createIndex({ postId: 1 }),

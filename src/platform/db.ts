@@ -880,6 +880,43 @@ export interface PassportFileDoc {
   createdAt: Date;
 }
 
+/**
+ * A student's temporary QR / link share of selected Academic Passport entries and verified records.
+ * Only the SHA-256 hash of the random URL-safe token is stored; the raw token is returned once on creation.
+ */
+export interface PassportShareDoc extends Stamped {
+  _id: ObjectId;
+  userId: ObjectId;
+  tokenHash: string;
+  label: string | null;
+  entryIds: ObjectId[];
+  recordIds: ObjectId[];
+  startsAt: Date;
+  endsAt: Date;
+  allowDownload: boolean;
+  revokedAt: Date | null;
+  revokeReason: string | null;
+  viewCount: number;
+  lastViewedAt: Date | null;
+}
+
+export type PassportShareAccessAction = "view" | "view_file" | "download_file" | "denied_download";
+
+/** Access log row recorded whenever a temporary passport share or its files are opened or download is denied. */
+export interface PassportShareAccessDoc {
+  _id: ObjectId;
+  shareId: ObjectId;
+  ownerId: ObjectId;
+  action: PassportShareAccessAction;
+  itemType: "share" | "entry" | "record";
+  itemId: ObjectId | null;
+  viewerUserId: ObjectId | null;
+  viewerName: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  at: Date;
+}
+
 export type ReportReason = "spam" | "fake" | "abuse" | "undelivered" | "other";
 
 export interface ReportDoc {
@@ -3950,6 +3987,12 @@ export class Database {
   }
   get passportFiles() {
     return this.db.collection<PassportFileDoc>("passport_files");
+  }
+  get passportShares() {
+    return this.db.collection<PassportShareDoc>("passport_shares");
+  }
+  get passportShareAccessLogs() {
+    return this.db.collection<PassportShareAccessDoc>("passport_share_access_logs");
   }
 
   get chatMembers() {
