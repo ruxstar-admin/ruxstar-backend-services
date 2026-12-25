@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, ObjectId, type ClientSession, type Collection } from "mongodb";
 import type { Database, InstitutionDoc, InstitutionShareDoc, LedgerEntryDoc, ShareRuleScope } from "../../platform/db.js";
+import { sweepExpiredInstitutionLinks } from "./college-sync.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const IST_MS = 330 * 60_000;
@@ -151,7 +152,10 @@ async function shareRelease(db: Database, entry: LedgerEntryDoc, now: Date): Pro
     userId: purchase.buyer,
     status: { $in: ["active", "ended"] },
     startAt: { $lte: purchase.at },
-    $or: [{ endAt: null }, { endAt: { $gt: purchase.at } }],
+    $and: [
+      { $or: [{ endAt: null }, { endAt: { $gt: purchase.at } }] },
+      { $or: [{ courseEndAt: null }, { courseEndAt: { $exists: false } }, { courseEndAt: { $gt: purchase.at } }] },
+    ],
   });
   if (!link) return false;
   const institution = await db.institutions.findOne({ _id: link.institutionId });
@@ -259,6 +263,9 @@ async function closeMonths(db: Database, now: Date): Promise<number> {
  * takes shares back after refunds of released money, and closes past months. Safe to repeat.
  */
 export async function runInstitutionShares(app: FastifyInstance, db: Database, now = new Date()) {
+  await sweepExpiredInstitutionLinks(db, app.log, now).catch((err: unknown) =>
+    app.log.warn({ err: (err as Error).message }, "Expired institution links sweep failed"),
+  );
   const saved = await db.platformSettings.findOne({ key: CHECKPOINT });
   let from: Date;
   if (saved?.value instanceof Date) from = new Date(saved.value.getTime() - LOOKBACK_MS);

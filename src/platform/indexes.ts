@@ -75,8 +75,20 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.institutionReps.createIndex({ userId: 1 }),
     db.institutionStudents.createIndex({ userId: 1 }, { name: "one_active_link", unique: true, partialFilterExpression: { status: "active" } }),
     db.institutionStudents.createIndex({ institutionId: 1, userId: 1 }, { name: "one_open_request", unique: true, partialFilterExpression: { status: "requested" } }),
+    db.institutionStudents.createIndex(
+      { institutionId: 1, userId: 1 },
+      { name: "one_correction_request", unique: true, partialFilterExpression: { status: "correction_requested" } },
+    ),
+    db.institutionStudents.createIndex(
+      { status: 1, courseEndAt: 1 },
+      { name: "active_course_end", partialFilterExpression: { status: "active", courseEndAt: { $type: "date" } } },
+    ),
     db.institutionStudents.createIndex({ institutionId: 1, status: 1, requestedAt: -1, _id: -1 }),
     db.institutionStudents.createIndex({ userId: 1, startAt: 1 }),
+    // Institution student roster: unique per (institution, rollNo, course, batch), lookup by rollNo, list newest first.
+    db.institutionRoster.createIndex({ institutionId: 1, rollNoKey: 1, courseKey: 1, batchKey: 1 }, { unique: true }),
+    db.institutionRoster.createIndex({ institutionId: 1, rollNoKey: 1 }),
+    db.institutionRoster.createIndex({ institutionId: 1, createdAt: -1, _id: -1 }),
     db.institutionShares.createIndex({ "source.id": 1, kind: 1 }),
     db.institutionShares.createIndex({ institutionId: 1, month: 1, at: 1 }),
     db.institutionShares.createIndex({ releasedAt: 1, month: 1 }),

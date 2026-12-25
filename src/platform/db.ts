@@ -522,9 +522,22 @@ export interface InstitutionRepDoc extends Stamped {
   decidedAt: Date | null;
 }
 
+export type PassportConsentScope = "profile" | "academic_records" | "achievements" | "reviews";
+export type StudentDepartureKind = "alumni" | "former";
+export type StudentEndReason = "left" | "removed" | "switched" | "graduated" | "course_ended";
+
+export interface CourseEndExtensionDoc {
+  from: Date | null;
+  to: Date;
+  reason: string;
+  by: ObjectId;
+  at: Date;
+}
+
 /**
  * A student's request to join an institution, and once approved their link to it. The link ends when they leave, are
- * removed or join another institution, and is kept with its window.
+ * removed, graduate, reach their verified course end date, or join another institution, and is kept with its window.
+ * Legacy rows omit the consent/batch/courseEndAt fields and continue working unchanged.
  */
 export interface InstitutionStudentDoc extends Stamped {
   _id: ObjectId;
@@ -532,15 +545,46 @@ export interface InstitutionStudentDoc extends Stamped {
   userId: ObjectId;
   rollNo: string | null;
   course: string | null;
+  batch?: string | null;
   year: number | null;
-  status: "requested" | "rejected" | "active" | "ended";
+  /** Optional YYYY-MM-DD enrollment dates provided by the student. */
+  enrollmentStart?: string | null;
+  enrollmentEnd?: string | null;
+  status: "requested" | "correction_requested" | "rejected" | "active" | "ended";
   requestedAt: Date;
   decidedBy: ObjectId | null;
   decidedAt: Date | null;
   reason: string | null;
+  correctionFields?: string[] | null;
   startAt: Date | null;
   endAt: Date | null;
-  endReason: "left" | "removed" | "switched" | null;
+  endReason: StudentEndReason | null;
+  departureKind?: StudentDepartureKind | null;
+  /** Student-chosen consent scope; defaults to `["profile", "academic_records"]` for legacy links. */
+  consentScope?: PassportConsentScope[];
+  consentGrantedAt?: Date | null;
+  consentExpiresAt?: Date | null;
+  consentWithdrawnAt?: Date | null;
+  /** Verified course end date; active links with `courseEndAt <= now` automatically end. Null/absent on legacy links. */
+  courseEndAt?: Date | null;
+  courseEndHistory?: CourseEndExtensionDoc[];
+}
+
+/** A verified institution's private student roster row, matched against student join requests on rollNo, course and batch. */
+export interface InstitutionRosterDoc extends Stamped {
+  _id: ObjectId;
+  institutionId: ObjectId;
+  rollNo: string;
+  rollNoKey: string;
+  course: string;
+  courseKey: string;
+  batch: string;
+  batchKey: string;
+  studentName: string | null;
+  /** Expected course end date (YYYY-MM-DD); copied onto approved links when not overridden. */
+  courseEndDate: string | null;
+  status: "active" | "graduated" | "inactive";
+  uploadedBy: ObjectId;
 }
 
 /**
@@ -1015,6 +1059,10 @@ export type NotificationType =
   | "institution.student_request"
   | "institution.student_approved"
   | "institution.student_rejected"
+  | "institution.student_correction_requested"
+  | "institution.student_graduated"
+  | "institution.course_end_extended"
+  | "institution.link_expired"
   | "institution.suspended"
   | "institution.restored"
   | "institution.rep_revoked"
@@ -3866,6 +3914,9 @@ export class Database {
   }
   get institutionStudents() {
     return this.db.collection<InstitutionStudentDoc>("institution_students");
+  }
+  get institutionRoster() {
+    return this.db.collection<InstitutionRosterDoc>("institution_roster");
   }
   get institutionShares() {
     return this.db.collection<InstitutionShareDoc>("institution_shares");

@@ -164,23 +164,128 @@ export const MyRepResult = Envelope(
   }),
 );
 
-// Students.
+// Students & consent.
+
+const IsoDate = Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$", description: "YYYY-MM-DD" });
+
+export const PASSPORT_CONSENT_SCOPES = ["profile", "academic_records", "achievements", "reviews"] as const;
+export const PassportConsentScope = Type.Union(
+  [Type.Literal("profile"), Type.Literal("academic_records"), Type.Literal("achievements"), Type.Literal("reviews")],
+  { description: "What data the student consents for the college to access while linked" },
+);
+export const StudentDepartureKind = Type.Union([Type.Literal("alumni"), Type.Literal("former")], {
+  description: "`alumni` for graduates; `former` for other departures",
+});
+export const StudentEndReason = Type.Union([
+  Type.Literal("left"),
+  Type.Literal("removed"),
+  Type.Literal("switched"),
+  Type.Literal("graduated"),
+  Type.Literal("course_ended"),
+]);
+
+export const RosterMatchStatus = Type.Union([
+  Type.Literal("match"),
+  Type.Literal("mismatch"),
+  Type.Literal("ambiguous"),
+  Type.Literal("no_roster"),
+]);
+
+export const RosterMatch = Strict({
+  status: RosterMatchStatus,
+  matchedEntryId: Nullable(ObjectIdString),
+  studentName: Nullable(Type.String()),
+  courseEndDate: Nullable(Type.String()),
+  mismatchedFields: Type.Array(Type.String()),
+  candidateCount: Type.Integer(),
+  reason: Nullable(Type.String()),
+});
 
 export const JoinBody = Strict({
   rollNo: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
   course: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+  batch: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "Academic batch, e.g. 2023-2027" })),
   year: Type.Optional(Type.Integer({ minimum: 1, maximum: 10, description: "Year of study" })),
+  enrollmentStart: Type.Optional(IsoDate),
+  enrollmentEnd: Type.Optional(IsoDate),
+  consentScope: Type.Optional(
+    Type.Array(PassportConsentScope, { minItems: 1, maxItems: 4, uniqueItems: true, description: "Student-chosen consent scope; defaults to profile and academic_records" }),
+  ),
+  consentExpiresAt: Type.Optional(Nullable(DateTime, { description: "Optional student-chosen expiry timestamp for general college access" })),
 });
+
+export const StudentRequestPatch = Strict(
+  {
+    rollNo: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 40 }))),
+    course: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 80 }))),
+    batch: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 40 }))),
+    year: Type.Optional(Nullable(Type.Integer({ minimum: 1, maximum: 10 }))),
+    enrollmentStart: Type.Optional(Nullable(IsoDate)),
+    enrollmentEnd: Type.Optional(Nullable(IsoDate)),
+    consentScope: Type.Optional(Type.Array(PassportConsentScope, { minItems: 1, maxItems: 4, uniqueItems: true })),
+    consentExpiresAt: Type.Optional(Nullable(DateTime)),
+  },
+  { minProperties: 1 },
+);
+
+export const ApproveRequestBody = Type.Optional(
+  Type.Union([
+    Strict({
+      courseEndDate: Type.Optional(Nullable(IsoDate, { description: "Verified course end date (YYYY-MM-DD); defaults to matched roster row when omitted" })),
+    }),
+    Type.Null(),
+  ]),
+);
+
+export const RequestCorrectionBody = Strict({
+  reason: Type.String({ minLength: 5, maxLength: 300, description: "What the student needs to fix" }),
+  fields: Type.Optional(
+    Type.Array(
+      Type.Union([
+        Type.Literal("rollNo"),
+        Type.Literal("course"),
+        Type.Literal("batch"),
+        Type.Literal("year"),
+        Type.Literal("enrollmentStart"),
+        Type.Literal("enrollmentEnd"),
+        Type.Literal("consentScope"),
+      ]),
+      { maxItems: 7, uniqueItems: true },
+    ),
+  ),
+});
+
+export const CourseEndPatch = Strict({
+  courseEndDate: IsoDate,
+  reason: Type.String({ minLength: 5, maxLength: 300, description: "Why the enrollment end date is being set or extended" }),
+});
+
+export const WithdrawConsentBody = Type.Optional(
+  Type.Union([Strict({ reason: Type.Optional(Type.String({ maxLength: 300 })) }), Type.Null()]),
+);
+export const StudentExitBody = Type.Optional(
+  Type.Union([
+    Strict({
+      graduated: Type.Optional(Type.Boolean({ description: "True if leaving as a graduate (`alumni`); defaults to false (`former`)" })),
+    }),
+    Type.Null(),
+  ]),
+);
+
 export const RejectBody = Strict({ reason: Type.Optional(Type.String({ maxLength: 300 })) });
 const StudentSearch = Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Part of a name, username or roll number, in any case" }));
-export const RequestListQuery = Strict({ ...PageQuery, q: StudentSearch });
+export const RequestListQuery = Strict({
+  ...PageQuery,
+  q: StudentSearch,
+  status: Type.Optional(Type.Union([Type.Literal("requested"), Type.Literal("correction_requested"), Type.Literal("all")])),
+});
 export const StudentListQuery = Strict({
   ...PageQuery,
   q: StudentSearch,
   status: Type.Optional(
     Type.Union([Type.Literal("active"), Type.Literal("ended"), Type.Literal("all")], {
       description:
-        "`active`, the default: linked now. `ended`: former students, whose link ended (they left, were removed or switched). " +
+        "`active`, the default: linked now. `ended`: former students and alumni, whose link ended. " +
         "`all`: both. Each link is a row, so someone linked again shows once for each.",
     }),
   ),
@@ -190,17 +295,179 @@ export const StudentLink = Strict({
   user: Person,
   rollNo: Nullable(Type.String()),
   course: Nullable(Type.String()),
+  batch: Nullable(Type.String()),
   year: Nullable(Type.Integer()),
-  status: Type.Union([Type.Literal("requested"), Type.Literal("rejected"), Type.Literal("active"), Type.Literal("ended")]),
+  enrollmentStart: Nullable(Type.String()),
+  enrollmentEnd: Nullable(Type.String()),
+  status: Type.Union([
+    Type.Literal("requested"),
+    Type.Literal("correction_requested"),
+    Type.Literal("rejected"),
+    Type.Literal("active"),
+    Type.Literal("ended"),
+  ]),
   requestedAt: DateTime,
   startAt: Nullable(DateTime),
   endAt: Nullable(DateTime),
-  endReason: Nullable(Type.Union([Type.Literal("left"), Type.Literal("removed"), Type.Literal("switched")])),
+  endReason: Nullable(StudentEndReason),
+  departureKind: Nullable(StudentDepartureKind),
   reason: Nullable(Type.String()),
+  correctionFields: Type.Array(Type.String()),
+  consentScope: Type.Array(PassportConsentScope),
+  consentGrantedAt: Nullable(DateTime),
+  consentExpiresAt: Nullable(DateTime),
+  consentWithdrawnAt: Nullable(DateTime),
+  courseEndAt: Nullable(DateTime),
+  accessActive: Type.Boolean(),
+  revenueEligible: Type.Boolean(),
+  rosterMatch: Nullable(RosterMatch),
 });
 export type StudentLink = Static<typeof StudentLink>;
 export const StudentLinkResult = Envelope(StudentLink);
 export const StudentLinkList = ListEnvelope(StudentLink);
+
+export const StudentAccessDetail = Envelope(
+  Strict({
+    link: StudentLink,
+    consentedData: Strict({
+      profile: Nullable(
+        Strict({
+          id: ObjectIdString,
+          name: Type.String(),
+          username: Nullable(Type.String()),
+          avatarUrl: Nullable(Type.String()),
+          rollNo: Nullable(Type.String()),
+          course: Nullable(Type.String()),
+          batch: Nullable(Type.String()),
+          year: Nullable(Type.Integer()),
+          enrollmentStart: Nullable(Type.String()),
+          enrollmentEnd: Nullable(Type.String()),
+        }),
+      ),
+      academicRecordsCount: Nullable(Type.Integer({ description: "Records issued by this institution, when `academic_records` is in consentScope" })),
+      achievementsCount: Nullable(Type.Integer({ description: "Achievements issued by this institution, when `achievements` is in consentScope" })),
+      reviewsCount: Nullable(Type.Integer({ description: "Academic reviews issued by this institution, when `reviews` is in consentScope" })),
+    }),
+  }),
+);
+
+export const ManageInstitutionLink = Strict({
+  id: ObjectIdString,
+  institution: InstitutionCard,
+  rollNo: Nullable(Type.String()),
+  course: Nullable(Type.String()),
+  batch: Nullable(Type.String()),
+  year: Nullable(Type.Integer()),
+  enrollmentStart: Nullable(Type.String()),
+  enrollmentEnd: Nullable(Type.String()),
+  status: Type.Union([
+    Type.Literal("requested"),
+    Type.Literal("correction_requested"),
+    Type.Literal("rejected"),
+    Type.Literal("active"),
+    Type.Literal("ended"),
+  ]),
+  requestedAt: DateTime,
+  startAt: Nullable(DateTime),
+  endAt: Nullable(DateTime),
+  endReason: Nullable(StudentEndReason),
+  departureKind: Nullable(StudentDepartureKind),
+  reason: Nullable(Type.String()),
+  correctionFields: Type.Array(Type.String()),
+  consentScope: Type.Array(PassportConsentScope),
+  consentGrantedAt: Nullable(DateTime),
+  consentExpiresAt: Nullable(DateTime),
+  consentWithdrawnAt: Nullable(DateTime),
+  courseEndAt: Nullable(DateTime),
+  accessActive: Type.Boolean(),
+  revenueEligible: Type.Boolean(),
+});
+
+export const ManageInstitutionsResult = Envelope(
+  Strict({
+    current: Nullable(ManageInstitutionLink),
+    requests: Type.Array(ManageInstitutionLink),
+    history: Type.Array(ManageInstitutionLink),
+  }),
+);
+
+export const StudentExitResult = Envelope(
+  Strict({
+    alreadyEnded: Type.Boolean(),
+    link: ManageInstitutionLink,
+  }),
+);
+
+// College roster (private to verified representatives of the institution; never public).
+
+export const RosterStatus = Type.Union([Type.Literal("active"), Type.Literal("graduated"), Type.Literal("inactive")]);
+export const RosterEntryParams = Strict({ id: ObjectIdString, entryId: ObjectIdString });
+export const RosterListQuery = Strict({
+  ...PageQuery,
+  q: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
+  course: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+  batch: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
+  status: Type.Optional(RosterStatus),
+});
+
+export const RosterEntry = Strict({
+  id: ObjectIdString,
+  rollNo: Type.String(),
+  course: Type.String(),
+  batch: Type.String(),
+  studentName: Nullable(Type.String()),
+  courseEndDate: Nullable(Type.String()),
+  status: RosterStatus,
+  createdAt: DateTime,
+  updatedAt: DateTime,
+});
+export const RosterEntryResult = Envelope(RosterEntry);
+export const RosterEntryList = ListEnvelope(RosterEntry);
+
+export const RosterRowInput = Strict({
+  rollNo: Type.Optional(Type.String({ maxLength: 60 })),
+  course: Type.Optional(Type.String({ maxLength: 100 })),
+  batch: Type.Optional(Type.String({ maxLength: 60 })),
+  studentName: Type.Optional(Nullable(Type.String({ maxLength: 120 }))),
+  courseEndDate: Type.Optional(Nullable(Type.String({ maxLength: 20 }))),
+  status: Type.Optional(Type.String({ maxLength: 20 })),
+});
+
+export const RosterUploadBody = Strict({
+  rows: Type.Array(RosterRowInput, { minItems: 1, maxItems: 500 }),
+});
+
+export const RosterUploadResult = Envelope(
+  Strict({
+    summary: Strict({
+      total: Type.Integer(),
+      added: Type.Integer(),
+      updated: Type.Integer(),
+      errors: Type.Integer(),
+    }),
+    rows: Type.Array(
+      Strict({
+        rowIndex: Type.Integer(),
+        status: Type.Union([Type.Literal("added"), Type.Literal("updated"), Type.Literal("error")]),
+        id: Nullable(ObjectIdString),
+        rollNo: Nullable(Type.String()),
+        errors: Type.Array(Type.String()),
+      }),
+    ),
+  }),
+);
+
+export const RosterEntryPatch = Strict(
+  {
+    rollNo: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
+    course: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+    batch: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
+    studentName: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 120 }))),
+    courseEndDate: Type.Optional(Nullable(IsoDate)),
+    status: Type.Optional(RosterStatus),
+  },
+  { minProperties: 1 },
+);
 
 // Money.
 

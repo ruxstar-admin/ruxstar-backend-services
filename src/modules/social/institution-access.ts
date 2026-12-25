@@ -62,18 +62,25 @@ export const verifiedReps = (db: Database, institutionId: ObjectId) =>
 
 /** One person's links to one institution, newest request first. */
 export const linksOf = (db: Database, institutionId: ObjectId, userId: ObjectId) =>
-  db.institutionStudents.find({ institutionId, userId }, { sort: { requestedAt: -1 }, projection: { status: 1, reason: 1, decidedAt: 1, updatedAt: 1, requestedAt: 1 } }).toArray();
+  db.institutionStudents
+    .find(
+      { institutionId, userId },
+      { sort: { requestedAt: -1 }, projection: { status: 1, reason: 1, decidedAt: 1, updatedAt: 1, requestedAt: 1, courseEndAt: 1 } },
+    )
+    .toArray();
 
 /**
  * Where someone stands as a student, from their links to the institution newest first: linked or asking, and their latest
  * request turned down while they are neither.
  */
-export function studentPlace(links: Pick<InstitutionStudentDoc, "status" | "reason" | "decidedAt" | "updatedAt">[]) {
-  const student = links.find((l) => l.status === "requested" || l.status === "active");
+export function studentPlace(links: Pick<InstitutionStudentDoc, "status" | "reason" | "decidedAt" | "updatedAt" | "courseEndAt">[], now = new Date()) {
+  const active = links.find((l) => l.status === "active" && (!l.courseEndAt || l.courseEndAt.getTime() > now.getTime()));
+  const asking = !active ? links.find((l) => l.status === "requested" || l.status === "correction_requested") : null;
+  const student: "requested" | "active" | null = active ? "active" : asking ? "requested" : null;
   const latest = links[0];
   const rejected = !student && latest?.status === "rejected" ? latest : null;
   return {
-    student: (student?.status as "requested" | "active" | undefined) ?? null,
+    student,
     studentRejection: rejected ? { reason: rejected.reason, at: (rejected.decidedAt ?? rejected.updatedAt).toISOString() } : null,
   };
 }
@@ -86,12 +93,20 @@ export async function requireRep(db: Database, institution: InstitutionDoc, user
   return rep;
 }
 
-/** Its linked students and verified representatives, while it is verified, can join its clubs. */
-export async function canJoinClub(db: Database, institutionId: ObjectId, userId: ObjectId): Promise<boolean> {
+/** Its linked students (with an active, non-expired link) and verified representatives, while it is verified, can join its clubs. */
+export async function canJoinClub(db: Database, institutionId: ObjectId, userId: ObjectId, now = new Date()): Promise<boolean> {
   const [institution, rep, student] = await Promise.all([
     db.institutions.findOne({ _id: institutionId }, { projection: { status: 1 } }),
     db.institutionReps.findOne({ institutionId, userId, status: "verified" }, { projection: { _id: 1 } }),
-    db.institutionStudents.findOne({ institutionId, userId, status: "active" }, { projection: { _id: 1 } }),
+    db.institutionStudents.findOne(
+      {
+        institutionId,
+        userId,
+        status: "active",
+        $or: [{ courseEndAt: null }, { courseEndAt: { $exists: false } }, { courseEndAt: { $gt: now } }],
+      },
+      { projection: { _id: 1 } },
+    ),
   ]);
   return institution?.status === "verified" && Boolean(rep || student);
 }

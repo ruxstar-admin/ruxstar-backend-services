@@ -5,14 +5,29 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import { stamp, type Database, type InstitutionDoc, type InstitutionRepDoc, type InstitutionStudentDoc, type PostPhoto } from "../../platform/db.js";
+import { stamp, type Database, type InstitutionDoc, type InstitutionRepDoc, type InstitutionRosterDoc, type InstitutionStudentDoc, type PostPhoto } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { seal } from "../../platform/sealed.js";
 import { notifyInstitution } from "../notifications/notify.js";
-import { askToJoin, clubFilter, endLink, syncPerson } from "./college-sync.js";
+import {
+  assertCalendarDate,
+  askToJoin,
+  clubFilter,
+  effectiveConsentScope,
+  endLink,
+  endOfIndiaDay,
+  ensureLinkFresh,
+  hasGeneralAccess,
+  isRevenueEligibleNow,
+  matchRequestAgainstRoster,
+  matchRequestsAgainstRoster,
+  normalizeRosterKey,
+  syncPerson,
+  type RosterMatchSummary,
+} from "./college-sync.js";
 import { startClub, viewsOf } from "./communities.js";
 import { CommunityCreate, CommunityList, CommunityResult } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
@@ -33,7 +48,9 @@ import {
   studentPlace,
 } from "./institution-access.js";
 import {
+  ApproveRequestBody,
   BankBody,
+  CourseEndPatch,
   DEFAULT_SHARE_PERCENT,
   DEFAULT_WINDOW_DAYS,
   EarningsResult,
@@ -47,6 +64,8 @@ import {
   InstitutionResult,
   InstitutionStudentParams,
   JoinBody,
+  ManageInstitutionLink,
+  ManageInstitutionsResult,
   MyInstitutions,
   MyRepResult,
   PaidOutList,
@@ -55,17 +74,31 @@ import {
   RepList,
   RepProof,
   RepResult,
+  RequestCorrectionBody,
   RequestListQuery,
+  RosterEntryList,
+  RosterEntryParams,
+  RosterEntryPatch,
+  RosterEntryResult,
+  RosterListQuery,
+  RosterUploadBody,
+  RosterUploadResult,
   Statement,
   StatementMonthList,
+  StudentAccessDetail,
+  StudentExitBody,
+  StudentExitResult,
   StudentLinkList,
   StudentLinkResult,
   StudentListQuery,
+  StudentRequestPatch,
+  WithdrawConsentBody,
   type Institution,
   type InstitutionCard,
   type Rep,
   type StudentLink,
 } from "./institution-contracts.js";
+import { Envelope } from "../../contracts/common.js";
 import { balancesOf, statementMonths, statementOf } from "./institution-shares.js";
 import { signedInIfPossible } from "./shared.js";
 
@@ -95,8 +128,13 @@ export const cardView = (i: InstitutionDoc): InstitutionCard => ({
 });
 
 export async function institutionView(db: Database, i: InstitutionDoc, me: ObjectId | null): Promise<Institution> {
+  const now = new Date();
   const [studentCount, clubCount, rep, links] = await Promise.all([
-    db.institutionStudents.countDocuments({ institutionId: i._id, status: "active" }),
+    db.institutionStudents.countDocuments({
+      institutionId: i._id,
+      status: "active",
+      $or: [{ courseEndAt: null }, { courseEndAt: { $exists: false } }, { courseEndAt: { $gt: now } }],
+    }),
     db.communities.countDocuments(clubFilter(i._id)),
     me ? repOf(db, i._id, me) : null,
     me ? linksOf(db, i._id, me) : [],
@@ -111,7 +149,7 @@ export async function institutionView(db: Database, i: InstitutionDoc, me: Objec
     reason: i.reason,
     studentCount,
     clubCount,
-    me: { representative: rep?.status ?? null, ...studentPlace(links) },
+    me: { representative: rep?.status ?? null, ...studentPlace(links, now) },
     createdAt: i.createdAt.toISOString(),
   };
 }
@@ -129,22 +167,97 @@ export async function repViews(db: Database, reps: InstitutionRepDoc[]): Promise
   }));
 }
 
-async function linkViews(db: Database, links: InstitutionStudentDoc[]): Promise<StudentLink[]> {
-  const person = await peopleOf(db, links.map((l) => l.userId));
+async function linkViews(
+  db: Database,
+  links: InstitutionStudentDoc[],
+  options: { includeRosterMatch?: boolean; institutionId?: ObjectId; now?: Date } = {},
+): Promise<StudentLink[]> {
+  const now = options.now ?? new Date();
+  const [person, rosterMatches] = await Promise.all([
+    peopleOf(db, links.map((l) => l.userId)),
+    options.includeRosterMatch && options.institutionId
+      ? matchRequestsAgainstRoster(db, options.institutionId, links, now)
+      : Promise.resolve(new Map<string, RosterMatchSummary>()),
+  ]);
   return links.map((l) => ({
     id: l._id.toHexString(),
     user: person(l.userId),
     rollNo: l.rollNo,
     course: l.course,
+    batch: l.batch ?? null,
     year: l.year,
+    enrollmentStart: l.enrollmentStart ?? null,
+    enrollmentEnd: l.enrollmentEnd ?? null,
     status: l.status,
     requestedAt: l.requestedAt.toISOString(),
     startAt: l.startAt?.toISOString() ?? null,
     endAt: l.endAt?.toISOString() ?? null,
     endReason: l.endReason,
+    departureKind: l.departureKind ?? null,
     reason: l.reason,
+    correctionFields: l.correctionFields ?? [],
+    consentScope: effectiveConsentScope(l),
+    consentGrantedAt: (l.consentGrantedAt ?? l.requestedAt).toISOString(),
+    consentExpiresAt: l.consentExpiresAt?.toISOString() ?? null,
+    consentWithdrawnAt: l.consentWithdrawnAt?.toISOString() ?? null,
+    courseEndAt: l.courseEndAt?.toISOString() ?? null,
+    accessActive: hasGeneralAccess(l, now),
+    revenueEligible: isRevenueEligibleNow(l, now),
+    rosterMatch: rosterMatches.get(l._id.toHexString()) ?? null,
   }));
 }
+
+function manageLinkView(l: InstitutionStudentDoc, institution: InstitutionCard, now = new Date()) {
+  return {
+    id: l._id.toHexString(),
+    institution,
+    rollNo: l.rollNo,
+    course: l.course,
+    batch: l.batch ?? null,
+    year: l.year,
+    enrollmentStart: l.enrollmentStart ?? null,
+    enrollmentEnd: l.enrollmentEnd ?? null,
+    status: l.status,
+    requestedAt: l.requestedAt.toISOString(),
+    startAt: l.startAt?.toISOString() ?? null,
+    endAt: l.endAt?.toISOString() ?? null,
+    endReason: l.endReason,
+    departureKind: l.departureKind ?? null,
+    reason: l.reason,
+    correctionFields: l.correctionFields ?? [],
+    consentScope: effectiveConsentScope(l),
+    consentGrantedAt: (l.consentGrantedAt ?? l.requestedAt).toISOString(),
+    consentExpiresAt: l.consentExpiresAt?.toISOString() ?? null,
+    consentWithdrawnAt: l.consentWithdrawnAt?.toISOString() ?? null,
+    courseEndAt: l.courseEndAt?.toISOString() ?? null,
+    accessActive: hasGeneralAccess(l, now),
+    revenueEligible: isRevenueEligibleNow(l, now),
+  };
+}
+
+const ManageInstitutionLinkResult = Envelope(ManageInstitutionLink);
+
+const rosterView = (r: {
+  _id: ObjectId;
+  rollNo: string;
+  course: string;
+  batch: string;
+  studentName: string | null;
+  courseEndDate: string | null;
+  status: "active" | "graduated" | "inactive";
+  createdAt: Date;
+  updatedAt: Date;
+}) => ({
+  id: r._id.toHexString(),
+  rollNo: r.rollNo,
+  course: r.course,
+  batch: r.batch,
+  studentName: r.studentName,
+  courseEndDate: r.courseEndDate,
+  status: r.status,
+  createdAt: r.createdAt.toISOString(),
+  updatedAt: r.updatedAt.toISOString(),
+});
 
 /**
  * Institution pages: anyone asks for one and Ruxstar checks it; verified representatives run it, its clubs and its
@@ -281,11 +394,16 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const me = request.auth!.userId;
-      const [links, reps, history] = await Promise.all([
-        db().institutionStudents.find({ userId: me, status: { $in: ["requested", "active"] } }).sort({ requestedAt: -1 }).limit(20).toArray(),
+      const now = new Date();
+      const [rawLinks, reps, history] = await Promise.all([
+        db().institutionStudents.find({ userId: me, status: { $in: ["requested", "correction_requested", "active"] } }).sort({ requestedAt: -1 }).limit(20).toArray(),
         db().institutionReps.find({ userId: me }).sort({ createdAt: -1 }).limit(20).toArray(),
         db().institutionStudents.find({ userId: me }).sort({ requestedAt: -1 }).limit(50).toArray(),
       ]);
+      const links: InstitutionStudentDoc[] = [];
+      for (const l of rawLinks) {
+        links.push(l.status === "active" ? await ensureLinkFresh(db(), l, app.log, now) : l);
+      }
       const latest = new Map<string, InstitutionStudentDoc>();
       for (const l of history) if (!latest.has(l.institutionId.toHexString())) latest.set(l.institutionId.toHexString(), l);
       const rejected = [...latest.values()]
@@ -307,7 +425,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
             ? { institution: activeCard, since: active.startAt!.toISOString(), rollNo: active.rollNo, course: active.course, year: active.year }
             : null,
         requests: links
-          .filter((l) => l.status === "requested")
+          .filter((l) => l.status === "requested" || l.status === "correction_requested")
           .flatMap((l) => {
             const institution = card(l.institutionId);
             return institution ? [{ id: l._id.toHexString(), institution, requestedAt: l.requestedAt.toISOString() }] : [];
@@ -666,8 +784,248 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth!.userId;
       const institutionId = idOf(request.params.id);
       const active = await db().institutionStudents.findOne({ institutionId, userId: me, status: "active" });
-      if (active) await endLink(db(), active, "left", app.log);
-      else await db().institutionStudents.deleteOne({ institutionId, userId: me, status: "requested" });
+      if (active) {
+        const fresh = await ensureLinkFresh(db(), active, app.log);
+        if (fresh.status === "active") await endLink(db(), fresh, "left", app.log, { departureKind: "former" });
+      } else {
+        await db().institutionStudents.deleteMany({ institutionId, userId: me, status: { $in: ["requested", "correction_requested"] } });
+      }
+      return ok(request, { done: true as const });
+    },
+  );
+
+  // Private institution student roster (verified representatives only; never public).
+
+  app.get(
+    "/institutions/:id/roster",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "List the institution's private student roster. Verified representatives only.",
+        params: InstitutionParams,
+        querystring: RosterListQuery,
+        response: { 200: RosterEntryList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
+      const { q, course, batch, status, cursor, limit: size } = request.query;
+      const filter: Filter<InstitutionRosterDoc> = { institutionId: institution._id };
+      if (course?.trim()) filter.courseKey = normalizeRosterKey(course);
+      if (batch?.trim()) filter.batchKey = normalizeRosterKey(batch);
+      if (status) filter.status = status;
+      if (q?.trim()) {
+        const pattern = { $regex: escapeRegex(q.trim()), $options: "i" };
+        filter.$or = [{ rollNo: pattern }, { studentName: pattern }];
+      }
+      const { items, nextCursor } = await findPage(db().institutionRoster, {
+        filter,
+        sortField: "createdAt",
+        cursor,
+        limit: size,
+      });
+      return page(request, items.map(rosterView), nextCursor);
+    },
+  );
+
+  app.post(
+    "/institutions/:id/roster",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: limit(60, 20),
+      schema: {
+        tags: ["social"],
+        summary: "Upload or update rows in the institution's private student roster (up to 500 rows). Verified representatives only.",
+        params: InstitutionParams,
+        body: RosterUploadBody,
+        response: { 200: RosterUploadResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, me);
+      const now = new Date();
+      let added = 0;
+      let updated = 0;
+      let errors = 0;
+      const results: { rowIndex: number; status: "added" | "updated" | "error"; id: string | null; rollNo: string | null; errors: string[] }[] = [];
+
+      for (let i = 0; i < request.body.rows.length; i++) {
+        const raw = request.body.rows[i]!;
+        const rowErrors: string[] = [];
+        const rollNo = tidy(raw.rollNo);
+        const course = tidy(raw.course);
+        const batch = tidy(raw.batch);
+        const studentName = orNull(raw.studentName);
+        if (!rollNo || rollNo.length > 40) rowErrors.push("rollNo is required (1–40 chars).");
+        if (!course || course.length > 80) rowErrors.push("course is required (1–80 chars).");
+        if (!batch || batch.length > 40) rowErrors.push("batch is required (1–40 chars).");
+        let courseEndDate: string | null = null;
+        if (raw.courseEndDate) {
+          const trimmed = tidy(raw.courseEndDate);
+          if (trimmed) {
+            try {
+              courseEndDate = assertCalendarDate(trimmed, "courseEndDate");
+            } catch {
+              rowErrors.push("courseEndDate must be a valid YYYY-MM-DD calendar date.");
+            }
+          }
+        }
+        const rawStatus = tidy(raw.status) || "active";
+        if (rawStatus !== "active" && rawStatus !== "graduated" && rawStatus !== "inactive") {
+          rowErrors.push("status must be active, graduated, or inactive.");
+        }
+        if (rowErrors.length) {
+          errors++;
+          results.push({ rowIndex: i, status: "error", id: null, rollNo: rollNo || null, errors: rowErrors });
+          continue;
+        }
+        const status = rawStatus as "active" | "graduated" | "inactive";
+        const key = {
+          institutionId: institution._id,
+          rollNoKey: normalizeRosterKey(rollNo),
+          courseKey: normalizeRosterKey(course),
+          batchKey: normalizeRosterKey(batch),
+        };
+        const existing = await db().institutionRoster.findOne(key, { projection: { _id: 1 } });
+        if (existing) {
+          await db().institutionRoster.updateOne(
+            { _id: existing._id },
+            { $set: { rollNo, course, batch, studentName, courseEndDate, status, uploadedBy: me, updatedAt: now } },
+          );
+          updated++;
+          results.push({ rowIndex: i, status: "updated", id: existing._id.toHexString(), rollNo, errors: [] });
+        } else {
+          const docId = new ObjectId();
+          await db().institutionRoster.insertOne({
+            _id: docId,
+            ...key,
+            rollNo,
+            course,
+            batch,
+            studentName,
+            courseEndDate,
+            status,
+            uploadedBy: me,
+            ...stamp(now),
+          });
+          added++;
+          results.push({ rowIndex: i, status: "added", id: docId.toHexString(), rollNo, errors: [] });
+        }
+      }
+
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.roster.upload",
+        target: { type: "institution", id: institution._id },
+        diff: {
+          added: { from: 0, to: added },
+          updated: { from: 0, to: updated },
+          errors: { from: 0, to: errors },
+        },
+        ip: request.ip,
+      });
+
+      return ok(request, {
+        summary: { total: request.body.rows.length, added, updated, errors },
+        rows: results,
+      });
+    },
+  );
+
+  app.patch(
+    "/institutions/:id/roster/:entryId",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Update a row in the institution's private student roster. Verified representatives only.",
+        params: RosterEntryParams,
+        body: RosterEntryPatch,
+        response: { 200: RosterEntryResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, me);
+      const entryId = idOf(request.params.entryId);
+      const current = await db().institutionRoster.findOne({ _id: entryId, institutionId: institution._id });
+      if (!current) throw new AppError("NOT_FOUND", "That roster entry isn't here.");
+      const body = request.body;
+      const rollNo = body.rollNo !== undefined ? tidy(body.rollNo) : current.rollNo;
+      const course = body.course !== undefined ? tidy(body.course) : current.course;
+      const batch = body.batch !== undefined ? tidy(body.batch) : current.batch;
+      const courseEndDate =
+        body.courseEndDate !== undefined
+          ? body.courseEndDate
+            ? assertCalendarDate(body.courseEndDate, "courseEndDate")
+            : null
+          : current.courseEndDate;
+      const now = new Date();
+      try {
+        const after = await db().institutionRoster.findOneAndUpdate(
+          { _id: entryId, institutionId: institution._id },
+          {
+            $set: {
+              rollNo,
+              rollNoKey: normalizeRosterKey(rollNo),
+              course,
+              courseKey: normalizeRosterKey(course),
+              batch,
+              batchKey: normalizeRosterKey(batch),
+              ...(body.studentName !== undefined ? { studentName: orNull(body.studentName) } : {}),
+              courseEndDate,
+              ...(body.status !== undefined ? { status: body.status } : {}),
+              uploadedBy: me,
+              updatedAt: now,
+            },
+          },
+          { returnDocument: "after" },
+        );
+        if (!after) throw new AppError("NOT_FOUND", "That roster entry isn't here.");
+        return ok(request, rosterView(after));
+      } catch (err) {
+        if (err instanceof MongoServerError && err.code === 11000) {
+          throw new AppError("CONFLICT", "Another roster row already exists with the same roll number, course and batch.");
+        }
+        throw err;
+      }
+    },
+  );
+
+  app.delete(
+    "/institutions/:id/roster/:entryId",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Delete a row from the institution's private student roster. Verified representatives only.",
+        params: RosterEntryParams,
+        response: { 200: Done, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, request.auth!.userId);
+      const removed = await db().institutionRoster.deleteOne({ _id: idOf(request.params.entryId), institutionId: institution._id });
+      if (!removed.deletedCount) throw new AppError("NOT_FOUND", "That roster entry isn't here.");
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.roster.delete",
+        target: { type: "institution_roster", id: idOf(request.params.entryId) },
+        diff: { deleted: { from: false, to: true } },
+        ip: request.ip,
+      });
       return ok(request, { done: true as const });
     },
   );
@@ -676,12 +1034,24 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
    * The institution's links of these statuses, newest request first, for its representatives. `q` matches part of the
    * student's name or username, or of the roll number they gave, ignoring case.
    */
-  async function linkList(request: FastifyRequest, statuses: InstitutionStudentDoc["status"][]) {
+  async function linkList(
+    request: FastifyRequest,
+    statuses: InstitutionStudentDoc["status"][],
+    options: { includeRosterMatch?: boolean; sweepExpired?: boolean } = {},
+  ) {
     // `params` and `query` are checked by the route schemas.
     const params = request.params as { id: string };
     const query = request.query as { cursor?: string; limit?: number; q?: string };
     const institution = await institutionOf(db(), idOf(params.id));
     await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
+    const now = new Date();
+    if (options.sweepExpired) {
+      const expired = await db()
+        .institutionStudents.find({ institutionId: institution._id, status: "active", courseEndAt: { $lte: now } })
+        .limit(100)
+        .toArray();
+      for (const link of expired) await ensureLinkFresh(db(), link, app.log, now);
+    }
     const filter: Filter<InstitutionStudentDoc> = { institutionId: institution._id, status: statuses.length === 1 ? statuses[0]! : { $in: statuses } };
     const q = query.q?.trim();
     if (q) {
@@ -698,7 +1068,11 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       cursor: query.cursor,
       limit: query.limit,
     });
-    return page(request, await linkViews(db(), items), nextCursor);
+    return page(
+      request,
+      await linkViews(db(), items, { includeRosterMatch: Boolean(options.includeRosterMatch), institutionId: institution._id, now }),
+      nextCursor,
+    );
   }
 
   app.get(
@@ -707,15 +1081,110 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: requireAuth,
       schema: {
         tags: ["social"],
-        summary: "Students waiting for an answer, newest first. Verified representatives only.",
-        description: "`q` finds them by part of their name, username or roll number, in any case.",
+        summary: "Students waiting for an answer (and those asked for corrections), newest first, with roster match checks. Verified representatives only.",
+        description: "`q` finds them by part of their name, username or roll number, in any case. `status` filters requested, correction_requested or all.",
         params: InstitutionParams,
         querystring: RequestListQuery,
         response: { 200: StudentLinkList, ...Errors },
         security,
       },
     },
-    async (request) => linkList(request, ["requested"]),
+    async (request) => {
+      const s = request.query.status ?? "all";
+      const statuses: InstitutionStudentDoc["status"][] =
+        s === "requested" ? ["requested"] : s === "correction_requested" ? ["correction_requested"] : ["requested", "correction_requested"];
+      return linkList(request, statuses, { includeRosterMatch: true });
+    },
+  );
+
+  app.patch(
+    "/institutions/:id/requests/:requestId",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Update and resubmit your own pending or correction-requested college join request",
+        params: InstitutionRequestParams,
+        body: StudentRequestPatch,
+        response: { 200: StudentLinkResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      if (institution.status !== "verified") throw new AppError("NOT_FOUND", "That institution isn't here.");
+      const found = await db().institutionStudents.findOne({ _id: idOf(request.params.requestId), institutionId: institution._id, userId: me });
+      if (!found) throw new AppError("NOT_FOUND", "That request isn't here.");
+      if (found.status !== "requested" && found.status !== "correction_requested") {
+        throw new AppError("CONFLICT", "Only open or correction-requested join requests can be updated.");
+      }
+      const now = new Date();
+      const body = request.body;
+      const nextEnrollmentStart =
+        body.enrollmentStart !== undefined
+          ? body.enrollmentStart
+            ? assertCalendarDate(body.enrollmentStart, "enrollmentStart")
+            : null
+          : (found.enrollmentStart ?? null);
+      const nextEnrollmentEnd =
+        body.enrollmentEnd !== undefined
+          ? body.enrollmentEnd
+            ? assertCalendarDate(body.enrollmentEnd, "enrollmentEnd")
+            : null
+          : (found.enrollmentEnd ?? null);
+      if (nextEnrollmentStart && nextEnrollmentEnd && nextEnrollmentEnd < nextEnrollmentStart) {
+        throw new AppError("VALIDATION_FAILED", "enrollmentEnd cannot be earlier than enrollmentStart.");
+      }
+      let nextConsentExpiresAt = found.consentExpiresAt ?? null;
+      if (body.consentExpiresAt !== undefined) {
+        if (body.consentExpiresAt === null) {
+          nextConsentExpiresAt = null;
+        } else {
+          const parsed = new Date(body.consentExpiresAt);
+          if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= now.getTime()) {
+            throw new AppError("VALIDATION_FAILED", "consentExpiresAt must be a future ISO timestamp.");
+          }
+          nextConsentExpiresAt = parsed;
+        }
+      }
+      const nextConsentScope = body.consentScope !== undefined ? [...body.consentScope] : effectiveConsentScope(found);
+      const after = await db().institutionStudents.findOneAndUpdate(
+        { _id: found._id, userId: me, status: { $in: ["requested", "correction_requested"] } },
+        {
+          $set: {
+            ...(body.rollNo !== undefined ? { rollNo: orNull(body.rollNo) } : {}),
+            ...(body.course !== undefined ? { course: orNull(body.course) } : {}),
+            ...(body.batch !== undefined ? { batch: orNull(body.batch) } : {}),
+            ...(body.year !== undefined ? { year: body.year } : {}),
+            enrollmentStart: nextEnrollmentStart,
+            enrollmentEnd: nextEnrollmentEnd,
+            consentScope: nextConsentScope,
+            consentGrantedAt: now,
+            consentExpiresAt: nextConsentExpiresAt,
+            status: "requested",
+            reason: null,
+            correctionFields: null,
+            requestedAt: now,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (!after) throw new AppError("CONFLICT", "This request was just answered. Refresh and try again.");
+      const user = await db().users.findOne({ _id: me }, { projection: { name: 1 } });
+      await notifyInstitution(db(), app.log, {
+        actor: me,
+        type: "institution.student_request",
+        title: `${institution.name}: updated student request`,
+        body: `${user?.name || "A student"} updated and resubmitted their join request.`,
+        to: (await db().institutionReps.find({ institutionId: institution._id, status: "verified" }, { projection: { userId: 1 } }).toArray()).map((r) => ({
+          userId: r.userId,
+          link: { screen: "institution_requests", id: institution._id.toHexString() },
+        })),
+      });
+      return ok(request, (await linkViews(db(), [after]))[0]!);
+    },
   );
 
   app.get(
@@ -724,9 +1193,9 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: requireAuth,
       schema: {
         tags: ["social"],
-        summary: "The institution's linked students, newest first, or its former ones. Verified representatives only.",
+        summary: "The institution's linked students, newest first, or its former ones/alumni. Verified representatives only.",
         description:
-          "`status` picks linked students (the default), former ones whose link ended, or both; `q` finds them by part of their " +
+          "`status` picks linked students (the default), former ones/alumni whose link ended, or both; `q` finds them by part of their " +
           "name, username or roll number, in any case. Certificates can go to either.",
         params: InstitutionParams,
         querystring: StudentListQuery,
@@ -736,7 +1205,95 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const status = request.query.status ?? "active";
-      return linkList(request, status === "all" ? ["active", "ended"] : [status]);
+      return linkList(request, status === "all" ? ["active", "ended"] : [status], { sweepExpired: true });
+    },
+  );
+
+  app.get(
+    "/institutions/:id/students/:userId",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Read one linked student's consented details. Verified representatives only; re-checked live on every request.",
+        description:
+          "Enforces live active enrollment, course end date, consent withdrawal, and consent expiry on every read, returning only fields " +
+          "covered by the student's consentScope.",
+        params: InstitutionStudentParams,
+        response: { 200: StudentAccessDetail, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, request.auth!.userId);
+      const userId = idOf(request.params.userId);
+      const now = new Date();
+      const raw = await db().institutionStudents.findOne(
+        { institutionId: institution._id, userId },
+        { sort: { requestedAt: -1 } },
+      );
+      if (!raw) {
+        throw new AppError("FORBIDDEN", "This user is not an active linked student of this institution.");
+      }
+      const link = raw.status === "active" ? await ensureLinkFresh(db(), raw, app.log, now) : raw;
+      if (!hasGeneralAccess(link, now)) {
+        const why =
+          link.status === "requested" || link.status === "correction_requested"
+            ? "Enrollment request has not been approved."
+            : link.status === "rejected"
+              ? "Enrollment request was rejected."
+              : link.status === "ended"
+                ? "Student is no longer actively linked to this institution."
+                : link.consentWithdrawnAt
+                  ? "Student has withdrawn general access consent."
+                  : "Student consent has expired.";
+        throw new AppError("FORBIDDEN", why);
+      }
+
+      const scope = new Set(effectiveConsentScope(link));
+      const [personMap, academicRecordsCount, achievementsCount, reviewsCount] = await Promise.all([
+        scope.has("profile") ? peopleOf(db(), [userId]) : null,
+        scope.has("academic_records")
+          ? db().certificates.countDocuments({
+              institutionId: institution._id,
+              userId,
+              revokedAt: null,
+              $or: [{ kind: { $in: ["certificate", "marksheet"] } }, { kind: { $exists: false } }],
+            })
+          : null,
+        scope.has("achievements")
+          ? db().certificates.countDocuments({ institutionId: institution._id, userId, revokedAt: null, kind: "achievement" })
+          : null,
+        scope.has("reviews")
+          ? db().certificates.countDocuments({ institutionId: institution._id, userId, revokedAt: null, kind: "academic_review" })
+          : null,
+      ]);
+      const person = personMap ? personMap(userId) : null;
+
+      return ok(request, {
+        link: (await linkViews(db(), [link], { now }))[0]!,
+        consentedData: {
+          profile:
+            scope.has("profile") && person
+              ? {
+                  id: person.id,
+                  name: person.name,
+                  username: person.username,
+                  avatarUrl: person.avatarUrl,
+                  rollNo: link.rollNo,
+                  course: link.course,
+                  batch: link.batch ?? null,
+                  year: link.year,
+                  enrollmentStart: link.enrollmentStart ?? null,
+                  enrollmentEnd: link.enrollmentEnd ?? null,
+                }
+              : null,
+          academicRecordsCount,
+          achievementsCount,
+          reviewsCount,
+        },
+      });
     },
   );
 
@@ -757,8 +1314,11 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Link the student to the institution. Verified representatives only.",
-        description: "Ends the student's link to any other institution: a student is linked to one at a time.",
+        description:
+          "Blocks ambiguous roster matches. Atomically ends the student's active link to any other institution (at most one active college " +
+          "at a time) and sets the verified course end date when provided or matched from the roster.",
         params: InstitutionRequestParams,
+        body: ApproveRequestBody,
         response: { 200: StudentLinkResult, ...Errors },
         security,
       },
@@ -767,20 +1327,81 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth!.userId;
       const { institution, found } = await requestFor(request.params, me);
       const now = new Date();
-      const { after, before } = await db().transaction(async (session) => {
-        const before = await db().institutionStudents.findOneAndUpdate(
-          { userId: found.userId, status: "active" },
-          { $set: { status: "ended", endAt: now, endReason: "switched", updatedAt: now } },
-          { session, returnDocument: "before" },
-        );
-        const after = await db().institutionStudents.findOneAndUpdate(
-          { _id: found._id, status: "requested" },
-          { $set: { status: "active", startAt: now, decidedBy: me, decidedAt: now, updatedAt: now } },
-          { session, returnDocument: "after" },
-        );
-        if (!after) throw new AppError("CONFLICT", "This request was just answered.");
-        return { after, before };
-      });
+      const match = await matchRequestAgainstRoster(db(), institution._id, found, now);
+      if (match.status === "ambiguous") {
+        throw new AppError("CONFLICT", match.reason ?? "This request is ambiguous against the college roster and cannot be approved until resolved.");
+      }
+      const requestedEndDate = request.body?.courseEndDate;
+      let courseEndAt: Date | null = null;
+      if (requestedEndDate !== undefined) {
+        courseEndAt = requestedEndDate ? endOfIndiaDay(requestedEndDate, "courseEndDate") : null;
+      } else if (match.status === "match" && match.courseEndDate) {
+        courseEndAt = endOfIndiaDay(match.courseEndDate, "courseEndDate");
+      }
+      if (courseEndAt && courseEndAt.getTime() <= now.getTime()) {
+        throw new AppError("VALIDATION_FAILED", "courseEndDate must be today or in the future.");
+      }
+
+      let result: { after: InstitutionStudentDoc; before: InstitutionStudentDoc | null };
+      try {
+        result = await db().transaction(async (session) => {
+          // Serialize concurrent approvals for the same student across different colleges so at most one active link can ever exist.
+          await db().users.updateOne({ _id: found.userId }, { $set: { updatedAt: now } }, { session });
+          const before = await db().institutionStudents.findOneAndUpdate(
+            { userId: found.userId, status: "active" },
+            {
+              $set: {
+                status: "ended",
+                endAt: now,
+                endReason: "switched",
+                departureKind: "former",
+                consentWithdrawnAt: now,
+                updatedAt: now,
+              },
+            },
+            { session, returnDocument: "before" },
+          );
+          const after = await db().institutionStudents.findOneAndUpdate(
+            { _id: found._id, status: "requested" },
+            {
+              $set: {
+                status: "active",
+                startAt: now,
+                courseEndAt,
+                decidedBy: me,
+                decidedAt: now,
+                updatedAt: now,
+              },
+            },
+            { session, returnDocument: "after" },
+          );
+          if (!after) throw new AppError("CONFLICT", "This request was just answered.");
+          await writeAudit(
+            db(),
+            {
+              actor: actorOf(request),
+              scope: { module: "institutions" },
+              action: "institution.student.approve",
+              target: { type: "institution_student", id: after._id },
+              diff: {
+                status: { from: "requested", to: "active" },
+                switchedFrom: { from: before ? before.institutionId.toHexString() : null, to: institution._id.toHexString() },
+                courseEndAt: { from: null, to: courseEndAt?.toISOString() ?? null },
+              },
+              ip: request.ip,
+            },
+            session,
+          );
+          return { after, before };
+        });
+      } catch (err) {
+        if (err instanceof MongoServerError && err.code === 11000) {
+          throw new AppError("CONFLICT", "Another institution just approved this student. Refresh and try again.");
+        }
+        throw err;
+      }
+
+      const { after, before } = result;
       for (const institutionId of before ? [before.institutionId, institution._id] : [institution._id]) {
         await syncPerson(db(), institutionId, found.userId).catch((err: unknown) => app.log.warn({ err: (err as Error).message }, "College community not synced"));
       }
@@ -791,7 +1412,60 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         body: "You are in its college community and can join its clubs now.",
         to: [{ userId: found.userId, link: { screen: "institution", id: institution._id.toHexString() } }],
       });
-      return ok(request, (await linkViews(db(), [after]))[0]!);
+      return ok(request, (await linkViews(db(), [after], { now }))[0]!);
+    },
+  );
+
+  app.post(
+    "/institutions/:id/requests/:requestId/request-correction",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Ask the student to correct and resubmit their enrollment request. Verified representatives only.",
+        params: InstitutionRequestParams,
+        body: RequestCorrectionBody,
+        response: { 200: StudentLinkResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const { institution, found } = await requestFor(request.params, me);
+      const now = new Date();
+      const reason = tidy(request.body.reason);
+      const fields = request.body.fields ?? [];
+      const after = await db().institutionStudents.findOneAndUpdate(
+        { _id: found._id, status: "requested" },
+        {
+          $set: {
+            status: "correction_requested",
+            reason,
+            correctionFields: fields,
+            decidedBy: me,
+            decidedAt: now,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (!after) throw new AppError("CONFLICT", "This request was just answered.");
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.student.request_correction",
+        target: { type: "institution_student", id: after._id },
+        diff: { status: { from: "requested", to: "correction_requested" }, reason: { from: null, to: reason }, fields: { from: [], to: fields } },
+        ip: request.ip,
+      });
+      await notifyInstitution(db(), app.log, {
+        actor: me,
+        type: "institution.student_correction_requested",
+        title: `${institution.name} asked for a correction`,
+        body: reason,
+        to: [{ userId: found.userId, link: { screen: "institution", id: institution._id.toHexString() } }],
+      });
+      return ok(request, (await linkViews(db(), [after], { includeRosterMatch: true, institutionId: institution._id, now }))[0]!);
     },
   );
 
@@ -819,6 +1493,14 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         { returnDocument: "after" },
       );
       if (!after) throw new AppError("CONFLICT", "This request was just answered.");
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.student.reject",
+        target: { type: "institution_student", id: after._id },
+        diff: { status: { from: "requested", to: "rejected" }, reason: { from: null, to: reason } },
+        ip: request.ip,
+      });
       await notifyInstitution(db(), app.log, {
         actor: me,
         type: "institution.student_rejected",
@@ -826,7 +1508,115 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         body: reason ?? "Its representatives turned down your request.",
         to: [{ userId: found.userId, link: { screen: "institution", id: institution._id.toHexString() } }],
       });
-      return ok(request, (await linkViews(db(), [after]))[0]!);
+      return ok(request, (await linkViews(db(), [after], { now }))[0]!);
+    },
+  );
+
+  app.patch(
+    "/institutions/:id/students/:userId/course-end",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Set or extend a linked student's verified course end date. Verified representatives only.",
+        params: InstitutionStudentParams,
+        body: CourseEndPatch,
+        response: { 200: StudentLinkResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, me);
+      const userId = idOf(request.params.userId);
+      const now = new Date();
+      const raw = await db().institutionStudents.findOne({ institutionId: institution._id, userId, status: "active" });
+      if (!raw) throw new AppError("NOT_FOUND", "They aren't an active linked student here.");
+      const link = await ensureLinkFresh(db(), raw, app.log, now);
+      if (link.status !== "active") {
+        throw new AppError("CONFLICT", "This student's link has already ended and cannot be extended.");
+      }
+      const nextEndAt = endOfIndiaDay(request.body.courseEndDate, "courseEndDate");
+      if (nextEndAt.getTime() <= now.getTime()) {
+        throw new AppError("VALIDATION_FAILED", "courseEndDate must be today or in the future.");
+      }
+      if (link.courseEndAt && nextEndAt.getTime() <= link.courseEndAt.getTime()) {
+        throw new AppError("VALIDATION_FAILED", "courseEndDate must extend the existing course end date.");
+      }
+      const reason = tidy(request.body.reason);
+      const after = await db().institutionStudents.findOneAndUpdate(
+        { _id: link._id, status: "active" },
+        {
+          $set: { courseEndAt: nextEndAt, updatedAt: now },
+          $push: { courseEndHistory: { from: link.courseEndAt ?? null, to: nextEndAt, reason, by: me, at: now } },
+        },
+        { returnDocument: "after" },
+      );
+      if (!after) throw new AppError("CONFLICT", "This link just changed. Refresh and try again.");
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.student.course_end_extended",
+        target: { type: "institution_student", id: after._id },
+        diff: {
+          courseEndAt: { from: link.courseEndAt?.toISOString() ?? null, to: nextEndAt.toISOString() },
+          reason: { from: null, to: reason },
+        },
+        ip: request.ip,
+      });
+      await notifyInstitution(db(), app.log, {
+        actor: me,
+        type: "institution.course_end_extended",
+        title: `${institution.name} updated your course end date`,
+        body: `Your enrollment end date was updated to ${request.body.courseEndDate}: ${reason}`,
+        to: [{ userId, link: { screen: "institution", id: institution._id.toHexString() } }],
+      });
+      return ok(request, (await linkViews(db(), [after], { now }))[0]!);
+    },
+  );
+
+  app.post(
+    "/institutions/:id/students/:userId/graduate",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Mark an active student as graduated (`alumni`), immediately ending college access and revenue sharing. Verified representatives only.",
+        params: InstitutionStudentParams,
+        response: { 200: StudentLinkResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      await requireRep(db(), institution, me);
+      const userId = idOf(request.params.userId);
+      const now = new Date();
+      const raw = await db().institutionStudents.findOne({ institutionId: institution._id, userId, status: "active" });
+      if (!raw) throw new AppError("NOT_FOUND", "They aren't an active linked student here.");
+      const link = await ensureLinkFresh(db(), raw, app.log, now);
+      if (link.status !== "active") {
+        throw new AppError("CONFLICT", "This student's link has already ended.");
+      }
+      const after = await endLink(db(), link, "graduated", app.log, { departureKind: "alumni", now });
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.student.graduated",
+        target: { type: "institution_student", id: after._id },
+        diff: { status: { from: "active", to: "ended" }, departureKind: { from: null, to: "alumni" } },
+        ip: request.ip,
+      });
+      await notifyInstitution(db(), app.log, {
+        actor: me,
+        type: "institution.student_graduated",
+        title: `Marked as alumni at ${institution.name}`,
+        body: "Your active college link has ended and your departure is recorded as alumni. Your verified records remain in your Passport.",
+        to: [{ userId, link: { screen: "institution", id: institution._id.toHexString() } }],
+      });
+      return ok(request, (await linkViews(db(), [after], { now }))[0]!);
     },
   );
 
@@ -837,7 +1627,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Remove a linked student. Verified representatives only.",
-        description: "Their link is kept as history with its dates, and they leave the institution's college community and clubs.",
+        description: "Their link is kept as history with its dates (`former`), and they leave the institution's college community and clubs.",
         params: InstitutionStudentParams,
         response: { 200: Done, ...Errors },
         security,
@@ -846,10 +1636,159 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const institution = await institutionOf(db(), idOf(request.params.id));
       await requireRep(db(), institution, request.auth!.userId, { verifiedOnly: false });
-      const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId: idOf(request.params.userId), status: "active" });
-      if (!link) throw new AppError("NOT_FOUND", "They aren't a linked student here.");
-      await endLink(db(), link, "removed", app.log);
+      const userId = idOf(request.params.userId);
+      const raw = await db().institutionStudents.findOne({ institutionId: institution._id, userId, status: "active" });
+      if (!raw) throw new AppError("NOT_FOUND", "They aren't a linked student here.");
+      const link = await ensureLinkFresh(db(), raw, app.log);
+      if (link.status === "active") {
+        await endLink(db(), link, "removed", app.log, { departureKind: "former" });
+        await writeAudit(db(), {
+          actor: actorOf(request),
+          scope: { module: "institutions" },
+          action: "institution.student.removed",
+          target: { type: "institution_student", id: link._id },
+          diff: { status: { from: "active", to: "ended" }, departureKind: { from: null, to: "former" } },
+          ip: request.ip,
+        });
+      }
       return ok(request, { done: true as const });
+    },
+  );
+
+  // Student Manage Institution Access, Withdraw Consent & Exit ("I'm out of this college").
+
+  app.get(
+    "/me/passport/institutions",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Manage Institution Access: your current college, open requests, and past colleges with consent and revenue status",
+        response: { 200: ManageInstitutionsResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const now = new Date();
+      const rawLinks = await db().institutionStudents.find({ userId: me }).sort({ requestedAt: -1 }).limit(100).toArray();
+      const links: InstitutionStudentDoc[] = [];
+      for (const l of rawLinks) {
+        links.push(l.status === "active" ? await ensureLinkFresh(db(), l, app.log, now) : l);
+      }
+      const instIds = [...new Set(links.map((l) => l.institutionId.toHexString()))].map((h) => new ObjectId(h));
+      const insts = instIds.length ? await db().institutions.find({ _id: { $in: instIds } }).toArray() : [];
+      const cardById = new Map(insts.map((i) => [i._id.toHexString(), cardView(i)]));
+      const toView = (l: InstitutionStudentDoc) => {
+        const card = cardById.get(l.institutionId.toHexString());
+        return card ? manageLinkView(l, card, now) : null;
+      };
+      const currentLink = links.find((l) => l.status === "active");
+      const current = currentLink ? toView(currentLink) : null;
+      const requests = links
+        .filter((l) => l.status === "requested" || l.status === "correction_requested")
+        .map(toView)
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+      const history = links
+        .filter((l) => l.status === "ended" || l.status === "rejected")
+        .map(toView)
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+      return ok(request, { current, requests, history });
+    },
+  );
+
+  app.post(
+    "/me/passport/institutions/:id/withdraw-consent",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Withdraw general college access consent without changing your enrollment or graduation status",
+        description: "Immediately stops the institution's general access to your student profile and consented counts.",
+        params: InstitutionParams,
+        body: WithdrawConsentBody,
+        response: { 200: ManageInstitutionLinkResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      const now = new Date();
+      const raw = await db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active" });
+      if (!raw) throw new AppError("NOT_FOUND", "You don't have an active link to this institution.");
+      const link = await ensureLinkFresh(db(), raw, app.log, now);
+      if (link.status !== "active") {
+        throw new AppError("CONFLICT", "Your link to this institution has already ended.");
+      }
+      if (link.consentWithdrawnAt) {
+        return ok(request, manageLinkView(link, cardView(institution), now));
+      }
+      const after = await db().institutionStudents.findOneAndUpdate(
+        { _id: link._id, status: "active" },
+        { $set: { consentWithdrawnAt: now, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+      if (!after) throw new AppError("CONFLICT", "This link just changed. Refresh and try again.");
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "social" },
+        action: "passport.institution.consent_withdrawn",
+        target: { type: "institution_student", id: after._id },
+        diff: { consentWithdrawnAt: { from: null, to: now.toISOString() }, reason: { from: null, to: orNull(request.body?.reason) } },
+        ip: request.ip,
+      });
+      return ok(request, manageLinkView(after, cardView(institution), now));
+    },
+  );
+
+  app.post(
+    "/me/passport/institutions/:id/exit",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Self-exit a college (\"I'm out of this college\") without college approval or transferring to another college",
+        description:
+          "Records the server exit timestamp, immediately stops college access and revenue sharing eligibility, and leaves its college " +
+          "community and clubs. Repeated taps are idempotent and preserve the original end timestamp.",
+        params: InstitutionParams,
+        body: StudentExitBody,
+        response: { 200: StudentExitResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      const now = new Date();
+      const raw = await db().institutionStudents.findOne(
+        { institutionId: institution._id, userId: me, status: { $in: ["active", "ended"] } },
+        { sort: { requestedAt: -1 } },
+      );
+      if (!raw) throw new AppError("NOT_FOUND", "You don't have a student link to this institution.");
+      const link = raw.status === "active" ? await ensureLinkFresh(db(), raw, app.log, now) : raw;
+      if (link.status === "ended") {
+        return ok(request, { alreadyEnded: true, link: manageLinkView(link, cardView(institution), now) });
+      }
+      const graduated = Boolean(request.body?.graduated);
+      const after = await endLink(db(), link, graduated ? "graduated" : "left", app.log, {
+        departureKind: graduated ? "alumni" : "former",
+        now,
+      });
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "social" },
+        action: "passport.institution.exited",
+        target: { type: "institution_student", id: after._id },
+        diff: {
+          status: { from: "active", to: "ended" },
+          departureKind: { from: null, to: after.departureKind ?? null },
+          endReason: { from: null, to: after.endReason },
+        },
+        ip: request.ip,
+      });
+      return ok(request, { alreadyEnded: false, link: manageLinkView(after, cardView(institution), now) });
     },
   );
 
