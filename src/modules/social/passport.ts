@@ -7,6 +7,7 @@ import { requireDatabase } from "../../platform/context.js";
 import {
   stamp,
   type CertificateDoc,
+  type CollegeRecordKind,
   type Database,
   type PassportAttachment,
   type PassportEntryDoc,
@@ -18,7 +19,7 @@ import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { countPages, sniff } from "../pod/orders.js";
-import { certificateCards, shownCertificates } from "./certificates.js";
+import { certificateCards, pdfView, recordKindOf, recordVersionsOf, shownCertificates } from "./certificates.js";
 import { Done, UserParams } from "./contracts.js";
 import {
   PASSPORT_SECTIONS,
@@ -33,8 +34,11 @@ import {
   PassportOverviewResult,
   PassportPrivacyPatch,
   PassportPrivacyResult,
+  PassportRecordQuery,
   PassportTimelineList,
   PassportTimelineQuery,
+  PassportVerifiedRecordList,
+  PassportVerifiedRecordResult,
   PublicPassportResult,
   type PassportEntry,
   type PassportTimelineItem,
@@ -160,17 +164,25 @@ const publicEntryView = (e: PassportEntryDoc) => ({
   verification: "self_added" as const,
 });
 
-export function sectionForRecord(): DbPassportSection {
-  return "education";
+export function sectionForRecord(kind: CollegeRecordKind): DbPassportSection {
+  return kind === "achievement" ? "achievements" : "education";
 }
 
+/** Student's view of institution-verified records. Strictly omits `internalNotes`. */
 export async function verifiedRecordViews(db: Database, rows: CertificateDoc[]): Promise<PassportVerifiedRecord[]> {
-  const cards = await certificateCards(db, rows);
+  const [cards, versionLists] = await Promise.all([certificateCards(db, rows), recordVersionsOf(db, rows)]);
   return rows.map((r, i) => ({
     ...cards[i]!,
     verification: "institution_verified" as const,
-    section: sectionForRecord(),
+    section: sectionForRecord(recordKindOf(r)),
+    period: r.period ?? null,
+    eventOrCourse: r.eventOrCourse ?? null,
+    marks: r.marks ?? null,
+    feedback: r.feedback ?? null,
+    pdf: pdfView(r.pdf),
     status: r.status,
+    version: r.version ?? versionLists[i]!.length,
+    versions: versionLists[i]!,
     shown: r.shown,
     revokedAt: r.revokedAt?.toISOString() ?? null,
     revokeReason: r.revokeReason,
@@ -185,6 +197,7 @@ function entryTimelineItem(e: PassportEntryDoc): PassportTimelineItem {
     itemType: "entry",
     verification: "self_added",
     section: e.section,
+    recordKind: null,
     title: e.title,
     organization: e.organization,
     subtitle: e.subtitle,
@@ -206,6 +219,7 @@ function recordTimelineItem(r: PassportVerifiedRecord): PassportTimelineItem {
     itemType: "record",
     verification: "institution_verified",
     section: r.section,
+    recordKind: r.kind,
     title: r.title,
     organization: r.college.name,
     subtitle: r.issuer.name,
@@ -216,7 +230,7 @@ function recordTimelineItem(r: PassportVerifiedRecord): PassportTimelineItem {
     status: r.status,
     credentialId: r.credentialId,
     shown: r.shown,
-    hasAttachment: r.file !== null,
+    hasAttachment: r.file !== null || r.pdf !== null,
     createdAt: r.createdAt,
   };
 }
@@ -643,6 +657,86 @@ const passport: FastifyPluginAsyncTypebox = async (app) => {
         .headers({
           "Content-Type": entry.attachment.contentType,
           "Content-Disposition": `${disposition}; filename="${safeDispositionName(entry.attachment.name)}"`,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        })
+        .send(data);
+    },
+  );
+
+  // Student's private institution-verified records (including marks, feedback, private PDF and version history; never internalNotes).
+
+  app.get(
+    "/me/passport/records",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Your institution-verified records (valid and revoked), newest first",
+        description: "Includes marks, shared feedback, private PDF metadata and version history. Never includes the college's internal notes.",
+        querystring: PassportRecordQuery,
+        response: { 200: PassportVerifiedRecordList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, status, cursor, limit: size } = request.query;
+      const filter: Filter<CertificateDoc> = {
+        userId: request.auth!.userId,
+        ...(status ? { status } : {}),
+        ...(kind === "certificate"
+          ? { $or: [{ kind: "certificate" }, { kind: { $exists: false } }] }
+          : kind
+            ? { kind }
+            : {}),
+      };
+      const { items, nextCursor } = await findPage(db().certificates, { filter, sortField: "createdAt", cursor, limit: size });
+      return page(request, await verifiedRecordViews(db(), items), nextCursor);
+    },
+  );
+
+  app.get(
+    "/me/passport/records/:id",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Read one of your institution-verified Passport records",
+        params: PassportEntryParams,
+        response: { 200: PassportVerifiedRecordResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const found = await db().certificates.findOne({ _id: idOf(request.params.id), userId: request.auth!.userId });
+      if (!found) throw new AppError("NOT_FOUND", "That Passport record isn't here.");
+      return ok(request, (await verifiedRecordViews(db(), [found]))[0]!);
+    },
+  );
+
+  app.get(
+    "/me/passport/records/:id/file",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["social"],
+        summary: "Read the private PDF attached to one of your institution-verified Passport records",
+        params: PassportEntryParams,
+        querystring: PassportFileQuery,
+        response: { ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const found = await db().certificates.findOne({ _id: idOf(request.params.id), userId: request.auth!.userId });
+      if (!found?.pdf) throw new AppError("NOT_FOUND", "No PDF is attached to this record.");
+      const data = await app.printFiles.read(found.pdf.key).catch(() => null);
+      if (!data) throw new AppError("NOT_FOUND", "PDF not found.");
+      const disposition = request.query.download === "1" ? "attachment" : "inline";
+      return reply
+        .headers({
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `${disposition}; filename="${safeDispositionName(found.pdf.name)}"`,
           "Cache-Control": "private, no-store",
           "X-Content-Type-Options": "nosniff",
         })

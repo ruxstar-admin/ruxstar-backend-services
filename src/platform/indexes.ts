@@ -98,6 +98,10 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.certificates.createIndex({ credentialId: 1 }, { unique: true }),
     db.certificates.createIndex({ userId: 1, status: 1, issuedOn: -1 }),
     db.certificates.createIndex({ institutionId: 1, createdAt: -1, _id: -1 }),
+    db.certificates.createIndex(
+      { institutionId: 1, dedupKey: 1 },
+      { name: "certificate_dedup", unique: true, partialFilterExpression: { dedupKey: { $type: "string" } } },
+    ),
     // Student Passport: self-added entries by section and date, privacy settings, and private file staging.
     db.passportEntries.createIndex({ userId: 1, createdAt: -1, _id: -1 }),
     db.passportEntries.createIndex({ userId: 1, section: 1, createdAt: -1, _id: -1 }),

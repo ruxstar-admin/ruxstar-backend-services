@@ -694,9 +694,50 @@ export interface CertificateIssuerDoc extends Stamped {
   createdBy: ObjectId;
 }
 
+export type CollegeRecordKind = "certificate" | "marksheet" | "achievement" | "academic_review";
+
+export interface CertificateSubjectMark {
+  name: string;
+  score: string;
+  maxScore: string | null;
+  grade: string | null;
+}
+
+export interface CertificateMarks {
+  score: string;
+  maxScore: string | null;
+  grade: string | null;
+  percentage: number | null;
+  subjects: CertificateSubjectMark[];
+}
+
+export interface CertificateVersionSnapshot {
+  kind: CollegeRecordKind;
+  title: string;
+  description: string;
+  issuedOn: string;
+  period: string | null;
+  eventOrCourse: string | null;
+  marks: CertificateMarks | null;
+  feedback: string | null;
+  hasPhoto: boolean;
+  hasPdf: boolean;
+}
+
+/** One audited version entry of a college-issued record. Never stores `internalNotes`. */
+export interface CertificateVersionDoc {
+  version: number;
+  action: "issued" | "corrected" | "revoked";
+  reason: string | null;
+  actorId: ObjectId;
+  at: Date;
+  snapshot: CertificateVersionSnapshot;
+}
+
 /**
- * A certificate an institution's issuer gave a student who is or was linked to it. Anyone can check it by `credentialId`.
- * It is on the student's education board, and on their public profile only once they show it.
+ * A record (certificate, marksheet, achievement or academic review) an institution's issuer gave a student who is or
+ * was linked to it. Anyone can check it by `credentialId` (with minimal disclosure — never marks, feedback or notes).
+ * Legacy rows omit `kind`, `version`, etc. and default to `certificate` / version 1.
  */
 export interface CertificateDoc extends Stamped {
   _id: ObjectId;
@@ -708,12 +749,23 @@ export interface CertificateDoc extends Stamped {
   institutionName: string;
   issuerName: string;
   userId: ObjectId;
+  /** Defaults to `"certificate"` when omitted on legacy rows. */
+  kind?: CollegeRecordKind;
   title: string;
   description: string;
   /** YYYY-MM-DD. */
   issuedOn: string;
+  period?: string | null;
+  eventOrCourse?: string | null;
+  marks?: CertificateMarks | null;
+  /** Feedback shared with the student; never exposed publicly. */
+  feedback?: string | null;
+  /** Private internal reviewer notes; visible only to the issuing institution's verified reps, never to the student. */
+  internalNotes?: string | null;
   /** A photo of it, uploaded with POST /social/media and held by the certificate. */
   file: PostPhoto | null;
+  /** Optional private PDF stored in the private files bucket, served only after an access check. */
+  pdf?: PassportAttachment | null;
   /** On their public profile. */
   shown: boolean;
   status: "valid" | "revoked";
@@ -721,6 +773,12 @@ export interface CertificateDoc extends Stamped {
   revokedBy: ObjectId | null;
   revokedAt: Date | null;
   revokeReason: string | null;
+  version?: number;
+  versions?: CertificateVersionDoc[];
+  deliveryStatus?: "delivered";
+  notifiedAt?: Date | null;
+  /** Optional deterministic deduplication key (per institution) to prevent duplicates on retry. */
+  dedupKey?: string | null;
 }
 
 export type PassportSection = "education" | "career" | "skills" | "achievements" | "projects" | "portfolio";
@@ -968,6 +1026,8 @@ export type NotificationType =
   | "institution.welcome_kit_ready"
   | "institution.welcome_kit_changes"
   | "institution.certificate_issued"
+  | "institution.certificate_corrected"
+  | "institution.certificate_revoked"
   | "gym.joined"
   | "gym.reminder"
   | "gym.updated"

@@ -71,6 +71,8 @@ const Notification = Strict({
     Type.Literal("institution.welcome_kit_ready"),
     Type.Literal("institution.welcome_kit_changes"),
     Type.Literal("institution.certificate_issued"),
+    Type.Literal("institution.certificate_corrected"),
+    Type.Literal("institution.certificate_revoked"),
     Type.Literal("gym.joined"),
     Type.Literal("gym.reminder"),
     Type.Literal("gym.updated"),

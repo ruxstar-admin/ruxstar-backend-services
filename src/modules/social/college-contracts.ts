@@ -102,18 +102,211 @@ export const Issuer = Strict({ id: ObjectIdString, name: Type.String(), logo: Nu
 export const IssuerResult = Envelope(Issuer);
 export const IssuerList = ListEnvelope(Issuer);
 
+export const COLLEGE_RECORD_KINDS = ["certificate", "marksheet", "achievement", "academic_review"] as const;
+export const CollegeRecordKind = Type.Union(
+  [Type.Literal("certificate"), Type.Literal("marksheet"), Type.Literal("achievement"), Type.Literal("academic_review")],
+  { description: "Type of institution-verified record" },
+);
+
+const IsoDate = Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$", description: "YYYY-MM-DD, not in the future" });
+
+export const CertificateSubjectMark = Strict({
+  name: Type.String({ minLength: 1, maxLength: 80 }),
+  score: Type.String({ minLength: 1, maxLength: 40 }),
+  maxScore: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 40 }))),
+  grade: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 20 }))),
+});
+
+export const CertificateMarksInput = Strict({
+  score: Type.String({ minLength: 1, maxLength: 40 }),
+  maxScore: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 40 }))),
+  grade: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 20 }))),
+  percentage: Type.Optional(Nullable(Type.Number({ minimum: 0, maximum: 100 }))),
+  subjects: Type.Optional(Type.Array(CertificateSubjectMark, { maxItems: 30 })),
+});
+
+export const CertificateMarks = Strict({
+  score: Type.String(),
+  maxScore: Nullable(Type.String()),
+  grade: Nullable(Type.String()),
+  percentage: Nullable(Type.Number()),
+  subjects: Type.Array(
+    Strict({
+      name: Type.String(),
+      score: Type.String(),
+      maxScore: Nullable(Type.String()),
+      grade: Nullable(Type.String()),
+    }),
+  ),
+});
+
+export const CertificatePdf = Strict({
+  name: Type.String(),
+  contentType: Type.Literal("application/pdf"),
+  bytes: Type.Integer(),
+});
+
+export const CertificatePdfUploadResult = Envelope(
+  Strict({
+    id: ObjectIdString,
+    ...CertificatePdf.properties,
+  }),
+);
+
+export const CertificateVersionSnapshot = Strict({
+  kind: CollegeRecordKind,
+  title: Type.String(),
+  description: Type.String(),
+  issuedOn: Type.String(),
+  period: Nullable(Type.String()),
+  eventOrCourse: Nullable(Type.String()),
+  marks: Nullable(CertificateMarks),
+  feedback: Nullable(Type.String()),
+  hasPhoto: Type.Boolean(),
+  hasPdf: Type.Boolean(),
+});
+
+export const CertificateVersionEntry = Strict({
+  version: Type.Integer(),
+  action: Type.Union([Type.Literal("issued"), Type.Literal("corrected"), Type.Literal("revoked")]),
+  reason: Nullable(Type.String()),
+  actor: Person,
+  at: DateTime,
+  snapshot: CertificateVersionSnapshot,
+});
+
 export const CertificateIssue = Strict({
   issuerId: ObjectIdString,
   userId: ObjectIdString,
+  kind: Type.Optional(CollegeRecordKind),
   title: Type.String({ minLength: 3, maxLength: 120 }),
   description: Type.Optional(Type.String({ maxLength: 1000 })),
-  issuedOn: Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$", description: "YYYY-MM-DD, not in the future" }),
+  issuedOn: IsoDate,
+  period: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 80, description: "Academic period, e.g. Semester 4 or 2025-26" }))),
+  eventOrCourse: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 120, description: "Course or event name" }))),
+  marks: Type.Optional(Nullable(CertificateMarksInput)),
+  feedback: Type.Optional(Nullable(Type.String({ maxLength: 2000, description: "Feedback shared with the student (private, never shown publicly)" }))),
+  internalNotes: Type.Optional(Nullable(Type.String({ maxLength: 2000, description: "Internal college notes; never visible to the student or publicly" }))),
   fileId: Type.Optional(ObjectIdString),
+  pdfFileId: Type.Optional(Nullable(ObjectIdString, { description: "Private PDF uploaded with POST /institutions/:id/certificates/files" })),
+  clientRef: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Optional caller-chosen reference to prevent duplicates on retry" })),
 });
+
+export const CertificateCorrect = Strict({
+  reason: Type.String({ minLength: 5, maxLength: 300, description: "Why this record is being corrected, audited in version history" }),
+  kind: Type.Optional(CollegeRecordKind),
+  title: Type.Optional(Type.String({ minLength: 3, maxLength: 120 })),
+  description: Type.Optional(Type.String({ maxLength: 1000 })),
+  issuedOn: Type.Optional(IsoDate),
+  period: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 80 }))),
+  eventOrCourse: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 120 }))),
+  marks: Type.Optional(Nullable(CertificateMarksInput)),
+  feedback: Type.Optional(Nullable(Type.String({ maxLength: 2000 }))),
+  internalNotes: Type.Optional(Nullable(Type.String({ maxLength: 2000 }))),
+  fileId: Type.Optional(Nullable(ObjectIdString)),
+  pdfFileId: Type.Optional(Nullable(ObjectIdString)),
+});
+
+export const CertificatePreviewResult = Envelope(
+  Strict({
+    recipient: Person,
+    issuer: Strict({ id: ObjectIdString, name: Type.String(), logo: Nullable(Photo) }),
+    college: Strict({ id: ObjectIdString, name: Type.String() }),
+    studentVisible: Strict({
+      kind: CollegeRecordKind,
+      title: Type.String(),
+      description: Type.String(),
+      issuedOn: Type.String(),
+      period: Nullable(Type.String()),
+      eventOrCourse: Nullable(Type.String()),
+      marks: Nullable(CertificateMarks),
+      feedback: Nullable(Type.String()),
+      hasPhoto: Type.Boolean(),
+      hasPdf: Type.Boolean(),
+      pdfName: Nullable(Type.String()),
+    }),
+    internalNotes: Nullable(Type.String()),
+    duplicate: Type.Boolean(),
+    existingRecordId: Nullable(ObjectIdString),
+  }),
+);
+
+export const CertificateBulkRowInput = Strict({
+  userId: Type.Optional(Type.String({ maxLength: 40 })),
+  rollNo: Type.Optional(Type.String({ maxLength: 40 })),
+  kind: Type.Optional(Type.String({ maxLength: 40 })),
+  title: Type.Optional(Type.String({ maxLength: 200 })),
+  description: Type.Optional(Type.String({ maxLength: 1200 })),
+  issuedOn: Type.Optional(Type.String({ maxLength: 20 })),
+  period: Type.Optional(Nullable(Type.String({ maxLength: 100 }))),
+  eventOrCourse: Type.Optional(Nullable(Type.String({ maxLength: 160 }))),
+  marks: Type.Optional(Nullable(CertificateMarksInput)),
+  feedback: Type.Optional(Nullable(Type.String({ maxLength: 2000 }))),
+  internalNotes: Type.Optional(Nullable(Type.String({ maxLength: 2000 }))),
+  clientRef: Type.Optional(Type.String({ maxLength: 80 })),
+});
+
+export const CertificateBulkBody = Strict({
+  issuerId: ObjectIdString,
+  rows: Type.Array(CertificateBulkRowInput, { minItems: 1, maxItems: 200 }),
+});
+
+export const CertificateBulkPreviewRow = Strict({
+  rowIndex: Type.Integer(),
+  status: Type.Union([Type.Literal("ready"), Type.Literal("error"), Type.Literal("unmatched"), Type.Literal("ambiguous"), Type.Literal("duplicate")]),
+  student: Nullable(Person),
+  rollNo: Nullable(Type.String()),
+  title: Nullable(Type.String()),
+  kind: Nullable(CollegeRecordKind),
+  errors: Type.Array(Type.String()),
+  existingRecordId: Nullable(ObjectIdString),
+});
+
+export const CertificateBulkPreviewResult = Envelope(
+  Strict({
+    issuer: Strict({ id: ObjectIdString, name: Type.String(), logo: Nullable(Photo) }),
+    summary: Strict({
+      total: Type.Integer(),
+      ready: Type.Integer(),
+      duplicates: Type.Integer(),
+      unmatched: Type.Integer(),
+      ambiguous: Type.Integer(),
+      errors: Type.Integer(),
+    }),
+    rows: Type.Array(CertificateBulkPreviewRow),
+  }),
+);
+
+export const CertificateBulkIssueRow = Strict({
+  rowIndex: Type.Integer(),
+  status: Type.Union([Type.Literal("issued"), Type.Literal("duplicate"), Type.Literal("unmatched"), Type.Literal("ambiguous"), Type.Literal("error")]),
+  recordId: Nullable(ObjectIdString),
+  credentialId: Nullable(Type.String()),
+  student: Nullable(Person),
+  rollNo: Nullable(Type.String()),
+  errors: Type.Array(Type.String()),
+});
+
+export const CertificateBulkIssueResult = Envelope(
+  Strict({
+    summary: Strict({
+      total: Type.Integer(),
+      issued: Type.Integer(),
+      duplicates: Type.Integer(),
+      unmatched: Type.Integer(),
+      ambiguous: Type.Integer(),
+      errors: Type.Integer(),
+    }),
+    rows: Type.Array(CertificateBulkIssueRow),
+  }),
+);
+
 export const CertificateParams = Strict({ id: ObjectIdString, certificateId: ObjectIdString });
+export const CertificateFileQuery = Strict({ download: Type.Optional(Type.Literal("1")) });
 export const CertificateQuery = Strict({
   ...PageQuery,
   userId: Type.Optional(ObjectIdString),
+  kind: Type.Optional(CollegeRecordKind),
   status: Type.Optional(Type.Union([Type.Literal("valid"), Type.Literal("revoked")])),
 });
 export const RevokeBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "Why, for the student and the college's records" }) });
@@ -123,6 +316,7 @@ const CredentialId = Type.String({ description: "Its public credential ID, like 
 export const CertificateCard = Strict({
   id: ObjectIdString,
   credentialId: CredentialId,
+  kind: CollegeRecordKind,
   title: Type.String(),
   description: Type.String(),
   issuedOn: Type.String({ description: "YYYY-MM-DD" }),
@@ -142,8 +336,17 @@ export const VisibilityBody = Strict({ shown: Type.Boolean() });
 export const RepCertificate = Strict({
   ...CertificateCard.properties,
   student: Person,
+  period: Nullable(Type.String()),
+  eventOrCourse: Nullable(Type.String()),
+  marks: Nullable(CertificateMarks),
+  feedback: Nullable(Type.String()),
+  internalNotes: Nullable(Type.String(), { description: "Internal college notes; never visible to the student or publicly." }),
+  pdf: Nullable(CertificatePdf, { description: "Private PDF metadata; read via GET /institutions/:id/certificates/:certificateId/file" }),
   shown: Type.Boolean(),
   status: CertificateStatus,
+  version: Type.Integer(),
+  versions: Type.Array(CertificateVersionEntry),
+  deliveryStatus: Type.Literal("delivered"),
   revokedAt: Nullable(DateTime),
   revokeReason: Nullable(Type.String()),
   createdAt: DateTime,
@@ -154,7 +357,9 @@ export const VerifyParams = Strict({ credentialId: Type.String({ minLength: 6, m
 export const CertificateCheck = Envelope(
   Strict({
     credentialId: CredentialId,
+    kind: CollegeRecordKind,
     status: Type.Union([Type.Literal("valid"), Type.Literal("revoked")], { description: "`revoked`: the college took it back" }),
+    version: Type.Integer(),
     title: Type.String(),
     description: Type.String(),
     student: Strict({ name: Type.String(), username: Nullable(Type.String()) }),

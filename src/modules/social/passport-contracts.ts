@@ -1,6 +1,6 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
-import { CertificateCard, CertificateStatus } from "./college-contracts.js";
+import { CertificateCard, CertificateMarks, CertificatePdf, CertificateStatus, CertificateVersionEntry, CollegeRecordKind } from "./college-contracts.js";
 
 const Nullable = <T extends TSchema>(schema: T, options?: { description?: string }) => Type.Union([schema, Type.Null()], options);
 const IsoDate = Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$", description: "YYYY-MM-DD" });
@@ -111,19 +111,34 @@ export const PassportVerifiedRecord = Strict({
   ...CertificateCard.properties,
   verification: Type.Literal("institution_verified"),
   section: PassportSection,
+  period: Nullable(Type.String()),
+  eventOrCourse: Nullable(Type.String()),
+  marks: Nullable(CertificateMarks),
+  feedback: Nullable(Type.String(), { description: "Feedback shared with the student by the issuing college" }),
+  pdf: Nullable(CertificatePdf, { description: "Private PDF metadata; read via GET /v1/social/me/passport/records/:id/file" }),
   status: CertificateStatus,
+  version: Type.Integer(),
+  versions: Type.Array(CertificateVersionEntry),
   shown: Type.Boolean(),
   revokedAt: Nullable(DateTime),
   revokeReason: Nullable(Type.String()),
   createdAt: DateTime,
 });
 export type PassportVerifiedRecord = Static<typeof PassportVerifiedRecord>;
+export const PassportVerifiedRecordResult = Envelope(PassportVerifiedRecord);
+export const PassportVerifiedRecordList = ListEnvelope(PassportVerifiedRecord);
+export const PassportRecordQuery = Strict({
+  ...PageQuery,
+  kind: Type.Optional(CollegeRecordKind),
+  status: Type.Optional(CertificateStatus),
+});
 
 export const PassportTimelineItem = Strict({
   id: ObjectIdString,
   itemType: Type.Union([Type.Literal("entry"), Type.Literal("record")]),
   verification: PassportVerification,
   section: PassportSection,
+  recordKind: Nullable(CollegeRecordKind),
   title: Type.String(),
   organization: Nullable(Type.String()),
   subtitle: Nullable(Type.String()),

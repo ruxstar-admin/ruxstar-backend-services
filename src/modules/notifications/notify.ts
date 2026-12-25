@@ -394,8 +394,40 @@ export const notifyInstitution = (
     | "institution.welcome_kit_ready"
     | "institution.welcome_kit_changes"
     | "institution.certificate_issued"
+    | "institution.certificate_corrected"
+    | "institution.certificate_revoked"
   >,
 ) => notifyEach(db, log, event);
+
+/**
+ * Sends at most one `institution.certificate_issued` notification per record and recipient, even under retries.
+ * Logged, never thrown.
+ */
+export async function notifyRecordIssuedOnce(
+  db: Database,
+  log: FastifyBaseLogger,
+  event: { actor: ObjectId; userId: ObjectId; recordId: ObjectId; title: string; body: string },
+): Promise<boolean> {
+  const link = { screen: "certificates" as const, id: event.recordId.toHexString() };
+  const title = clip(event.title, 60);
+  const body = clip(event.body, 140);
+  const _id = new ObjectId();
+  try {
+    const res = await db.notifications.updateOne(
+      { userId: event.userId, type: "institution.certificate_issued", "link.id": link.id },
+      { $setOnInsert: { _id, actorId: event.actor, title, body, link, readAt: null, createdAt: new Date() } },
+      { upsert: true },
+    );
+    if (res.upsertedCount) {
+      announce({ _id, userId: event.userId, title, body, link });
+      return true;
+    }
+    return false;
+  } catch (err) {
+    log.warn({ err: (err as Error).message, type: "institution.certificate_issued" }, "Notification not saved");
+    return false;
+  }
+}
 
 /** A club proposed to a college's representatives, their answer to the student, and a club handed to its new heads. Logged, never thrown. */
 export const notifyClubs = (
