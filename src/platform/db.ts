@@ -1577,6 +1577,30 @@ export type PodOrderStatus =
   | "refunded";
 
 /** Money sent back to the customer. Partial ones come out of the shop's share; a full one undoes the whole order. */
+/** A payment set up at Cashfree. */
+export interface PaymentDoc {
+  gatewayOrderId: string;
+  sessionId: string;
+  paymentId: string | null;
+  paidAt: Date | null;
+  /** Since when the bank has been deciding on the last attempt; none or null when nothing is waiting. */
+  pendingAt?: Date | null;
+  /** How it was paid, as Cashfree names it (upi, credit_card...), once paid. */
+  method?: string | null;
+}
+
+/** A webhook for a payment no order here has, kept for staff. One per payment and kind of event. */
+export interface PaymentEventDoc {
+  _id: string;
+  gatewayOrderId: string;
+  type: string;
+  /** Paise, when the event says. */
+  amount: number | null;
+  count: number;
+  firstAt: Date;
+  lastAt: Date;
+}
+
 export interface PodRefundDoc {
   refundId: string;
   amount: number;
@@ -1644,7 +1668,7 @@ export interface PodOrderDoc extends Stamped {
   note: string | null;
   status: PodOrderStatus;
   timeline: { status: PodOrderStatus; at: Date; by: "customer" | "vendor" | "system" | "staff" }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null };
+  payment: PaymentDoc;
   /** Before 13 Nov 2026 an order held at most one full refund here; `refunds` replaced it. Read through `refundsOf`. */
   refund?: { refundId: string; amount: number; status: "pending" | "done"; at: Date } | null;
   refunds?: PodRefundDoc[];
@@ -1899,7 +1923,7 @@ export interface EventOrderDoc extends Stamped {
   status: EventOrderStatus;
   timeline: { status: EventOrderStatus; at: Date; by: "customer" | "vendor" | "staff" | "system" }[];
   /** Null on free orders. */
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  payment: PaymentDoc | null;
   /** Unpaid orders give their seats back after this. */
   holdUntil: Date | null;
   /** The waitlist offer it was bought from. */
@@ -2206,7 +2230,7 @@ export interface CoachingOrderDoc extends Stamped {
   };
   status: CoachingOrderStatus;
   timeline: { status: CoachingOrderStatus; at: Date; by: "customer" | "vendor" | "staff" | "system" }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  payment: PaymentDoc | null;
   holdUntil: Date | null;
   refund: { refundId: string; amount: number; reason: string | null; by: "customer" | "vendor" | "staff" | "system"; status: "pending" | "done"; at: Date } | null;
   reason: string | null;
@@ -2442,7 +2466,7 @@ export interface TurfBookingDoc extends Stamped {
   refundRule: { fullHours: number; halfHours: number; halfPercent: number };
   status: TurfBookingStatus;
   timeline: { status: TurfBookingStatus; at: Date; by: TurfActor }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  payment: PaymentDoc | null;
   holdUntil: Date | null;
   refunds: { refundId: string; occurrences: number[]; amount: number; reason: string; by: TurfActor; status: "pending" | "done"; at: Date }[];
   reason: string | null;
@@ -2618,7 +2642,7 @@ export interface ApptBookingDoc extends Stamped {
   refundRule: { fullHours: number; halfHours: number; halfPercent: number };
   status: ApptBookingStatus;
   timeline: { status: ApptBookingStatus; at: Date; by: ApptActor }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  payment: PaymentDoc | null;
   holdUntil: Date | null;
   refunds: { refundId: string; amount: number; reason: string; by: ApptActor; status: "pending" | "done"; at: Date }[];
   cancellation: { by: ApptActor; actorId: ObjectId | null; reason: string; percent: number; refund: number; vendorBack: number; at: Date } | null;
@@ -2755,7 +2779,7 @@ export interface HallSlotDoc {
 export type HallBookingStatus = "awaiting_payment" | "confirmed" | "cancelled";
 
 /** One online payment on a booking: the advance (or everything, when the event is too near), then the balance. */
-export interface HallPaymentDoc {
+export interface HallPaymentDoc extends PaymentDoc {
   kind: "advance" | "balance" | "full";
   gatewayOrderId: string;
   sessionId: string;
@@ -2963,7 +2987,7 @@ export interface GymMembershipDoc extends Stamped {
   status: GymMembershipStatus;
   timeline: { status: GymMembershipStatus; at: Date; by: GymActor }[];
   /** Null for a free trial. */
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  payment: PaymentDoc | null;
   holdUntil: Date | null;
   refunds: { refundId: string; amount: number; reason: string; by: GymActor; status: "pending" | "done"; at: Date }[];
   cancellation: { by: GymActor; actorId: ObjectId | null; reason: string; refund: number; vendorBack: number; at: Date } | null;
@@ -3148,7 +3172,7 @@ export interface StayReservationDoc extends Stamped {
   tenantVerified: boolean;
   status: StayStatus;
   timeline: { status: StayStatus; at: Date; by: StayActor }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null } | null;
+  payment: PaymentDoc | null;
   holdUntil: Date | null;
   refund: { refundId: string; amount: number; reason: string | null; by: StayActor; status: "pending" | "done"; at: Date } | null;
   reason: string | null;
@@ -3334,7 +3358,7 @@ export interface ShopOrderDoc extends Stamped {
   note: string | null;
   status: ShopOrderStatus;
   timeline: { status: ShopOrderStatus; at: Date; by: ShopActor }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null };
+  payment: PaymentDoc;
   /** The checkout link works until then. */
   holdUntil: Date | null;
   /** Taken from the variants when it was paid, and put back if it's cancelled. */
@@ -3503,7 +3527,7 @@ export interface GigOrderDoc extends Stamped {
   };
   status: GigOrderStatus;
   timeline: { status: GigOrderStatus; at: Date; by: GigActor }[];
-  payment: { gatewayOrderId: string; sessionId: string; paymentId: string | null; paidAt: Date | null };
+  payment: PaymentDoc;
   /** The checkout link works until then. */
   holdUntil: Date | null;
   /** Cancelled and refunded if the freelancer hasn't accepted by then. */
@@ -4135,6 +4159,10 @@ export class Database {
   }
   get gyms() {
     return this.db.collection<GymDoc>("gyms");
+  }
+  /** Webhooks no order matched. */
+  get paymentEvents() {
+    return this.db.collection<PaymentEventDoc>("payment_events");
   }
   get gymMemberships() {
     return this.db.collection<GymMembershipDoc>("gym_memberships");

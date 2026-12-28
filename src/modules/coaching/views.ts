@@ -16,6 +16,7 @@ import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import { coachingFileLinks } from "./checkout.js";
 import type { BatchView, CoachingOrder, CourseCard, VendorCourse } from "./contracts.js";
 import { coachingSettings, HOUR_MS, scheduleText } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 type Request = { protocol: string; host: string };
 type Count = { _id: ObjectId; n: number };
@@ -218,6 +219,7 @@ export async function orderViews(app: FastifyInstance, db: Database, request: Re
       canCancel: o.status === "awaiting_payment" || (confirmed && !o.releasedAt && beforeFirst),
       cancelUntil: o.status !== "cancelled" && beforeFirst ? o.firstAt.toISOString() : null,
       payBy: o.status === "awaiting_payment" ? iso(o.holdUntil) : null,
+      paymentPending: o.status === "awaiting_payment" && paymentPending(o.payment),
       classes: mine.map((s) =>
         classView(s, { mark: markOf(s), onlineLink: course?.mode === "online" ? (batch?.onlineLink ?? null) : null, joinMinutes: settings.joinMinutes, confirmed, now }),
       ),

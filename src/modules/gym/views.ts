@@ -8,6 +8,7 @@ import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { DeskMembership, GymCard, GymDetail, Membership, PlanView, VendorGym } from "./contracts.js";
 import { canFreeze, cancellable, freezeLeft, refundOf } from "./orders.js";
 import { facilitiesOf, isMonthly, keptOf, monthsOf, PLAN_KINDS, PLAN_LABELS, type GymSettings } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 export const photoView = (p: BusinessPhoto) => ({ id: p.id, url: p.url, width: p.width, height: p.height });
@@ -176,6 +177,7 @@ function membershipFields(m: GymMembershipDoc, gym: Gym | undefined, now: Date) 
     refunds: m.refunds.map((r) => ({ amount: r.amount, status: r.status, reason: r.reason, at: r.at.toISOString() })),
     reason: m.reason,
     payBy: m.status === "awaiting_payment" ? iso(m.holdUntil) : null,
+    paymentPending: m.status === "awaiting_payment" && paymentPending(m.payment),
     createdAt: m.createdAt.toISOString(),
   };
 }

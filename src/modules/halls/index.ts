@@ -46,6 +46,7 @@ import { hallsSettings } from "./rules.js";
 import { daysOf, HALVES, priceOn, standing, timesOf } from "./sessions.js";
 import { cancelVisit, requestVisit } from "./visits.js";
 import { bookableHall, bookingViews, hallReviewable, hallsOf, venueCards, venueDetail, visitView } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -253,6 +254,7 @@ const halls: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const booking = await syncHallPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (booking.status !== "awaiting_payment") throw new AppError("ORDER_STATE", booking.status === "confirmed" ? "This is paid. Pay the balance with /pay-balance." : "This was cancelled.");
+      assertNotPending(booking.payments[0]);
       return ok(request, { checkoutUrl: hallCheckoutUrl(app, request, booking, back) });
     },
   );

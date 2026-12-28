@@ -9,6 +9,7 @@ import { gigFileLinks } from "./checkout.js";
 import type { GigCard, GigDetail, GigOrder, MyGig } from "./contracts.js";
 import { customerCanCancel } from "./orders.js";
 import { categoryLabel, daysText, refundedOf, revisionsText, vendorLeftOf, type GigsSettings } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 type Request = { protocol: string; host: string };
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
@@ -216,6 +217,7 @@ export async function orderViews(app: FastifyInstance, db: Database, request: Re
       share: customer ? null : vendorLeftOf(o),
       refunds: o.refunds.map((r) => ({ kind: r.kind, amount: r.amount, status: r.status, reason: r.reason, at: r.at.toISOString() })),
       payBy: o.status === "awaiting_payment" ? iso(o.holdUntil) : null,
+      paymentPending: o.status === "awaiting_payment" && paymentPending(o.payment),
       paidAt: iso(o.payment.paidAt),
       acceptBy: o.status === "paid" ? iso(o.acceptBy) : null,
       acceptedAt: iso(o.acceptedAt),

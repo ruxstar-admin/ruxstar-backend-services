@@ -7,6 +7,7 @@ import { requireDatabase } from "../../platform/context.js";
 import { stamp, type BusinessDoc, type PodOrderDoc, type PrintFileDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
+import { assertNotPending } from "../payments/track.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { appliedView, checkCode, offersFor, withCoupon, type CouponContext } from "../coupons/coupons.js";
@@ -282,6 +283,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const order = await syncPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (order.status !== "awaiting_payment") throw new AppError("ORDER_STATE");
+      assertNotPending(order.payment);
       return ok(request, { checkoutUrl: checkoutUrl(app, key, request, order._id.toHexString(), back) });
     },
   );

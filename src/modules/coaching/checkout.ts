@@ -8,6 +8,7 @@ import { ObjectIdString, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { CoachingOrderDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage, NO_STORE, payPage } from "../../platform/pay-page.js";
 import { apiOrigin, checkoutToken, checkoutTokenValid, rupees, signingKey, withOrder } from "../pod/orders.js";
 import { certificatePdf } from "./certificate.js";
@@ -81,6 +82,7 @@ const coachingCheckout: FastifyPluginAsyncTypebox = async (app) => {
       if (order.status !== "awaiting_payment" || !order.payment) return reply.redirect(next, 303);
       const query = new URLSearchParams({ exp: String(request.query.exp), back: request.query.back, t: request.query.t }).toString();
       return payPage(app.payments, {
+        pending: paymentPending(order.payment),
         heading: order.courseTitle,
         detail: `#${order.orderNo} · ${order.kind === "demo" ? "Demo class" : order.batchName} · ${order.student.name} · ${order.businessName}`,
         amount: rupees(order.price.total),
@@ -98,7 +100,7 @@ const coachingCheckout: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       reply.headers(NO_STORE);
       const order = await syncCoachingPayment(app, db(), await place(request.params.id, request.query));
-      return { status: order.status, next: withOrder(request.query.back, request.params.id) };
+      return { status: order.status, pending: paymentPending(order.payment), next: withOrder(request.query.back, request.params.id) };
     },
   );
 

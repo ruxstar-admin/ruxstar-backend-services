@@ -9,6 +9,7 @@ import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { ConsoleReservation, DeskReservation, PropertyCard, PropertyDetail, RoomView, StayReservation, VendorProperty } from "./contracts.js";
 import { canGiveNotice, canMoveIn, canObject, customerCanCancel, ownerCanCancel, refundIfCancelled } from "./orders.js";
 import { DEFAULT_FACILITIES, facilitiesOf, refundDaysOf, refundText, refundUntil, today, vendorShareOf, type StaysSettings } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 export const photoView = (p: BusinessPhoto) => ({ id: p.id, url: p.url, width: p.width, height: p.height });
@@ -210,6 +211,7 @@ function reservationFields(r: StayReservationDoc, property: Property | undefined
     staying: isStaying(r, now),
     reason: r.reason,
     payBy: r.status === "awaiting_payment" ? iso(r.holdUntil) : null,
+    paymentPending: r.status === "awaiting_payment" && paymentPending(r.payment),
     createdAt: r.createdAt.toISOString(),
   };
 }

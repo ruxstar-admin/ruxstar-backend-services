@@ -7,6 +7,7 @@ import { ObjectIdString, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { EventOrderDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage, NO_STORE, payPage } from "../../platform/pay-page.js";
 import { apiOrigin, checkoutToken, checkoutTokenValid, rupees, signingKey, withOrder } from "../pod/orders.js";
 import { syncEventPayment } from "./orders.js";
@@ -56,6 +57,7 @@ const eventCheckout: FastifyPluginAsyncTypebox = async (app) => {
       const query = new URLSearchParams({ exp: String(request.query.exp), back: request.query.back, t: request.query.t }).toString();
       const people = order.lines.reduce((sum, l) => sum + l.quantity, 0);
       return payPage(app.payments, {
+        pending: paymentPending(order.payment),
         heading: order.eventTitle,
         detail: `Booking #${order.orderNo} · ${order.team ? `Team ${order.team.name}` : `${people} ${people === 1 ? "ticket" : "tickets"}`} · ${order.businessName}`,
         amount: rupees(order.price.total),
@@ -73,7 +75,7 @@ const eventCheckout: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       reply.headers(NO_STORE);
       const order = await syncEventPayment(app, db(), await booking(request.params.id, request.query));
-      return { status: order.status, next: withOrder(request.query.back, request.params.id) };
+      return { status: order.status, pending: paymentPending(order.payment), next: withOrder(request.query.back, request.params.id) };
     },
   );
 

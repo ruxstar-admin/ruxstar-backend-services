@@ -65,6 +65,7 @@ export const ERROR_CODES = {
   JOB_TAKEN: { status: 409, message: "This delivery isn't available any more." },
   REPORT_CLOSED: { status: 409, message: "Problems can be reported up to 48 hours after delivery, or while an order is late." },
   PAYMENTS_UNAVAILABLE: { status: 503, message: "Payments are not available right now. Try again shortly." },
+  PAYMENT_PENDING: { status: 409, message: "Your bank is still confirming your last payment. This updates by itself, so don't pay again yet." },
   // Chats
   CHAT_REQUEST_PENDING: { status: 409, message: "Wait until they accept your message request." },
   CHAT_GROUP_FULL: { status: 422, message: "A group can have up to 50 people." },

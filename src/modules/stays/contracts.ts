@@ -292,6 +292,7 @@ const reservationFields = {
   staying: Type.Boolean({ description: "Moved in and not moved out yet" }),
   reason: Nullable(Type.String()),
   payBy: Nullable(DateTime, { description: "Unpaid, the beds go back after this" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   createdAt: DateTime,
 };
 export const StayReservation = Strict({

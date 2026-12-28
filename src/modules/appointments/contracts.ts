@@ -244,6 +244,7 @@ const bookingFields = {
   arrival: Arrival,
   reason: Nullable(Type.String()),
   payBy: Nullable(DateTime, { description: "Unpaid, the time goes back after this" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   createdAt: DateTime,
 };
 export const Booking = Strict({

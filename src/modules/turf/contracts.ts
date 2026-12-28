@@ -254,6 +254,7 @@ const bookingFields = {
   refunds: Type.Array(Strict({ amount: Paise, status: Type.Union([Type.Literal("pending"), Type.Literal("done")]), reason: Type.String(), at: DateTime })),
   reason: Nullable(Type.String()),
   payBy: Nullable(DateTime, { description: "Unpaid, the slots go back after this" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   createdAt: DateTime,
 };
 export const TurfBooking = Strict({

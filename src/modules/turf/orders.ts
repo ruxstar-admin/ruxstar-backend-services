@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { MongoServerError, ObjectId, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type {
@@ -15,6 +16,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceTurfBooking } from "../invoices/issue.js";
@@ -532,6 +534,15 @@ export async function askTurfRefund(app: FastifyInstance, db: Database, booking:
   return changed ? ((await db.turfBookings.findOne({ _id: booking._id })) ?? booking) : booking;
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateTurf = (app: FastifyInstance, db: Database, booking: TurfBookingDoc) =>
+  catchLatePayment(app, db, db.turfBookings, booking, {
+    field: "refunds",
+    refund: (at) => ({ refundId: `rft_${booking._id.toHexString()}_late`, occurrences: booking.occurrences.map((o) => o.n), amount: booking.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...turfLedger(done, at, { kind: "payment" }), ...turfLedger(done, at, { kind: "refund", n: 0, refund: done.price.total, vendorBack: done.occurrences.reduce((s, o) => s + o.vendorShare, 0) })],
+    tell: (done) => notifyTurf(db, app.log, { actor: done.customerId, type: "turf.updated", title: `${done.groundName}: payment refunded`, body: LATE_REASON, to: [{ userId: done.customerId, link: bookingLink(done) }] }),
+  });
+
 /** While a booking waits for payment, asks Cashfree whether it was paid; once the hold is up, an unpaid one gives its slots back. */
 export async function syncTurfPayment(
   app: FastifyInstance,
@@ -539,10 +550,10 @@ export async function syncTurfPayment(
   booking: TurfBookingDoc,
   { noExpiry = false }: { noExpiry?: boolean } = {},
 ): Promise<TurfBookingDoc> {
-  if (booking.status !== "awaiting_payment" || !booking.payment) return askTurfRefund(app, db, booking);
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (booking.status !== "awaiting_payment" || !booking.payment) return askTurfRefund(app, db, await lateTurf(app, db, booking));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(booking.payment.gatewayOrderId);
+    ({ answer, doc: booking } = await askPayment(app, db.turfBookings, booking, booking.payment));
   } catch {
     return booking;
   }

@@ -7,6 +7,7 @@ import { ObjectIdString, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { TurfBookingDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage, NO_STORE, payPage } from "../../platform/pay-page.js";
 import { apiOrigin, checkoutToken, checkoutTokenValid, rupees, signingKey, withOrder } from "../pod/orders.js";
 import { syncTurfPayment } from "./orders.js";
@@ -57,6 +58,7 @@ const turfCheckout: FastifyPluginAsyncTypebox = async (app) => {
       const query = new URLSearchParams({ exp: String(request.query.exp), back: request.query.back, t: request.query.t }).toString();
       const first = doc.occurrences[0]!;
       return payPage(app.payments, {
+        pending: paymentPending(doc.payment),
         heading: `${doc.groundName}, ${doc.courtName}`,
         detail: `#${doc.orderNo} · ${whenText(first.startAt, first.endAt)}${doc.weeks > 1 ? ` · every week for ${doc.weeks} weeks` : ""} · ${doc.businessName}`,
         amount: rupees(doc.price.total),
@@ -74,7 +76,7 @@ const turfCheckout: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       reply.headers(NO_STORE);
       const doc = await syncTurfPayment(app, db(), await booking(request.params.id, request.query));
-      return { status: doc.status, next: withOrder(request.query.back, request.params.id) };
+      return { status: doc.status, pending: paymentPending(doc.payment), next: withOrder(request.query.back, request.params.id) };
     },
   );
 

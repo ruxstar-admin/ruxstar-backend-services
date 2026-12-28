@@ -14,6 +14,7 @@ import type {
   PodRefundDoc,
   PrintFileDoc,
 } from "../../platform/db.js";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { AppError } from "../../platform/errors.js";
 import { commissionOf, withCommission } from "../../platform/ledger.js";
 import { isModuleLive } from "../../platform/module-switch.js";
@@ -22,6 +23,7 @@ import { rateFor, roadKm, shopFeeOf } from "../delivery/rates.js";
 import { creditOrder, invoicePodOrder } from "../invoices/issue.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { notifyOrder } from "../notifications/notify.js";
+import { askPayment, catchLatePayment, LATE_REASON, paymentPending } from "../payments/track.js";
 import { reviewUntil } from "../reviews/reviews.js";
 import { unpricedOf } from "../vendor/businesses.js";
 import { productOf, type PodProduct } from "../vendor/catalog.js";
@@ -605,12 +607,25 @@ export async function askForRefund(app: FastifyInstance, db: Database, order: Po
   return current;
 }
 
+/** Paid after it was cancelled: refunded in full, once. */
+const latePrint = (app: FastifyInstance, db: Database, order: PodOrderDoc) =>
+  catchLatePayment(app, db, db.podOrders, order, {
+    field: "refunds",
+    refund: (at): PodRefundDoc => ({ refundId: `rf_${order._id.toHexString()}`, amount: order.price.total, kind: "full", reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...ledgerFor("payment", done, at), ...ledgerFor("refund", done, at)],
+    tell: (done) =>
+      notifyOrder(db, app.log, { to: done.customerId, actor: done.customerId, orderId: done._id, type: "order.updated", forShop: false, title: `Payment refunded: #${done.orderNo}`, body: LATE_REASON }),
+  });
+
 /** While an order waits for payment, asks the gateway whether it was paid, and places or cancels it. */
 export async function syncPayment(app: FastifyInstance, db: Database, order: PodOrderDoc): Promise<PodOrderDoc> {
-  if (order.status !== "awaiting_payment") return hasPendingRefund(order) ? askForRefund(app, db, order) : order;
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (order.status !== "awaiting_payment") {
+    const now = await latePrint(app, db, order);
+    return hasPendingRefund(now) ? askForRefund(app, db, now) : now;
+  }
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(order.payment.gatewayOrderId);
+    ({ answer, doc: order } = await askPayment(app, db.podOrders, order, order.payment));
   } catch {
     return order;
   }
@@ -754,6 +769,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   refunds: refundsOf(doc).map((r) => ({ amount: r.amount, kind: r.kind, reason: r.reason, status: r.status, at: r.at.toISOString() })),
   refunded: sum(refundsOf(doc)),
   reason: doc.reason,
+  paymentPending: doc.status === "awaiting_payment" && paymentPending(doc.payment),
   acceptBy: doc.status === "placed" ? iso(doc.acceptBy) : null,
   readyBy: iso(doc.readyBy),
   deliveredAt: iso(doc.deliveredAt),

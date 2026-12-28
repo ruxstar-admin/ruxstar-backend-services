@@ -7,6 +7,7 @@ import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { Booking, DeskBooking, PlaceCard, ServiceView, StaffView, VendorPlace } from "./contracts.js";
 import { cancellable } from "./orders.js";
 import { categoriesOf, keptOf, refundPercent, refundText, WORDS, type ApptSettings } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 export const photoView = (p: BusinessPhoto) => ({ id: p.id, url: p.url, width: p.width, height: p.height });
@@ -186,6 +187,7 @@ function bookingFields(b: ApptBookingDoc, place: Place | undefined, staff: Pick<
     arrival: b.arrival?.status ?? null,
     reason: b.reason,
     payBy: b.status === "awaiting_payment" ? iso(b.holdUntil) : null,
+    paymentPending: b.status === "awaiting_payment" && paymentPending(b.payment),
     createdAt: b.createdAt.toISOString(),
   };
 }

@@ -43,6 +43,7 @@ import { ableStaff, cancelAppt, freshAppts, pickServices, placeBooking, syncAppt
 import { apptSettings, CATEGORIES, refundRuleOf, refundText, WORDS } from "./rules.js";
 import { clearAt, clockFor, minuteOf, standing, startsIn, windowOf } from "./times.js";
 import { apptReviewable, bookingViews, catalogOf, photoView, placeCard, placeCards, serviceView, staffView } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -235,6 +236,7 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
         const back = safeReturn(app, request.body.returnTo);
         const booking = await syncApptPayment(app, db(), await mine(request.auth!.userId, request.params.id));
         if (booking.status !== "awaiting_payment") throw new AppError("ORDER_STATE", booking.status === "confirmed" ? "This is paid." : "This was cancelled.");
+        assertNotPending(booking.payment);
         return ok(request, { checkoutUrl: apptCheckoutUrl(app, request, booking, back) });
       },
     );

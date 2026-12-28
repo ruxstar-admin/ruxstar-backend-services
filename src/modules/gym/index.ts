@@ -43,6 +43,7 @@ import gymDesk from "./desk.js";
 import { cancelGym, freezeMembership, freshGym, joinGym, refusalOf, syncGymPayment, unfreezeMembership } from "./orders.js";
 import { FACILITIES, gymSettings, PASS_SECONDS, passCode, planOf } from "./rules.js";
 import { checkinView, gymCard, gymDetail, gymReviewable, membershipViews, stateOf } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -259,6 +260,7 @@ const gym: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const m = await syncGymPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (m.status !== "awaiting_payment") throw new AppError("ORDER_STATE", m.status === "confirmed" ? "This is paid." : "This was cancelled.");
+      assertNotPending(m.payment);
       return ok(request, { checkoutUrl: gymCheckoutUrl(app, request, m, back) });
     },
   );

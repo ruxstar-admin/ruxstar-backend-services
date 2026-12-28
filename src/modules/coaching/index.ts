@@ -62,6 +62,7 @@ import {
   REFUND_RULE,
   sortBatches,
 } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -248,6 +249,7 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const order = await syncCoachingPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (order.status !== "awaiting_payment") throw new AppError("ORDER_STATE", order.status === "confirmed" ? "This is paid." : "This was cancelled.");
+      assertNotPending(order.payment);
       return ok(request, { checkoutUrl: coachingCheckoutUrl(app, request, order, back) });
     },
   );

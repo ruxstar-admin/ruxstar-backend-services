@@ -11,6 +11,7 @@ import { sweepEvents } from "./events/orders.js";
 import { sweepGigs } from "./gigs/orders.js";
 import { sweepHalls } from "./halls/orders.js";
 import { sweepGym } from "./gym/orders.js";
+import { sweepLatePayments } from "./payments/registry.js";
 import { sweepOrders } from "./pod/order-rules.js";
 import { sweepShop } from "./shop/orders.js";
 import { runInstitutionShares } from "./social/institution-shares.js";
@@ -62,12 +63,13 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       const appts = await sweepAppointments(app, db);
       const halls = await sweepHalls(app, db);
       const gym = await sweepGym(app, db);
+      const latePayments = await sweepLatePayments(app, db);
       const payouts = await sweepPayouts(app, db);
       request.log.info(
-        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, riderPay, payouts, offers },
+        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers },
         "Order, ticket, class, slot, stay, shop, freelance, appointment, hall and gym timers, renewal reminders, delivery offers, partners' pay and payouts swept",
       );
-      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, riderPay, payouts, offers };
+      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers };
     });
 
     /** Daily: institutions' share of Ruxstar's commission on their students' purchases, and month closes. */

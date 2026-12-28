@@ -7,6 +7,7 @@ import { eligibility, openUntil, ratingOf, type Reviewable } from "../reviews/re
 import type { ConsoleOrder, DeskOrder, ProductCard, ProductDetail, ShopOrder, StoreCard, VendorProduct } from "./contracts.js";
 import { cancelProblem, moveProblem, returnProblem, unavailableProblem } from "./orders.js";
 import { moduleOfDoc, packLabel, refundedOf, returnText, vendorLeftOf, type ShopSettings } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 const photoView = (p: PostPhoto | null | undefined) => (p ? { url: p.url, width: p.width, height: p.height } : null);
@@ -165,6 +166,7 @@ function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | u
     note: o.note,
     timeline: o.timeline.map((t) => ({ status: t.status, at: t.at.toISOString(), by: t.by })),
     payBy: o.status === "awaiting_payment" ? iso(o.holdUntil) : null,
+    paymentPending: o.status === "awaiting_payment" && paymentPending(o.payment),
     paidAt: iso(o.payment.paidAt),
     acceptBy: o.status === "paid" ? iso(o.acceptBy) : null,
     deliveredAt: iso(o.deliveredAt),

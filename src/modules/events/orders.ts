@@ -1,10 +1,12 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { ObjectId, type ClientSession, type WithId } from "mongodb";
 import type { Static } from "typebox";
 import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, Database, EventDoc, EventOrderDoc, EventTicketDoc, EventWaitDoc, InstitutionShareDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceEventOrder } from "../invoices/issue.js";
 import { notifyEvent } from "../notifications/notify.js";
@@ -441,6 +443,15 @@ export async function askEventRefund(app: FastifyInstance, db: Database, order: 
   }
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateTickets = (app: FastifyInstance, db: Database, order: EventOrderDoc) =>
+  catchLatePayment(app, db, db.eventOrders, order, {
+    field: "refund",
+    refund: (at) => ({ refundId: `rfe_${order._id.toHexString()}`, amount: order.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...eventLedger("payment", done, at), ...eventLedger("refund", done, at)],
+    tell: (done) => notifyEvent(db, app.log, { actor: done.customerId, type: "event.updated", title: `Booking #${done.orderNo}: payment refunded`, body: LATE_REASON, to: [{ userId: done.customerId, link: { screen: "event_order", id: done._id.toHexString() } }] }),
+  });
+
 /** While an order waits for payment, asks Cashfree whether it was paid; once the 20 minutes are up, an unpaid one gives its seats back. */
 export async function syncEventPayment(
   app: FastifyInstance,
@@ -448,10 +459,10 @@ export async function syncEventPayment(
   order: EventOrderDoc,
   { noExpiry = false }: { noExpiry?: boolean } = {},
 ): Promise<EventOrderDoc> {
-  if (order.status !== "awaiting_payment" || !order.payment) return order.refund?.status === "pending" ? askEventRefund(app, db, order) : order;
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (order.status !== "awaiting_payment" || !order.payment) return askEventRefund(app, db, await lateTickets(app, db, order));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(order.payment.gatewayOrderId);
+    ({ answer, doc: order } = await askPayment(app, db.eventOrders, order, order.payment));
   } catch {
     return order;
   }

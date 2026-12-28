@@ -8,6 +8,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { openUntil, type Reviewable } from "../reviews/reviews.js";
 import { institutionAccount } from "../social/institution-shares.js";
 import { MAX_EVENT_DAYS, MAX_PER_ORDER, type EventCard, type EventHost, type TicketOrder } from "./contracts.js";
+import { paymentPending } from "../payments/track.js";
 
 export const DEFAULT_EVENT_RULES: EventRules = { refundHours: 24, waitlistHours: 2, maxTicketTypes: 5, maxQuestions: 3 };
 
@@ -287,6 +288,7 @@ export function ticketOrderView(
     canCancel,
     cancelUntil: confirmed && until ? until.toISOString() : null,
     payBy: order.status === "awaiting_payment" ? (order.holdUntil?.toISOString() ?? null) : null,
+    paymentPending: order.status === "awaiting_payment" && paymentPending(order.payment),
     tickets: tickets.map((t) => ({
       id: t._id.toHexString(),
       name: t.holder.name,

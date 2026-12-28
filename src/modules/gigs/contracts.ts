@@ -320,6 +320,7 @@ export const GigOrder = Strict({
   share: Nullable(Paise, { description: "The freelancer's and the console's view: what the freelancer gets once it completes, after commission and part refunds" }),
   refunds: Type.Array(Refund),
   payBy: Nullable(DateTime, { description: "Unpaid, it is cancelled after this" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   paidAt: Nullable(DateTime),
   acceptBy: Nullable(DateTime, { description: "Paid, the freelancer must accept by then or it is refunded" }),
   acceptedAt: Nullable(DateTime),

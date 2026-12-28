@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { ObjectId, type ClientSession, type Filter, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type {
@@ -14,6 +15,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { addDays, dayOf, HOUR_MS, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceStayReservation } from "../invoices/issue.js";
@@ -481,12 +483,21 @@ export async function askStayRefund(app: FastifyInstance, db: Database, r: StayR
   }
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateStay = (app: FastifyInstance, db: Database, r: StayReservationDoc) =>
+  catchLatePayment(app, db, db.staysReservations, r, {
+    field: "refund",
+    refund: (at) => ({ refundId: `rfy_${r._id.toHexString()}_late`, amount: r.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...staysLedger("payment", done, at), ...staysLedger("refund", done, at)],
+    tell: (done) => notifyStays(db, app.log, { actor: done.customerId, type: "stays.updated", title: `${done.propertyName}: payment refunded`, body: LATE_REASON, to: [{ userId: done.customerId, link: reservationLink(done) }] }),
+  });
+
 /** While a reservation waits for payment, asks Cashfree whether it was paid; once the hold is up, an unpaid one gives its beds back. */
 export async function syncStayPayment(app: FastifyInstance, db: Database, r: StayReservationDoc, { noExpiry = false }: { noExpiry?: boolean } = {}): Promise<StayReservationDoc> {
-  if (r.status !== "awaiting_payment" || !r.payment) return askStayRefund(app, db, r);
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (r.status !== "awaiting_payment" || !r.payment) return askStayRefund(app, db, await lateStay(app, db, r));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(r.payment.gatewayOrderId);
+    ({ answer, doc: r } = await askPayment(app, db.staysReservations, r, r.payment));
   } catch {
     return r;
   }

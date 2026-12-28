@@ -322,6 +322,7 @@ const orderFields = {
   note: Nullable(Type.String()),
   timeline: Type.Array(Strict({ status: Status, at: DateTime, by: Actor })),
   payBy: Nullable(DateTime, { description: "Unpaid: the checkout closes then" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   paidAt: Nullable(DateTime),
   acceptBy: Nullable(DateTime, { description: "Paid: refunded if the shop hasn't accepted by then" }),
   deliveredAt: Nullable(DateTime),

@@ -43,6 +43,7 @@ import { cancelBooking, freshBookings, pickSlots, placeBooking, syncTurfPayment 
 import { refundRuleOf, refundText, turfRulesView, turfSettings } from "./rules.js";
 import { slotsForDay, stateOf } from "./slots.js";
 import { bookingViews, courtView, groundCard, groundCards, loadSports, photoView, turfReviewable } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -241,6 +242,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const booking = await syncTurfPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (booking.status !== "awaiting_payment") throw new AppError("ORDER_STATE", booking.status === "confirmed" ? "This is paid." : "This was cancelled.");
+      assertNotPending(booking.payment);
       return ok(request, { checkoutUrl: turfCheckoutUrl(app, request, booking, back) });
     },
   );

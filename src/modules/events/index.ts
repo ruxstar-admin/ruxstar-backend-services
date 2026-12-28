@@ -42,6 +42,7 @@ import {
 import desk from "./desk.js";
 import { bookTickets, cancelTickets, endWait, syncEventPayment } from "./orders.js";
 import { cancelUntil, couponShop, eventCard, eventReviewable, eventSettings, hiddenFrom, managesCommunity, MAX_PER_ORDER, ticketOrderView } from "./rules.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -473,6 +474,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const order = await syncEventPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (order.status !== "awaiting_payment") throw new AppError("ORDER_STATE", order.status === "confirmed" ? "This booking is paid." : "This booking was cancelled.");
+      assertNotPending(order.payment);
       return ok(request, { checkoutUrl: eventCheckoutUrl(app, request, order, back) });
     },
   );

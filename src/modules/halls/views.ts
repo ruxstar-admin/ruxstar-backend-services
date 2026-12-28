@@ -8,6 +8,7 @@ import type { AddOnView, Booking, DeskBooking, HallView, PackageView, VendorVenu
 import { balancePaid, cancellable, dueOf, overdue } from "./orders.js";
 import { keptOf, refundPercent, refundRuleOf, refundText, termsOf, termsText, type HallsSettings } from "./rules.js";
 import { clocksOf, momentOf, SESSION_NAMES, SESSIONS } from "./sessions.js";
+import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 export const photoView = (p: BusinessPhoto) => ({ id: p.id, url: p.url, width: p.width, height: p.height });
@@ -200,6 +201,7 @@ function bookingFields(b: HallBookingDoc, venue: Venue | undefined, now: Date) {
     refunds: b.refunds.map((r) => ({ amount: r.amount, status: r.status, reason: r.reason, at: r.at.toISOString() })),
     reason: b.reason,
     payBy: b.status === "awaiting_payment" ? iso(b.holdUntil) : null,
+    paymentPending: b.payments.some(paymentPending) && b.status !== "cancelled",
     createdAt: b.createdAt.toISOString(),
   };
 }

@@ -266,6 +266,7 @@ const OrderCore = {
   refunds: Type.Array(Refund, { description: "Oldest first" }),
   refunded: Paise,
   reason: Nullable(Type.String({ description: "Why the shop turned it down, or why it was cancelled" })),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   acceptBy: Nullable(DateTime, { description: "While placed: cancelled and refunded if the shop hasn't accepted by then" }),
   readyBy: Nullable(DateTime, { description: "When the shop promised it ready: accepted plus the ready-in days" }),
   deliveredAt: Nullable(DateTime),

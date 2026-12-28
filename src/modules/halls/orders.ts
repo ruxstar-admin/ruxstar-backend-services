@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { MongoServerError, ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type {
@@ -17,6 +18,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, assertNotPending } from "../payments/track.js";
 import { addDays, DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceHallBooking } from "../invoices/issue.js";
@@ -341,6 +343,7 @@ export async function payBalance(app: FastifyInstance, db: Database, booking: Ha
   if (booking.status !== "confirmed") throw new AppError("ORDER_STATE", "Only a booking with its advance paid has a balance.");
   if (!dueOf(booking)) throw new AppError("ORDER_STATE", "Nothing is left to pay on this booking.");
   if (booking.startAt <= new Date()) throw new AppError("ORDER_STATE", "The event has started. Pay the venue directly.");
+  for (const p of booking.payments) assertNotPending(p);
   const at = booking.payments.findIndex((p) => p.kind === "balance" && !p.paidAt);
   if (at >= 0) {
     const status = await app.payments.status(booking.payments[at]!.gatewayOrderId).catch(() => null);
@@ -414,8 +417,8 @@ export async function recordBalance(app: FastifyInstance, db: Database, booking:
   return b;
 }
 
-/** A balance that went through after its booking was cancelled comes in and goes straight back, all of it. Safe to repeat. */
-async function refundLateBalance(app: FastifyInstance, db: Database, booking: HallBookingDoc, gatewayOrderId: string, paymentId: string | null): Promise<HallBookingDoc> {
+/** An advance or balance that went through after its booking was cancelled comes in and goes straight back, all of it. Safe to repeat. */
+async function refundLatePayment(app: FastifyInstance, db: Database, booking: HallBookingDoc, gatewayOrderId: string, { paymentId, method }: GatewayPayment): Promise<HallBookingDoc> {
   const now = new Date();
   const id = booking._id.toHexString();
   const after = await db.transaction(async (session) => {
@@ -434,7 +437,7 @@ async function refundLateBalance(app: FastifyInstance, db: Database, booking: Ha
     };
     const done = await db.hallBookings.findOneAndUpdate(
       { _id: current._id, updatedAt: current.updatedAt },
-      { $set: { [`payments.${at}.paymentId`]: paymentId, [`payments.${at}.paidAt`]: now, updatedAt: now }, $push: { refunds: refund } },
+      { $set: { [`payments.${at}.paymentId`]: paymentId, [`payments.${at}.paidAt`]: now, [`payments.${at}.method`]: method, [`payments.${at}.pendingAt`]: null, updatedAt: now }, $push: { refunds: refund } },
       { session, returnDocument: "after" },
     );
     if (!done) throw new AppError("CONFLICT");
@@ -653,22 +656,24 @@ export async function askHallRefund(app: FastifyInstance, db: Database, booking:
  */
 export async function syncHallPayment(app: FastifyInstance, db: Database, booking: HallBookingDoc, { noExpiry = false }: { noExpiry?: boolean } = {}): Promise<HallBookingDoc> {
   if (booking.status === "confirmed") {
-    for (const p of booking.payments.filter((x) => x.kind === "balance" && !x.paidAt)) {
-      const answer = await app.payments.status(p.gatewayOrderId).catch(() => null);
-      if (answer?.status === "paid") return recordBalance(app, db, booking, p.gatewayOrderId, answer.paymentId);
+    for (const [at, p] of booking.payments.entries()) {
+      if (p.kind !== "balance" || p.paidAt) continue;
+      const now = await askPayment(app, db.hallBookings, booking, p, `payments.${at}`).catch(() => null);
+      if (now) booking = now.doc;
+      if (now?.answer.status === "paid") return recordBalance(app, db, booking, p.gatewayOrderId, now.answer.paymentId);
     }
     return askHallRefund(app, db, booking);
   }
   if (booking.status === "cancelled") {
-    for (const p of booking.payments.filter((x) => x.kind === "balance" && !x.paidAt)) {
+    for (const p of booking.payments.filter((x) => !x.paidAt)) {
       const answer = await app.payments.status(p.gatewayOrderId).catch(() => null);
-      if (answer?.status === "paid") booking = await refundLateBalance(app, db, booking, p.gatewayOrderId, answer.paymentId);
+      if (answer?.status === "paid") booking = await refundLatePayment(app, db, booking, p.gatewayOrderId, answer);
     }
   }
   if (booking.status !== "awaiting_payment") return askHallRefund(app, db, booking);
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(booking.payments[0]!.gatewayOrderId);
+    ({ answer, doc: booking } = await askPayment(app, db.hallBookings, booking, booking.payments[0]!, "payments.0"));
   } catch {
     return booking;
   }

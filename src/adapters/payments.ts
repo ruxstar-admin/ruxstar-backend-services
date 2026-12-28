@@ -5,6 +5,15 @@ import { AppError } from "../platform/errors.js";
 
 export type GatewayStatus = "active" | "paid" | "expired" | "terminated";
 
+export interface GatewayPayment {
+  status: GatewayStatus;
+  paymentId: string | null;
+  /** How it was paid (upi, credit_card, net_banking...), once paid. */
+  method: string | null;
+  /** The bank is still deciding on an attempt. Null when the gateway couldn't say. */
+  pending: boolean | null;
+}
+
 export interface GatewayOrder {
   /** Ours, also used as Cashfree's `order_id`. Letters, digits, - and _ only. */
   orderId: string;
@@ -21,7 +30,7 @@ export interface PaymentGateway {
   /** `cashfree-sandbox` and `cashfree-production` load Cashfree's checkout; `fake` shows a test button. */
   readonly checkout: "fake" | "cashfree-sandbox" | "cashfree-production";
   createOrder(order: GatewayOrder): Promise<{ sessionId: string; gatewayOrderId: string }>;
-  status(orderId: string): Promise<{ status: GatewayStatus; paymentId: string | null }>;
+  status(orderId: string): Promise<GatewayPayment>;
   /** Stops an unpaid order taking a payment. Fails if it was paid meanwhile. */
   terminate(orderId: string): Promise<void>;
   /** Full refunds only for now. `refundId` makes a retry safe. */
@@ -107,14 +116,14 @@ class CashfreeGateway implements PaymentGateway {
     return { sessionId, gatewayOrderId: String(body.cf_order_id ?? order.orderId) };
   }
 
-  async status(orderId: string) {
+  async status(orderId: string): Promise<GatewayPayment> {
     const body = await this.call(`/orders/${encodeURIComponent(orderId)}`);
     const status: GatewayStatus = CASHFREE_STATUS[String(body.order_status)] ?? "active";
-    if (status !== "paid") return { status, paymentId: null };
     const payments = await this.call(`/orders/${encodeURIComponent(orderId)}/payments`).catch(() => null);
-    const list = Array.isArray(payments) ? (payments as Json[]) : [];
-    const success = list.find((p) => p.payment_status === "SUCCESS");
-    return { status, paymentId: success?.cf_payment_id != null ? String(success.cf_payment_id) : null };
+    const list = Array.isArray(payments) ? (payments as Json[]) : null;
+    if (status !== "paid") return { status, paymentId: null, method: null, pending: list ? list.some((p) => p.payment_status === "PENDING") : null };
+    const success = list?.find((p) => p.payment_status === "SUCCESS");
+    return { status, paymentId: success?.cf_payment_id != null ? String(success.cf_payment_id) : null, method: str(success?.payment_group), pending: false };
   }
 
   async terminate(orderId: string) {
@@ -147,15 +156,18 @@ export class FakeGateway implements PaymentGateway {
   readonly checkout = "fake" as const;
   readonly orders = new Map<string, { amount: number; status: GatewayStatus }>();
   readonly refunds = new Map<string, { orderId: string; amount: number }>();
+  /** Orders whose last attempt the bank is still deciding on. */
+  readonly pending = new Set<string>();
 
   async createOrder(order: GatewayOrder) {
     if (!this.orders.has(order.orderId)) this.orders.set(order.orderId, { amount: order.amount, status: "active" });
     return { sessionId: `fake_session_${order.orderId}`, gatewayOrderId: order.orderId };
   }
 
-  async status(orderId: string) {
+  async status(orderId: string): Promise<GatewayPayment> {
     const status = this.orders.get(orderId)?.status ?? "active";
-    return { status, paymentId: status === "paid" ? `fake_payment_${orderId}` : null };
+    const paid = status === "paid";
+    return { status, paymentId: paid ? `fake_payment_${orderId}` : null, method: paid ? "upi" : null, pending: !paid && this.pending.has(orderId) };
   }
 
   async terminate(orderId: string) {
@@ -172,6 +184,7 @@ export class FakeGateway implements PaymentGateway {
   markPaid(orderId: string) {
     const order = this.orders.get(orderId);
     if (order) order.status = "paid";
+    this.pending.delete(orderId);
   }
 
   verifyWebhook() {

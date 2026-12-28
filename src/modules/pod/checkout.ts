@@ -6,16 +6,9 @@ import { ObjectIdString, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { PodOrderDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { onPaymentEvent, type PaymentEvent } from "../payments/registry.js";
+import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage as page, NO_STORE as noStore, payPage } from "../../platform/pay-page.js";
-import { syncCoachingPayment } from "../coaching/orders.js";
-import { syncTurfPayment } from "../turf/orders.js";
-import { syncStayPayment } from "../stays/orders.js";
-import { syncShopPayment } from "../shop/orders.js";
-import { syncEventPayment } from "../events/orders.js";
-import { syncGigPayment } from "../gigs/orders.js";
-import { syncApptPayment } from "../appointments/orders.js";
-import { syncHallPayment } from "../halls/orders.js";
-import { syncGymPayment } from "../gym/orders.js";
 import { checkoutTokenValid, fileLinkValid, photoLinkValid, rupees, signingKey, syncPayment, withOrder } from "./orders.js";
 
 const Params = Strict({ id: ObjectIdString });
@@ -60,6 +53,7 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
 
       const query = new URLSearchParams({ exp: String(request.query.exp), back: request.query.back, t: request.query.t }).toString();
       return payPage(app.payments, {
+        pending: paymentPending(order.payment),
         heading: `Pay ${order.shopName}`,
         detail: `Order #${order.orderNo} · ${order.productLabel} × ${order.quantity}`,
         amount: rupees(order.price.total),
@@ -77,7 +71,7 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       reply.headers(noStore);
       const order = await syncPayment(app, db(), await signed(request.params.id, request.query));
-      return { status: order.status, next: withOrder(request.query.back, request.params.id) };
+      return { status: order.status, pending: paymentPending(order.payment), next: withOrder(request.query.back, request.params.id) };
     },
   );
 
@@ -167,38 +161,32 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
       request.log.warn("Cashfree webhook with a bad signature");
       return reply.code(401).send({ ok: false });
     }
-    let gatewayOrderId: string | null = null;
-    try {
-      const event = JSON.parse(raw) as { data?: { order?: { order_id?: unknown } } };
-      gatewayOrderId = typeof event.data?.order?.order_id === "string" ? event.data.order.order_id : null;
-    } catch {
-      // Answered 200 below: Cashfree retries anything else, and an unreadable event won't read better later.
-    }
-    const order = gatewayOrderId ? await db().podOrders.findOne({ "payment.gatewayOrderId": gatewayOrderId }) : null;
-    // The event only says something changed; the gateway is asked what. Pending refunds are asked about too.
-    if (order) await syncPayment(app, db(), order);
-    else if (gatewayOrderId) {
-      const tickets = await db().eventOrders.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (tickets) await syncEventPayment(app, db(), tickets);
-      const place = tickets ? null : await db().coachingOrders.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (place) await syncCoachingPayment(app, db(), place);
-      const slots = tickets || place ? null : await db().turfBookings.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (slots) await syncTurfPayment(app, db(), slots);
-      const stay = tickets || place || slots ? null : await db().staysReservations.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (stay) await syncStayPayment(app, db(), stay);
-      const store = tickets || place || slots || stay ? null : await db().shopOrders.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (store) await syncShopPayment(app, db(), store);
-      const gig = tickets || place || slots || stay || store ? null : await db().gigOrders.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (gig) await syncGigPayment(app, db(), gig);
-      const appt = tickets || place || slots || stay || store || gig ? null : await db().apptBookings.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (appt) await syncApptPayment(app, db(), appt);
-      const hall = tickets || place || slots || stay || store || gig || appt ? null : await db().hallBookings.findOne({ "payments.gatewayOrderId": gatewayOrderId });
-      if (hall) await syncHallPayment(app, db(), hall);
-      const membership = tickets || place || slots || stay || store || gig || appt || hall ? null : await db().gymMemberships.findOne({ "payment.gatewayOrderId": gatewayOrderId });
-      if (membership) await syncGymPayment(app, db(), membership);
-    }
+    // No check on the timestamp's age: Cashfree retries for hours, and an old event only makes us ask how the payment stands now.
+    const event = readEvent(raw);
+    if (event && (await onPaymentEvent(app, db(), event)) === "retry") return reply.code(503).send({ ok: false });
+    return { ok: true };
+  });
+
+  // The test gateway only: leaves a payment with the bank, as a slow UPI approval does.
+  app.post("/pay-test/:gatewayOrderId/pending", { schema: { hide: true, params: Strict({ gatewayOrderId: Type.String({ maxLength: 60 }) }) } }, async (request) => {
+    if (!(app.payments instanceof FakeGateway)) throw new AppError("NOT_FOUND");
+    app.payments.pending.add(request.params.gatewayOrderId);
     return { ok: true };
   });
 };
+
+/** The parts of a payment or refund event we use. Null for one that can't be read: it won't read better on a retry. */
+function readEvent(raw: string): PaymentEvent | null {
+  type Data = { order?: { order_id?: unknown; order_amount?: unknown }; refund?: { order_id?: unknown; refund_amount?: unknown } };
+  try {
+    const event = JSON.parse(raw) as { type?: unknown; data?: Data };
+    const id = event.data?.order?.order_id ?? event.data?.refund?.order_id;
+    const amount = event.data?.order?.order_amount ?? event.data?.refund?.refund_amount;
+    if (typeof id !== "string" || !id) return null;
+    return { gatewayOrderId: id.slice(0, 100), type: typeof event.type === "string" ? event.type.slice(0, 60) : "unknown", amount: typeof amount === "number" ? Math.round(amount * 100) : null };
+  } catch {
+    return null;
+  }
+}
 
 export default checkout;

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import {
@@ -19,6 +20,7 @@ import {
   type TeamPermission,
 } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { rateFor, roadKm } from "../delivery/rates.js";
@@ -446,12 +448,21 @@ export async function askShopRefund(app: FastifyInstance, db: Database, o: ShopO
   return current;
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateShop = (app: FastifyInstance, db: Database, o: ShopOrderDoc) =>
+  catchLatePayment(app, db, db.shopOrders, o, {
+    field: "refunds",
+    refund: (at) => ({ refundId: `rfs_${o._id.toHexString()}_full`, kind: "full", amount: o.price.total, vendor: vendorShareOf(o), ruxstar: ruxstarShareOf(o), reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...shopLedger("payment", done, at), ...shopLedger("refund", done, at)],
+    tell: (done) => notifyShop(db, app.log, { actor: done.customerId, type: tell(done), title: `Payment refunded: #${done.orderNo}`, body: LATE_REASON, to: [{ userId: done.customerId, link: orderLink(done) }] }),
+  });
+
 /** While an order waits for payment, asks Cashfree whether it was paid; once the checkout time is up, an unpaid one is cancelled. */
 export async function syncShopPayment(app: FastifyInstance, db: Database, o: ShopOrderDoc, { noExpiry = false }: { noExpiry?: boolean } = {}): Promise<ShopOrderDoc> {
-  if (o.status !== "awaiting_payment") return o.refunds.some((r) => r.status === "pending") ? askShopRefund(app, db, o) : o;
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (o.status !== "awaiting_payment") return askShopRefund(app, db, await lateShop(app, db, o));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(o.payment.gatewayOrderId);
+    ({ answer, doc: o } = await askPayment(app, db.shopOrders, o, o.payment));
   } catch {
     return o;
   }

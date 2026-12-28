@@ -7,6 +7,7 @@ import { ObjectIdString, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { StayReservationDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage, NO_STORE, payPage } from "../../platform/pay-page.js";
 import { apiOrigin, checkoutToken, checkoutTokenValid, rupees, signingKey, withOrder } from "../pod/orders.js";
 import { dayText, syncStayPayment } from "./orders.js";
@@ -58,6 +59,7 @@ const staysCheckout: FastifyPluginAsyncTypebox = async (app) => {
       if (doc.status !== "awaiting_payment" || !doc.payment) return reply.redirect(next, 303);
       const query = new URLSearchParams({ exp: String(request.query.exp), back: request.query.back, t: request.query.t }).toString();
       return payPage(app.payments, {
+        pending: paymentPending(doc.payment),
         heading: `${doc.propertyName}, ${doc.roomName}`,
         detail: `#${doc.orderNo} · ${stayText(doc)} · ${doc.businessName}`,
         amount: rupees(doc.price.total),
@@ -75,7 +77,7 @@ const staysCheckout: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       reply.headers(NO_STORE);
       const doc = await syncStayPayment(app, db(), await reservation(request.params.id, request.query));
-      return { status: doc.status, next: withOrder(request.query.back, request.params.id) };
+      return { status: doc.status, pending: paymentPending(doc.payment), next: withOrder(request.query.back, request.params.id) };
     },
   );
 

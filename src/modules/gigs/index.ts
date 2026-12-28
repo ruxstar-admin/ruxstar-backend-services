@@ -46,6 +46,7 @@ import { askRevision, cancelOrder, completeOrder, placeOrder, reportProblem, syn
 import { quoteClosed, quoteView } from "./quotes.js";
 import { gigsSettings } from "./rules.js";
 import { gigCards, gigDetail, gigReviewable, orderProblem, orderViews, ownersOf, profileView } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -262,6 +263,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const o = await syncGigPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (o.status !== "awaiting_payment") throw new AppError("ORDER_STATE", o.status === "cancelled" ? "This order was cancelled." : "This order is paid.");
+      assertNotPending(o.payment);
       return ok(request, { checkoutUrl: gigCheckoutUrl(app, request, o, back) });
     },
   );

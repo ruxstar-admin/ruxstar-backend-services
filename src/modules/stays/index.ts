@@ -58,6 +58,7 @@ import {
 } from "./orders.js";
 import { staysSettings, today } from "./rules.js";
 import { loadFacilities, propertyCards, propertyDetail, reservationViews, staysReviewable } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -283,6 +284,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, request.body.returnTo);
       const r = await syncStayPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       if (r.status !== "awaiting_payment") throw new AppError("ORDER_STATE", r.status === "cancelled" ? "This was cancelled." : "This is paid.");
+      assertNotPending(r.payment);
       return ok(request, { checkoutUrl: staysCheckoutUrl(app, request, r, back) });
     },
   );

@@ -378,6 +378,7 @@ export const TicketOrder = Strict({
   canCancel: Type.Boolean(),
   cancelUntil: Nullable(DateTime, { description: "Cancel before this for a full refund" }),
   payBy: Nullable(DateTime, { description: "Unpaid orders give their seats back after this" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   tickets: Type.Array(TicketView),
   invoices: InvoiceRefs,
   ...ReviewEligibility,

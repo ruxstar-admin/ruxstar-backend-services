@@ -8,6 +8,7 @@ import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { CourtView, DeskBooking, GroundCard, TurfBooking, VendorGround } from "./contracts.js";
 import { cancellable } from "./orders.js";
 import { DEFAULT_SPORTS, refundPercent, refundText, sportsOf, vendorShareOf, type TurfSettings } from "./rules.js";
+import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 export const photoView = (p: BusinessPhoto) => ({ id: p.id, url: p.url, width: p.width, height: p.height });
@@ -180,6 +181,7 @@ function bookingFields(b: TurfBookingDoc, ground: Ground | undefined, sports: Pi
     refunds: b.refunds.map((r) => ({ amount: r.amount, status: r.status, reason: r.reason, at: r.at.toISOString() })),
     reason: b.reason,
     payBy: b.status === "awaiting_payment" ? iso(b.holdUntil) : null,
+    paymentPending: b.status === "awaiting_payment" && paymentPending(b.payment),
     createdAt: b.createdAt.toISOString(),
     open: open.size > 0,
   };

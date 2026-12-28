@@ -46,6 +46,7 @@ import { shopDesk, type DeskTools } from "./desk.js";
 import { cancelShopOrder, freshShop, orderProblem, placeShopOrder, priceCart, requestReturn, syncShopPayment, type By } from "./orders.js";
 import { moduleOfDoc, ofModule, say, shopSettings } from "./rules.js";
 import { addressOf, orderViews, productCard, productDetail, productProblem, productReviewable, setupView, shopReturnText, storeCard } from "./views.js";
+import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
@@ -323,6 +324,7 @@ export function shopRoutes(module: ShopModule, options: ShopRoutesOptions = {}):
         const back = safeReturn(app, request.body.returnTo);
         const o = await syncShopPayment(app, db(), await mine(request.auth!.userId, request.params.id));
         if (o.status !== "awaiting_payment") throw new AppError("ORDER_STATE", o.status === "cancelled" ? "This order was cancelled." : "This order is paid.");
+        assertNotPending(o.payment);
         return ok(request, { checkoutUrl: shopCheckoutUrl(app, request, o, back) });
       },
     );

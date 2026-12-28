@@ -216,6 +216,7 @@ export const CoachingOrder = Strict({
   canCancel: Type.Boolean(),
   cancelUntil: Nullable(DateTime, { description: "Cancel before this, the first class, for a full refund" }),
   payBy: Nullable(DateTime, { description: "Unpaid, the seat goes back after this" }),
+  paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   classes: Type.Array(ClassView, { description: "Every class of the batch, or the demo class" }),
   attendance: Strict({
     attended: Type.Integer(),

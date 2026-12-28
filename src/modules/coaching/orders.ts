@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { MongoServerError, ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type {
@@ -12,6 +13,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceCoachingOrder } from "../invoices/issue.js";
 import { notifyCoaching } from "../notifications/notify.js";
@@ -395,6 +397,15 @@ export async function askCoachingRefund(app: FastifyInstance, db: Database, orde
   }
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateCoaching = (app: FastifyInstance, db: Database, order: CoachingOrderDoc) =>
+  catchLatePayment(app, db, db.coachingOrders, order, {
+    field: "refund",
+    refund: (at) => ({ refundId: `rfc_${order._id.toHexString()}`, amount: order.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...coachingLedger("payment", done, at), ...coachingLedger("refund", done, at)],
+    tell: (done) => notifyCoaching(db, app.log, { actor: done.customerId, type: "coaching.updated", title: `${done.courseTitle}: payment refunded`, body: LATE_REASON, to: [{ userId: done.customerId, link: orderLink(done) }] }),
+  });
+
 /** While an order waits for payment, asks Cashfree whether it was paid; once the 20 minutes are up, an unpaid one gives its place back. */
 export async function syncCoachingPayment(
   app: FastifyInstance,
@@ -402,10 +413,10 @@ export async function syncCoachingPayment(
   order: CoachingOrderDoc,
   { noExpiry = false }: { noExpiry?: boolean } = {},
 ): Promise<CoachingOrderDoc> {
-  if (order.status !== "awaiting_payment" || !order.payment) return order.refund?.status === "pending" ? askCoachingRefund(app, db, order) : order;
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (order.status !== "awaiting_payment" || !order.payment) return askCoachingRefund(app, db, await lateCoaching(app, db, order));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(order.payment.gatewayOrderId);
+    ({ answer, doc: order } = await askPayment(app, db.coachingOrders, order, order.payment));
   } catch {
     return order;
   }

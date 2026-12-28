@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type {
@@ -18,6 +19,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceGigOrder } from "../invoices/issue.js";
 import { notifyGigs } from "../notifications/notify.js";
@@ -318,12 +320,21 @@ export async function askGigRefund(app: FastifyInstance, db: Database, o: GigOrd
   return current;
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateGig = (app: FastifyInstance, db: Database, o: GigOrderDoc) =>
+  catchLatePayment(app, db, db.gigOrders, o, {
+    field: "refunds",
+    refund: (at) => ({ refundId: `rfg_${o._id.toHexString()}`, kind: "full", amount: o.price.total, vendor: vendorShareOf(o), ruxstar: ruxstarShareOf(o), reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...gigLedger("payment", done, at), ...gigLedger("refund", done, at)],
+    tell: (done) => tellCustomer(app, db, done, done.customerId, `${done.title}: payment refunded`, LATE_REASON),
+  });
+
 /** While an order waits for payment, asks Cashfree whether it was paid; once the 20 minutes are up, an unpaid one is cancelled. */
 export async function syncGigPayment(app: FastifyInstance, db: Database, o: GigOrderDoc, { noExpiry = false }: { noExpiry?: boolean } = {}): Promise<GigOrderDoc> {
-  if (o.status !== "awaiting_payment") return o.refunds.some((r) => r.status === "pending") ? askGigRefund(app, db, o) : o;
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (o.status !== "awaiting_payment") return askGigRefund(app, db, await lateGig(app, db, o));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(o.payment.gatewayOrderId);
+    ({ answer, doc: o } = await askPayment(app, db.gigOrders, o, o.payment));
   } catch {
     return o;
   }

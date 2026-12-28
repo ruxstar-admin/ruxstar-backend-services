@@ -7,6 +7,7 @@ import { ObjectIdString, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { HallBookingDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage, NO_STORE, payPage } from "../../platform/pay-page.js";
 import { apiOrigin, checkoutToken, checkoutTokenValid, rupees, signingKey, withOrder } from "../pod/orders.js";
 import { BALANCE_LINK_MS, syncHallPayment } from "./orders.js";
@@ -66,6 +67,7 @@ const hallCheckout: FastifyPluginAsyncTypebox = async (app) => {
       const query = new URLSearchParams({ exp: String(request.query.exp), back: request.query.back, t: request.query.t }).toString();
       const what = payment.kind === "balance" ? "balance" : payment.kind === "advance" ? "advance" : "booking";
       return payPage(app.payments, {
+        pending: paymentPending(payment),
         heading: `${doc.venueName}: ${doc.hallName}`,
         detail: `#${doc.orderNo} · ${bookingWhen(doc)} · ${what === "booking" ? "paid in full" : `the ${what}`} · ${doc.businessName}`,
         amount: rupees(payment.amount),
@@ -83,7 +85,7 @@ const hallCheckout: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       reply.headers(NO_STORE);
       const doc = await syncHallPayment(app, db(), await booking(request.params.id, request.query));
-      return { status: doc.status, next: withOrder(request.query.back, request.params.id) };
+      return { status: doc.status, pending: doc.payments.some(paymentPending), next: withOrder(request.query.back, request.params.id) };
     },
   );
 

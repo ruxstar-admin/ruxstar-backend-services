@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { GatewayPayment } from "../../adapters/payments.js";
 import { MongoServerError, ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import type {
@@ -17,6 +18,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
 import { DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceApptBooking } from "../invoices/issue.js";
@@ -479,12 +481,21 @@ export async function askApptRefund(app: FastifyInstance, db: Database, booking:
   return changed ? ((await db.apptBookings.findOne({ _id: booking._id })) ?? booking) : booking;
 }
 
+/** Paid after it was cancelled or ran out of time: refunded in full, once. */
+const lateAppt = (app: FastifyInstance, db: Database, booking: ApptBookingDoc) =>
+  catchLatePayment(app, db, db.apptBookings, booking, {
+    field: "refunds",
+    refund: (at) => ({ refundId: `rfa_${booking._id.toHexString()}_late`, amount: booking.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
+    ledger: (done, at) => [...apptLedger(done, at, { kind: "payment" }), ...apptLedger(done, at, { kind: "refund", refund: done.price.total, vendorBack: done.vendorShare })],
+    tell: (done) => notifyAppointment(db, app.log, { actor: done.customerId, type: "appointment.updated", title: `#${done.orderNo}: payment refunded`, body: LATE_REASON, to: [{ userId: done.customerId, link: bookingLink(done) }] }),
+  });
+
 /** While an appointment waits for payment, asks Cashfree whether it was paid; once the hold is up, an unpaid one gives its time back. */
 export async function syncApptPayment(app: FastifyInstance, db: Database, booking: ApptBookingDoc, { noExpiry = false }: { noExpiry?: boolean } = {}): Promise<ApptBookingDoc> {
-  if (booking.status !== "awaiting_payment" || !booking.payment) return askApptRefund(app, db, booking);
-  let answer: Awaited<ReturnType<typeof app.payments.status>>;
+  if (booking.status !== "awaiting_payment" || !booking.payment) return askApptRefund(app, db, await lateAppt(app, db, booking));
+  let answer: GatewayPayment;
   try {
-    answer = await app.payments.status(booking.payment.gatewayOrderId);
+    ({ answer, doc: booking } = await askPayment(app, db.apptBookings, booking, booking.payment));
   } catch {
     return booking;
   }
