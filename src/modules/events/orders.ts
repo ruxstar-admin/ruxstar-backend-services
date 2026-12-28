@@ -6,7 +6,7 @@ import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, Database, EventDoc, EventOrderDoc, EventTicketDoc, EventWaitDoc, InstitutionShareDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceEventOrder } from "../invoices/issue.js";
 import { notifyEvent } from "../notifications/notify.js";
@@ -446,6 +446,20 @@ export async function askEventRefund(app: FastifyInstance, db: Database, order: 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateTickets = (app: FastifyInstance, db: Database, order: EventOrderDoc) =>
   catchLatePayment(app, db, db.eventOrders, order, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.eventOrders, order, answer, async (session, o) => {
+        const { update, arrayFilters } = seatUpdate(o.lines, -1);
+        const took = await db.events.updateOne(
+          { _id: o.eventId, status: "live", startsAt: { $gt: new Date() }, tiers: { $all: o.lines.map((l) => ({ $elemMatch: { id: l.tierId, left: { $gte: l.quantity } } })) } },
+          update,
+          { session, arrayFilters },
+        );
+        if (!took.modifiedCount) return false;
+        await db.eventTickets.updateMany({ orderId: o._id }, { $set: { status: "awaiting_payment", updatedAt: new Date() } }, { session });
+        return true;
+      });
+      return back && confirmTickets(app, db, back, answer.paymentId);
+    },
     field: "refund",
     refund: (at) => ({ refundId: `rfe_${order._id.toHexString()}`, amount: order.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...eventLedger("payment", done, at), ...eventLedger("refund", done, at)],

@@ -6,7 +6,7 @@ import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, Database, GymActor, GymCheckinDoc, GymDoc, GymMembershipDoc, NotificationDoc, UserDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { addDays, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceGymMembership } from "../invoices/issue.js";
@@ -444,6 +444,17 @@ export async function askGymRefund(app: FastifyInstance, db: Database, m: GymMem
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateGym = (app: FastifyInstance, db: Database, m: GymMembershipDoc) =>
   catchLatePayment(app, db, db.gymMemberships, m, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.gymMemberships, m, answer, async (session, x) => {
+        if (x.startDate < dayOf(new Date()) || !(await db.gyms.findOne({ _id: x.gymId, status: "live" }, { session }))) return false;
+        await db.counters.updateOne({ _id: `gym-join:${trialKeyOf(x.gymId, x.customerId)}` }, { $inc: { seq: 1 } }, { upsert: true, session });
+        return !(await db.gymMemberships.findOne(
+          { _id: { $ne: x._id }, gymId: x.gymId, customerId: x.customerId, startDate: { $lte: x.endDate }, endDate: { $gte: x.startDate }, $or: [{ status: "confirmed" }, { status: "awaiting_payment", holdUntil: { $gt: new Date() } }] },
+          { session, projection: { _id: 1 } },
+        ));
+      });
+      return back && confirmGym(app, db, back, answer.paymentId);
+    },
     field: "refunds",
     refund: (at) => ({ refundId: `rfg_${m._id.toHexString()}`, amount: m.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...gymLedger(done, at, { kind: "payment" }), ...gymLedger(done, at, { kind: "refund", refund: done.price.total, vendorBack: done.vendorShare })],

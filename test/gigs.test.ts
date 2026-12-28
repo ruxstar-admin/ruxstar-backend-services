@@ -7,7 +7,7 @@ import { gigFileLinks } from "../src/modules/gigs/checkout.js";
 import { DEFAULT_GIGS_RULES, maxPartRefundOf, vendorLeftOf } from "../src/modules/gigs/rules.js";
 import { stamp, type GigOrderDoc } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/gigs";
@@ -796,5 +796,11 @@ describe("gigs", () => {
     expect(await stack.db.auditLogs.countDocuments({ action: "gig.take_down" })).toBe(1);
     expect(await stack.db.notifications.countDocuments({ userId: f.userId, title: { $regex: "took down" } })).toBe(1);
     expect((await desk(f, o.id, "accept")).json().data.status).toBe("in_progress");
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const gig = await liveGig((await freelancer()).u);
+    const { order } = (await place(await person(), gig)).json().data;
+    expect(await paysLate(stack, "gigs", order.id)).toEqual({ expired: "cancelled", status: "paid", refunds: 0, txns: 1 });
   });
 });

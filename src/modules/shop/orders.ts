@@ -20,7 +20,7 @@ import {
   type TeamPermission,
 } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { rateFor, roadKm } from "../delivery/rates.js";
@@ -451,6 +451,12 @@ export async function askShopRefund(app: FastifyInstance, db: Database, o: ShopO
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateShop = (app: FastifyInstance, db: Database, o: ShopOrderDoc) =>
   catchLatePayment(app, db, db.shopOrders, o, {
+    confirm: async (answer) => {
+      // The confirm step takes the stock, and refunds if it has sold out meanwhile.
+      const take = async (session: ClientSession, x: ShopOrderDoc) => !!(await db.businesses.findOne({ _id: x.businessId, status: "live" }, { session }));
+      const back = await revive(db, db.shopOrders, o, answer, take, { unset: { cancellation: "" } });
+      return back && confirmShopOrder(app, db, back, answer.paymentId);
+    },
     field: "refunds",
     refund: (at) => ({ refundId: `rfs_${o._id.toHexString()}_full`, kind: "full", amount: o.price.total, vendor: vendorShareOf(o), ruxstar: ruxstarShareOf(o), reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...shopLedger("payment", done, at), ...shopLedger("refund", done, at)],

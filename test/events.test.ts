@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/tickets";
@@ -494,5 +494,14 @@ describe("events and tickets", () => {
     const customer = await person();
     expect((await call("GET", "/events/rules", customer.token)).json().data).toMatchObject({ refundHours: 48, maxTicketTypes: 5 });
     expect((await call("PATCH", "/ruxstar/modules/pod", admin.token, { eventRules: { refundHours: 1 } })).json().error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const owner = await organiser();
+    const ev = await event(owner, await business(owner), { tiers: [{ name: "General", price: 50_000, capacity: 1 }] });
+    const { order } = (await book(await person(), ev.id, [holder(ev.tiers[0]!.id)])).json().data;
+    expect(await paysLate(stack, "events", order.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
+    expect((await stack.db.events.findOne({ _id: new ObjectId(ev.id) }))!.tiers[0]!.left).toBe(0);
+    expect(await stack.db.eventTickets.countDocuments({ orderId: new ObjectId(order.id), status: "valid" })).toBe(1);
   });
 });

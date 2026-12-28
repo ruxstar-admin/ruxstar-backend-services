@@ -18,7 +18,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, assertNotPending } from "../payments/track.js";
+import { askPayment, assertNotPending, revive } from "../payments/track.js";
 import { addDays, DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceHallBooking } from "../invoices/issue.js";
@@ -418,6 +418,18 @@ export async function recordBalance(app: FastifyInstance, db: Database, booking:
 }
 
 /** An advance or balance that went through after its booking was cancelled comes in and goes straight back, all of it. Safe to repeat. */
+async function reviveHall(app: FastifyInstance, db: Database, booking: HallBookingDoc, answer: GatewayPayment): Promise<HallBookingDoc | null> {
+  const take = async (session: ClientSession, b: HallBookingDoc) => {
+    if (b.startAt <= new Date()) return false;
+    if (!(await db.halls.findOne({ _id: b.hallId, status: "live" }, { session })) || !(await db.hallVenues.findOne({ _id: b.venueId, status: "live" }, { session }))) return false;
+    const hall = { _id: b.hallId, venueId: b.venueId, businessId: b.businessId };
+    await insertSlots(db, slotDocs(hall, b.day, b.session, { status: "held", bookingId: b._id, holdUntil: b.holdUntil, note: null, by: null }, new Date()), session);
+    return true;
+  };
+  const back = await revive(db, db.hallBookings, booking, answer, take, { path: "payments.0" });
+  return back && confirmHall(app, db, back, answer.paymentId);
+}
+
 async function refundLatePayment(app: FastifyInstance, db: Database, booking: HallBookingDoc, gatewayOrderId: string, { paymentId, method }: GatewayPayment): Promise<HallBookingDoc> {
   const now = new Date();
   const id = booking._id.toHexString();
@@ -667,7 +679,11 @@ export async function syncHallPayment(app: FastifyInstance, db: Database, bookin
   if (booking.status === "cancelled") {
     for (const p of booking.payments.filter((x) => !x.paidAt)) {
       const answer = await app.payments.status(p.gatewayOrderId).catch(() => null);
-      if (answer?.status === "paid") booking = await refundLatePayment(app, db, booking, p.gatewayOrderId, answer);
+      if (answer?.status !== "paid") continue;
+      // The advance of a booking that only ran out of time keeps the date if it is still free.
+      const back = p.gatewayOrderId === booking.payments[0]!.gatewayOrderId ? await reviveHall(app, db, booking, answer) : null;
+      if (back) return back;
+      booking = await refundLatePayment(app, db, booking, p.gatewayOrderId, answer);
     }
   }
   if (booking.status !== "awaiting_payment") return askHallRefund(app, db, booking);

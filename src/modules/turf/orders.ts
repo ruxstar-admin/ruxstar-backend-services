@@ -16,7 +16,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceTurfBooking } from "../invoices/issue.js";
@@ -537,6 +537,21 @@ export async function askTurfRefund(app: FastifyInstance, db: Database, booking:
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateTurf = (app: FastifyInstance, db: Database, booking: TurfBookingDoc) =>
   catchLatePayment(app, db, db.turfBookings, booking, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.turfBookings, booking, answer, async (session, b) => {
+        if (b.occurrences[0]!.startAt <= new Date()) return false;
+        if (!(await db.turfCourts.findOne({ _id: b.courtId, status: "live" }, { session })) || !(await db.turfGrounds.findOne({ _id: b.groundId, status: "live" }, { session }))) return false;
+        for (const s of b.occurrences.flatMap((o) => o.slots)) {
+          await db.turfSlots.insertOne(
+            { _id: new ObjectId(), courtId: b.courtId, groundId: b.groundId, businessId: b.businessId, startAt: s.startAt, endAt: s.endAt, status: "held", bookingId: b._id, holdUntil: b.holdUntil, note: null, by: null, createdAt: new Date() },
+            { session },
+          );
+        }
+        await db.turfBookings.updateOne({ _id: b._id }, { $set: { "occurrences.$[].status": "booked" } }, { session });
+        return true;
+      });
+      return back && confirmBooking(app, db, back, answer.paymentId);
+    },
     field: "refunds",
     refund: (at) => ({ refundId: `rft_${booking._id.toHexString()}_late`, occurrences: booking.occurrences.map((o) => o.n), amount: booking.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...turfLedger(done, at, { kind: "payment" }), ...turfLedger(done, at, { kind: "refund", n: 0, refund: done.price.total, vendorBack: done.occurrences.reduce((s, o) => s + o.vendorShare, 0) })],

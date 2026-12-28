@@ -84,7 +84,7 @@ describe("payments", () => {
   }
   const refundsOf = (doc: { refund?: unknown; refunds?: unknown[] }) => (doc.refunds ?? (doc.refund ? [doc.refund] : [])) as { amount: number; status: string; by: string }[];
 
-  async function expectRefundedOnce(o: Awaited<ReturnType<typeof unpaid>>) {
+  async function expectRefundedOnce(o: Awaited<ReturnType<typeof unpaid>>, notes = 1) {
     const doc = await o.read();
     expect(doc.status).toBe("cancelled");
     expect(paymentsOf(doc)[0]).toMatchObject({ paidAt: expect.any(Date), paymentId: `fake_payment_${o.gatewayOrderId}`, method: "upi" });
@@ -95,7 +95,7 @@ describe("payments", () => {
     const sums = new Map<string, number>();
     for (const e of entries) sums.set(`${e.accountId}:${e.bucket}`, (sums.get(`${e.accountId}:${e.bucket}`) ?? 0) + e.signedPaise);
     expect([...sums.values()].every((v) => v === 0)).toBe(true);
-    expect(await stack.db.notifications.countDocuments({ userId: doc.customerId })).toBe(1);
+    expect(await stack.db.notifications.countDocuments({ userId: doc.customerId })).toBe(notes);
   }
 
   it.each(PAID_MODULES.map((m) => m.key))("refunds a %s payment that comes in after the cancel, once, however many webhooks arrive", async (key) => {
@@ -165,7 +165,7 @@ describe("payments", () => {
     // And if the bank lets it through after all, it goes back.
     gateway.markPaid(o.gatewayOrderId);
     await hook(o.gatewayOrderId);
-    await expectRefundedOnce(o);
+    await expectRefundedOnce(o, 2);
   });
 
   it("reads pending, method and payment id from Cashfree, and accepts only its signature, however old", async () => {

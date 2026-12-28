@@ -8,7 +8,7 @@ import { runsOf, startsIn as startTimes, windowOf } from "../src/modules/appoint
 import type { ApptModule } from "../src/platform/db.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/salon";
@@ -594,5 +594,11 @@ describe("salons and clinics", () => {
     expect((await call("PATCH", "/ruxstar/modules/clinic", manager.token, { clinicRules: { leadMinutes: 0 } })).json().data.clinicRules).toMatchObject({ leadMinutes: 0, refundFullHours: 2 });
     expect(await stack.db.auditLogs.countDocuments({ action: "module_settings.update" })).toBe(2);
     expect((await anon("/salon/rules")).json().data).toMatchObject({ refundFullHours: 12, bookAheadDays: 60 });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const { placeId, services } = await setup(await vendor());
+    const held = (await book(await person(), "salon", placeId, { serviceIds: [services[0]!.id], startAt: at(3, "09:00") })).json().data.booking;
+    expect(await paysLate(stack, "appointments", held.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
   });
 });

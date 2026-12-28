@@ -12,7 +12,7 @@ import { syncShopPayment } from "../shop/orders.js";
 import { syncStayPayment } from "../stays/orders.js";
 import { syncTurfPayment } from "../turf/orders.js";
 
-type AnyDoc = Document & { _id: import("mongodb").ObjectId; status: string; createdAt: Date; payment?: PaymentDoc | null; payments?: PaymentDoc[] };
+type AnyDoc = Document & { _id: import("mongodb").ObjectId; status: string; createdAt: Date; payment?: PaymentDoc | null; payments?: PaymentDoc[]; refund?: unknown; refunds?: unknown[] };
 
 export interface PaidModule {
   key: "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "appointments" | "halls" | "gym";

@@ -7,7 +7,7 @@ import { refundPercent } from "../src/modules/turf/rules.js";
 import { priceAt, slotsForDay, whenText } from "../src/modules/turf/slots.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/turf";
@@ -667,5 +667,12 @@ describe("turf", () => {
     expect((await call("PATCH", "/ruxstar/modules/events", manager.token, { turfRules: { holdMinutes: 10 } })).statusCode).toBe(400);
     expect(await stack.db.auditLogs.countDocuments({ action: "module_settings.update" })).toBe(1);
     expect((await anon("/turf/rules")).json().data).toMatchObject({ refundFullHours: 12, maxRepeatWeeks: 8, commissionBps: 1000 });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const { courtId } = await setup(await vendor());
+    const held = (await book(await person(), courtId, { startAts: [at(3, "09:00")] })).json().data.booking;
+    expect(await paysLate(stack, "turf", held.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
+    expect(await stack.db.turfSlots.countDocuments({ bookingId: new ObjectId(held.id), status: "booked" })).toBeGreaterThan(0);
   });
 });

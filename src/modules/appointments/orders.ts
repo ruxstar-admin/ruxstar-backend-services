@@ -18,7 +18,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceApptBooking } from "../invoices/issue.js";
@@ -484,6 +484,17 @@ export async function askApptRefund(app: FastifyInstance, db: Database, booking:
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateAppt = (app: FastifyInstance, db: Database, booking: ApptBookingDoc) =>
   catchLatePayment(app, db, db.apptBookings, booking, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.apptBookings, booking, answer, async (session, b) => {
+        const place = await db.apptPlaces.findOne({ _id: b.placeId, status: "live" }, { session });
+        const staff = await db.apptStaff.findOne({ _id: b.staffId, status: "live" }, { session });
+        if (!place || !staff || b.startAt <= new Date()) return false;
+        const ticks = ticksOf(b.startAt, (b.endAt.getTime() - b.startAt.getTime()) / 60_000 + place.bufferMinutes);
+        await insertSlots(db, slotDocs(staff, ticks, { status: "held", bookingId: b._id, holdUntil: b.holdUntil, note: null, by: null }, new Date()), session);
+        return true;
+      });
+      return back && confirmAppt(app, db, back, answer.paymentId);
+    },
     field: "refunds",
     refund: (at) => ({ refundId: `rfa_${booking._id.toHexString()}_late`, amount: booking.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...apptLedger(done, at, { kind: "payment" }), ...apptLedger(done, at, { kind: "refund", refund: done.price.total, vendorBack: done.vendorShare })],

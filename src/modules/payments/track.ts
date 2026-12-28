@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { Collection, ObjectId } from "mongodb";
+import { MongoServerError, type ClientSession, type Collection, type ObjectId } from "mongodb";
 import type { GatewayPayment } from "../../adapters/payments.js";
 import type { Database, LedgerEntryDoc, PaymentDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
@@ -52,6 +52,49 @@ export function assertNotPending(payment: PaymentDoc | null | undefined) {
   if (paymentPending(payment)) throw new AppError("PAYMENT_PENDING");
 }
 
+/** A revived order waits this long for its own confirm step, which runs straight away. */
+const REVIVE_HOLD_MS = 10 * 60_000;
+
+class Gone extends Error {}
+
+/**
+ * An order that only ran out of time, and is then paid for: what it held is taken again and it goes back to waiting, so the
+ * module's own confirm step finishes it. Null when a person cancelled it, what it was for is gone or started, or somebody else
+ * got there first; then it is refunded.
+ */
+export async function revive<T extends Payable & { timeline: { by: string }[] }>(
+  db: Database,
+  coll: Collection<T>,
+  doc: T,
+  answer: GatewayPayment,
+  take: (session: ClientSession, order: T) => Promise<boolean>,
+  o: { unset?: Record<string, "">; path?: "payment" | "payments.0" } = {},
+): Promise<T | null> {
+  if (doc.status !== "cancelled" || doc.timeline.at(-1)?.by !== "system") return null;
+  const path = o.path ?? "payment";
+  try {
+    return await db.transaction(async (session) => {
+      const now = new Date();
+      const done = (await (coll as unknown as Collection).findOneAndUpdate(
+        { _id: doc._id, status: "cancelled", [`${path}.paidAt`]: null },
+        {
+          $set: { status: "awaiting_payment", holdUntil: new Date(now.getTime() + REVIVE_HOLD_MS), reason: null, [`${path}.method`]: answer.method, [`${path}.pendingAt`]: null, updatedAt: now },
+          ...(o.unset ? { $unset: o.unset } : {}),
+          $push: { timeline: { status: "awaiting_payment", at: now, by: "system" } } as never,
+        },
+        { session, returnDocument: "after" },
+      )) as unknown as T | null;
+      if (!done) return null;
+      if (!(await take(session, done))) throw new Gone();
+      return done;
+    });
+  } catch (err) {
+    // A duplicate key is the slot or seat having gone to somebody else.
+    if (err instanceof Gone || (err instanceof MongoServerError && err.code === 11000)) return null;
+    throw err;
+  }
+}
+
 /**
  * A payment that went through after its order was cancelled or ran out of time. What it was for has gone back on sale, so the
  * money comes in and goes straight back, all of it, once: only the call that marks the order paid adds the refund and its ledger
@@ -68,11 +111,15 @@ export async function catchLatePayment<T extends Payable & { payment: PaymentDoc
     refund: (at: Date) => object;
     ledger: (after: T, at: Date) => LedgerEntryDoc[];
     tell: (after: T) => Promise<unknown>;
+    /** Keeps the order instead, when what it was for is still free. */
+    confirm?: (answer: GatewayPayment) => Promise<T | null>;
   },
 ): Promise<T> {
   if (!lateToCheck(doc)) return doc;
   const answer = await app.payments.status(doc.payment!.gatewayOrderId).catch(() => null);
   if (answer?.status !== "paid") return doc;
+  const kept = await o.confirm?.(answer);
+  if (kept) return kept;
   const now = new Date();
   const after = await db.transaction(async (session) => {
     const set: Record<string, unknown> = { "payment.paidAt": now, "payment.paymentId": answer.paymentId, "payment.method": answer.method, "payment.pendingAt": null, updatedAt: now };

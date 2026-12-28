@@ -10,7 +10,7 @@ import { priceOn } from "../src/modules/halls/sessions.js";
 import type { HallBookingDoc } from "../src/platform/db.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/halls";
@@ -766,5 +766,11 @@ describe("function halls and banquets", () => {
     expect(modules.find((m) => m.module === "salon")!.hallsRules).toBeNull();
     expect(await stack.db.auditLogs.countDocuments({ action: "module_settings.update" })).toBe(1);
     expect((await anon("/halls/rules")).json().data).toMatchObject({ advancePercent: 30, holdMinutes: 20 });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const s = await setup(await vendor());
+    const held = (await book(await person(), s.hallId, evening(s, 45))).json().data.booking;
+    expect(await paysLate(stack, "halls", held.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
   });
 });

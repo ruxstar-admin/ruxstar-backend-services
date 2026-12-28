@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, dayOf } from "../src/modules/coaching/rules.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/classes";
@@ -539,5 +539,12 @@ describe("coaching", () => {
     expect(await stack.db.auditLogs.countDocuments({ action: "module_settings.update" })).toBe(1);
     const rules = (await call("GET", "/coaching/rules", customer.token)).json().data;
     expect(rules).toMatchObject({ certificatePercent: 80, commissionBps: 1000, platformFee: 500 });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const owner = await coach();
+    const made = await course(owner, await business(owner));
+    const { order } = (await enrol(await person(), made.batches[0]!.id)).json().data;
+    expect(await paysLate(stack, "coaching", order.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
   });
 });

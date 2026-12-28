@@ -13,7 +13,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceCoachingOrder } from "../invoices/issue.js";
 import { notifyCoaching } from "../notifications/notify.js";
@@ -400,6 +400,21 @@ export async function askCoachingRefund(app: FastifyInstance, db: Database, orde
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateCoaching = (app: FastifyInstance, db: Database, order: CoachingOrderDoc) =>
   catchLatePayment(app, db, db.coachingOrders, order, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.coachingOrders, order, answer, async (session, o) => {
+        const course = await db.coachingCourses.findOne({ _id: o.courseId, status: "live" }, { session });
+        if (!course) return false;
+        const took =
+          o.kind === "batch"
+            ? await db.coachingBatches.updateOne({ _id: o.batchId, status: "live", firstAt: { $gt: new Date() }, seatsLeft: { $gte: 1 } }, { $inc: { seatsLeft: -1 } }, { session })
+            : await db.coachingSessions.updateOne({ _id: o.sessionId!, status: "scheduled", startsAt: { $gt: new Date() }, demos: { $lt: course.demo?.seats ?? 0 } }, { $inc: { demos: 1 } }, { session });
+        if (!took.modifiedCount) return false;
+        // Taken again: the unique seat key refuses a second place for the same student.
+        await db.coachingOrders.updateOne({ _id: o._id }, { $set: { seat: seatOf(o.kind, o.courseId, o.batchId, o.studentKey) } }, { session });
+        return true;
+      });
+      return back && confirmOrder(app, db, back, answer.paymentId);
+    },
     field: "refund",
     refund: (at) => ({ refundId: `rfc_${order._id.toHexString()}`, amount: order.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...coachingLedger("payment", done, at), ...coachingLedger("refund", done, at)],

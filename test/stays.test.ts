@@ -7,7 +7,7 @@ import { overlapping, pickBeds, stayWindow } from "../src/modules/stays/orders.j
 import { DEFAULT_STAYS_RULES, fullRefundNow, refundDaysOf, refundText, startOf } from "../src/modules/stays/rules.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/stays";
@@ -730,5 +730,12 @@ describe("stays", () => {
     expect(bad.json().error.details[0].path).toBe("body/staysRules/refundDays");
     expect((await call("PATCH", "/ruxstar/modules/events", manager.token, { staysRules: { holdMinutes: 10 } })).statusCode).toBe(400);
     expect((await anon("/stays/rules")).json().data).toMatchObject({ refundDays: 5, objectionHours: 48, commissionBps: 1000 });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const { rooms } = await setup(await vendor());
+    const room = rooms[0]!;
+    const held = (await reserve(await person(), room.id, { bedId: room.bedList[0]!.id, moveIn: day(4) })).json().data.reservation;
+    expect(await paysLate(stack, "stays", held.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
   });
 });

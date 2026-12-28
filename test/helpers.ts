@@ -1,3 +1,5 @@
+import type { FakeGateway } from "../src/adapters/payments.js";
+import { PAID_MODULES, paymentsOf, type PaidModule } from "../src/modules/payments/registry.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import type { ChatPhotoStore } from "../src/adapters/chat-photos.js";
@@ -202,3 +204,22 @@ export const web = (token?: string, extra: Record<string, string> = {}) => ({
   ...(token ? { authorization: `Bearer ${token}` } : {}),
   ...extra,
 });
+
+/** Lets an unpaid checkout run out, then has its payment come through after all, seen by several checks at once. */
+export async function paysLate(stack: Stack, key: PaidModule["key"], id: string) {
+  const m = PAID_MODULES.find((x) => x.key === key)!;
+  const read = async () => (await m.coll(stack.db).findOne({ _id: new ObjectId(id) }))!;
+  const sync = async () => m.sync(stack.app, stack.db, await read());
+  const gateway = stack.app.payments as FakeGateway;
+  const gatewayOrderId = paymentsOf(await read())[0]!.gatewayOrderId;
+  gateway.orders.get(gatewayOrderId)!.status = "expired";
+  await sync();
+  const expired = (await read()).status;
+  gateway.markPaid(gatewayOrderId);
+  await Promise.allSettled([sync(), sync(), sync()]);
+  await sync();
+  const doc = await read();
+  const refunds = doc.refunds ?? (doc.refund ? [doc.refund] : []);
+  const payments = await stack.db.ledgerEntries.distinct("txnId", { "source.id": doc._id });
+  return { expired, status: doc.status, refunds: refunds.length, txns: payments.length };
+}

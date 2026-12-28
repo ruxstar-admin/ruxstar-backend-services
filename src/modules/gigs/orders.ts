@@ -19,7 +19,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceGigOrder } from "../invoices/issue.js";
 import { notifyGigs } from "../notifications/notify.js";
@@ -323,6 +323,13 @@ export async function askGigRefund(app: FastifyInstance, db: Database, o: GigOrd
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateGig = (app: FastifyInstance, db: Database, o: GigOrderDoc) =>
   catchLatePayment(app, db, db.gigOrders, o, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.gigOrders, o, answer, async (session, x) => {
+        if (!(await db.businesses.findOne({ _id: x.businessId, status: "live" }, { session }))) return false;
+        return !x.gigId || !!(await db.gigs.findOne({ _id: x.gigId, status: "live" }, { session }));
+      }, { unset: { cancellation: "" } });
+      return back && confirmOrder(app, db, back, answer.paymentId);
+    },
     field: "refunds",
     refund: (at) => ({ refundId: `rfg_${o._id.toHexString()}`, kind: "full", amount: o.price.total, vendor: vendorShareOf(o), ruxstar: ruxstarShareOf(o), reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...gigLedger("payment", done, at), ...gigLedger("refund", done, at)],

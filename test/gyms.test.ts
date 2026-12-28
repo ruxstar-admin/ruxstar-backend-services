@@ -8,7 +8,7 @@ import { endDateOf, passCode, readPass, reminderSchedule } from "../src/modules/
 import { signingKey } from "../src/modules/pod/orders.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/gym";
@@ -761,5 +761,12 @@ describe("gyms", () => {
     expect((await call("PATCH", "/ruxstar/modules/salon", manager.token, { gymRules: { holdMinutes: 10 } })).statusCode).toBe(400);
     expect((await anon("/gym/rules")).json().data).toMatchObject({ maxTrialDays: 5, reminderDays: [10, 3] });
     expect((await call("GET", "/ruxstar/modules", manager.token)).json().data.find((m: { module: string }) => m.module === "gym")).toMatchObject({ live: true });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const made = await setup(await vendor());
+    const res = await join(await person(), made.gymId, { plan: "month_1" });
+    const { membership } = res.json().data;
+    expect(await paysLate(stack, "gym", membership.id)).toEqual({ expired: "cancelled", status: "confirmed", refunds: 0, txns: 1 });
   });
 });

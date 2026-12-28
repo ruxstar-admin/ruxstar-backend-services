@@ -23,7 +23,7 @@ import { rateFor, roadKm, shopFeeOf } from "../delivery/rates.js";
 import { creditOrder, invoicePodOrder } from "../invoices/issue.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { notifyOrder } from "../notifications/notify.js";
-import { askPayment, catchLatePayment, LATE_REASON, paymentPending } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, paymentPending, revive } from "../payments/track.js";
 import { reviewUntil } from "../reviews/reviews.js";
 import { unpricedOf } from "../vendor/businesses.js";
 import { productOf, type PodProduct } from "../vendor/catalog.js";
@@ -610,6 +610,14 @@ export async function askForRefund(app: FastifyInstance, db: Database, order: Po
 /** Paid after it was cancelled: refunded in full, once. */
 const latePrint = (app: FastifyInstance, db: Database, order: PodOrderDoc) =>
   catchLatePayment(app, db, db.podOrders, order, {
+    confirm: async (answer) => {
+      const back = await revive(db, db.podOrders, order, answer, async (session) => {
+        // Its files are deleted a while after it closes.
+        if (Date.now() - order.updatedAt.getTime() > DAY_MS || !(await isModuleLive(db, "pod"))) return false;
+        return !!(await db.businesses.findOne({ ...visibleShops, _id: order.shopId }, { session, projection: { _id: 1 } }));
+      });
+      return back && moveOrder(app, db, back, "placed", { kind: "system", actor: { id: null, kind: "system" } }, { paymentId: answer.paymentId });
+    },
     field: "refunds",
     refund: (at): PodRefundDoc => ({ refundId: `rf_${order._id.toHexString()}`, amount: order.price.total, kind: "full", reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...ledgerFor("payment", done, at), ...ledgerFor("refund", done, at)],

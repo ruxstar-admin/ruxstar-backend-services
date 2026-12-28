@@ -15,7 +15,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { askPayment, catchLatePayment, LATE_REASON } from "../payments/track.js";
+import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { addDays, dayOf, HOUR_MS, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceStayReservation } from "../invoices/issue.js";
@@ -486,6 +486,18 @@ export async function askStayRefund(app: FastifyInstance, db: Database, r: StayR
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateStay = (app: FastifyInstance, db: Database, r: StayReservationDoc) =>
   catchLatePayment(app, db, db.staysReservations, r, {
+    confirm: async (answer) => {
+      const take = async (session: ClientSession, s: StayReservationDoc) => {
+        if (s.from.getTime() < Date.now() - 86_400_000) return false;
+        if (!(await db.staysProperties.findOne({ _id: s.propertyId, status: "live" }, { session })) || !(await db.staysRooms.findOne({ _id: s.roomId, status: "live" }, { session }))) return false;
+        for (const bed of s.bedIds) {
+          if (!(await db.staysBeds.findOneAndUpdate({ _id: bed, status: "open" }, { $inc: { seq: 1 } }, { session, projection: { _id: 1 } }))) return false;
+        }
+        return !(await db.staysReservations.findOne({ ...overlapping(s.bedIds, s.from, s.until), _id: { $ne: s._id } }, { session, projection: { _id: 1 } }));
+      };
+      const back = await revive(db, db.staysReservations, r, answer, take, { unset: { cancellation: "" } });
+      return back && confirmStay(app, db, back, answer.paymentId);
+    },
     field: "refund",
     refund: (at) => ({ refundId: `rfy_${r._id.toHexString()}_late`, amount: r.price.total, reason: LATE_REASON, by: "system", status: "pending", at }),
     ledger: (done, at) => [...staysLedger("payment", done, at), ...staysLedger("refund", done, at)],

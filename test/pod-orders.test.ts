@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FakeGateway } from "../src/adapters/payments.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 const BACK = "https://ruxstar.com/orders";
@@ -668,5 +668,12 @@ describe("print orders", () => {
     await call("PATCH", "/ruxstar/modules/pod", admin.token, { commissionBps: 1200, platformFee: 900 });
     expect((await call("GET", "/pod/terms", customer.token)).json().data).toMatchObject({ commissionBps: 1200, platformFee: 900 });
     await call("PATCH", "/ruxstar/modules/pod", admin.token, { commissionBps: 1000, platformFee: 500 });
+  });
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const { order } = await placed(await vendor(), shopId);
+    expect(await paysLate(stack, "pod", order.id)).toEqual({ expired: "cancelled", status: "placed", refunds: 0, txns: 1 });
   });
 });

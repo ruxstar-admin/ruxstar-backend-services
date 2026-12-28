@@ -6,7 +6,7 @@ import { DEFAULT_RIDER_RATE, rateFor, roadKm } from "../src/modules/delivery/rat
 import { DEFAULT_SHOP_RULES, releaseAtOf, returnSplit } from "../src/modules/shop/rules.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/shop";
@@ -669,4 +669,15 @@ describe("shop", () => {
     expect((await call("PATCH", `/shop/desk/products/${p.id}`, staff.token, { title: "Tee" })).statusCode).toBe(403);
     expect(await stack.db.notifications.countDocuments({ userId: staff.userId, type: "shop.ordered" })).toBe(1);
   }, 60_000);
+
+  it("keeps an order paid for after its hold ran out, when what it held is still free", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner);
+    const p = await tee(owner, bizId);
+    const v = variant(p, "M", "Red");
+    const before = await stockOf(p, "M", "Red");
+    const { order } = (await place(await person(), bizId, { lines: [{ productId: p.id, variantId: v.id, quantity: 1 }] })).json().data;
+    expect(await paysLate(stack, "shop", order.id)).toEqual({ expired: "cancelled", status: "paid", refunds: 0, txns: 1 });
+    expect(await stockOf(p, "M", "Red")).toBe(before! - 1);
+  });
 });
