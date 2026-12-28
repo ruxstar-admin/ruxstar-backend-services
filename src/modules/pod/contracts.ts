@@ -72,6 +72,7 @@ export const Shop = Strict({
   notes: Nullable(Type.String()),
   catalog: Type.Array(ShopProduct, { description: "Products with a price, in catalog order" }),
   deliveryFee: DeliveryFeeView,
+  yours: Type.Boolean({ description: "True when the signed-in person owns this shop. False when they are signed out or it is someone else's." }),
 });
 export type Shop = Static<typeof Shop>;
 

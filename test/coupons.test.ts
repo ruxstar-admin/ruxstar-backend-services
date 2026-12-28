@@ -225,6 +225,10 @@ describe("coupons", () => {
     const otherShop = await teeShop(other);
     const notMine = await call("POST", "/vendor/coupons", owner.token, { code: "RAO100", kind: "flat", value: 10_000, businessIds: [otherShop] });
     expect(notMine.json().error.details[0].path).toBe("body/businessIds/0");
+    const fraction = await call("POST", "/vendor/coupons", owner.token, { code: "HALF15", kind: "percent", value: 10, limit: 1.5, perCustomer: 1.5, businessIds: [shopId] });
+    expect(fraction.statusCode).toBe(400);
+    const negative = await call("POST", "/vendor/coupons", owner.token, { code: "MINUS", kind: "flat", value: 10_000, minOrder: -10_000, businessIds: [shopId] });
+    expect(negative.statusCode).toBe(400);
     const made = await call("POST", "/vendor/coupons", owner.token, { code: "RAO100", kind: "flat", value: 10_000, minOrder: 400_000, businessIds: [shopId] });
     expect(made.statusCode).toBe(201);
     const id = made.json().data.id as string;

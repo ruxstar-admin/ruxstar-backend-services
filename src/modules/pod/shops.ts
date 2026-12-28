@@ -56,7 +56,7 @@ export function shopCard(doc: BusinessDoc): ShopCard {
   };
 }
 
-export function shopView(doc: BusinessDoc): Shop {
+export function shopView(doc: BusinessDoc): Omit<Shop, "yours"> {
   const pod = doc.pod!;
   const priced = new Map(pricedOf(doc).map((p) => [p.product, p]));
   return {

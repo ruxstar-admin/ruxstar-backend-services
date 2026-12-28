@@ -95,7 +95,7 @@ const pod: FastifyPluginAsyncTypebox = async (app) => {
       publicCache(request, reply);
       const doc = await db().businesses.findOne({ ...visibleShops, _id: new ObjectId(request.params.id) });
       if (!doc || !(await isModuleLive(db(), "pod"))) throw new AppError("NOT_FOUND", "This shop is not on Ruxstar right now.");
-      return ok(request, shopView(doc));
+      return ok(request, { ...shopView(doc), yours: !!request.auth && doc.ownerId.equals(request.auth.userId) });
     },
   );
 

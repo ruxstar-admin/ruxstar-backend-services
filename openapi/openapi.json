@@ -208274,7 +208274,8 @@
                         "minOrder",
                         "notes",
                         "catalog",
-                        "deliveryFee"
+                        "deliveryFee",
+                        "yours"
                       ],
                       "properties": {
                         "id": {
@@ -208778,6 +208779,10 @@
                           },
                           "additionalProperties": false,
                           "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                        },
+                        "yours": {
+                          "type": "boolean",
+                          "description": "True when the signed-in person owns this shop. False when they are signed out or it is someone else's."
                         }
                       },
                       "additionalProperties": false

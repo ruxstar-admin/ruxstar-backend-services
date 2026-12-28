@@ -172,6 +172,8 @@ describe("print shops for customers", () => {
     expect(page.catalog[0].options.find((o: { option: string }) => o.option === "size").values).toContain("XXL");
     expect(JSON.stringify(page)).not.toContain("9876543210");
     expect(JSON.stringify(page)).not.toContain("Main Road");
+    expect(page.yours).toBe(false);
+    expect((await call("GET", `/pod/shops/${id}`, owner.token)).json().data.yours).toBe(true);
   });
 
   it("hides every shop while print on demand is switched off", async () => {
@@ -191,7 +193,7 @@ describe("print shops for customers", () => {
     expect(list.statusCode).toBe(200);
     expect(list.headers["cache-control"]).toBe("public, max-age=60");
     expect(list.json().data.map((s: { id: string }) => s.id)).toEqual([id]);
-    expect((await get(`/v1/pod/shops/${id}`)).json().data).toMatchObject({ name: "Rao Tees" });
+    expect((await get(`/v1/pod/shops/${id}`)).json().data).toMatchObject({ name: "Rao Tees", yours: false });
     expect((await get(`/v1/pod/shops/${id}/reviews`)).json().data).toEqual([]);
     expect((await get("/v1/pod/terms")).statusCode).toBe(200);
     expect((await get("/v1/vendor/catalog")).statusCode).toBe(200);
