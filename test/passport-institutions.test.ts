@@ -403,6 +403,39 @@ describe("passport institutions (Part 3: Student checks, consent and leaving)", 
     expect(await runInstitutionShares(stack.app, stack.db)).toEqual({ shares: 0, clawbacks: 0, closed: 0 });
   });
 
+  it("hides a linked student's details without live profile consent, and audits each representative's read", async () => {
+    const col = await setupCollege("Consent College");
+    const student = await signIn(stack);
+    const ref = student.userId.toHexString();
+    const asked = await social("POST", `/institutions/${col.id}/join`, student.token, {
+      rollNo: "SECRET77",
+      course: "B.Tech CSE",
+      batch: "2023-2027",
+      consentScope: ["academic_records"],
+    });
+    // The request itself is shown in full: that is what the college checks.
+    expect((await social("GET", `/institutions/${col.id}/requests`, col.rep.token)).json().data[0].rollNo).toBe("SECRET77");
+    expect((await social("POST", `/institutions/${col.id}/requests/${asked.json().data.id}/approve`, col.rep.token)).statusCode).toBe(200);
+
+    const read = await social("GET", `/institutions/${col.id}/students/${ref}`, col.rep.token);
+    expect(read.statusCode).toBe(200);
+    expect(read.json().data.consentedData.profile).toBeNull();
+    expect(read.json().data.link).toMatchObject({ rollNo: null, course: null, batch: null });
+    expect(JSON.stringify(read.json())).not.toContain("SECRET77");
+    expect(await stack.db.auditLogs.countDocuments({ action: "institution.student.viewed" })).toBe(1);
+
+    const students = async (q = "") => (await social("GET", `/institutions/${col.id}/students${q}`, col.rep.token)).json().data as { rollNo: string | null }[];
+    expect((await students())[0]!.rollNo).toBeNull();
+    expect(await students("?q=SECRET77")).toHaveLength(0);
+
+    // With profile consent they are shown and found, until it is withdrawn.
+    await stack.db.institutionStudents.updateOne({ userId: student.userId }, { $set: { consentScope: ["profile"] } });
+    expect((await students("?q=SECRET77"))[0]!.rollNo).toBe("SECRET77");
+    expect((await social("POST", `/me/passport/institutions/${col.id}/withdraw-consent`, student.token, {})).statusCode).toBe(200);
+    expect((await students())[0]!.rollNo).toBeNull();
+    expect(await students("?q=SECRET77")).toHaveLength(0);
+  });
+
   it("auto-ends links at verified courseEndAt, supports verified extension before expiry, and keeps legacy links without courseEndAt working", async () => {
     const col = await setupCollege("Expiry & Legacy College");
     const expiring = await signIn(stack);

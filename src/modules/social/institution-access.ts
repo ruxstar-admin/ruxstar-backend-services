@@ -60,6 +60,9 @@ export async function assertNotOnRuxstar(db: Database, keys: Pick<InstitutionDoc
 export const verifiedReps = (db: Database, institutionId: ObjectId) =>
   db.institutionReps.find({ institutionId, status: "verified" }, { projection: { userId: 1 } }).toArray();
 
+/** An active link counts only until its verified course end, even before the daily job closes it. */
+export const beforeCourseEnd = (now = new Date()) => ({ $or: [{ courseEndAt: null }, { courseEndAt: { $gt: now } }] });
+
 /** One person's links to one institution, newest request first. */
 export const linksOf = (db: Database, institutionId: ObjectId, userId: ObjectId) =>
   db.institutionStudents

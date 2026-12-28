@@ -25,7 +25,7 @@ import {
   type ClubProposal,
 } from "./community-contracts.js";
 import { RejectBody } from "./institution-contracts.js";
-import { canJoinClub, institutionOf, peopleOf, repOf, requireRep, verifiedReps } from "./institution-access.js";
+import { beforeCourseEnd, canJoinClub, institutionOf, peopleOf, repOf, requireRep, verifiedReps } from "./institution-access.js";
 import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
@@ -100,7 +100,7 @@ const clubs: FastifyPluginAsyncTypebox = async (app) => {
       if (institution.status !== "verified") throw new AppError("CONFLICT", ON_HOLD);
       const [rep, student] = await Promise.all([
         repOf(db(), institution._id, me),
-        db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active" }, { projection: { _id: 1 } }),
+        db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active", ...beforeCourseEnd() }, { projection: { _id: 1 } }),
       ]);
       if (rep?.status === "verified") throw new AppError("FORBIDDEN", "You represent this college, so start the club yourself.");
       if (!student) throw new AppError("FORBIDDEN", "Only the college's linked students can propose a club.");

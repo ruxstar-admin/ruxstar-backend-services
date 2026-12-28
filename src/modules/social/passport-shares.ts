@@ -162,7 +162,7 @@ const passportShares: FastifyPluginAsyncTypebox = async (app) => {
     "/me/passport/shares",
     {
       preHandler: [requireAuth, idempotent],
-      config: limit(60, 30),
+      config: { ...limit(60, 30), secretAnswer: true },
       schema: {
         tags: ["social"],
         summary: "Create a temporary QR & link share for selected Academic Passport entries and verified records",
@@ -512,7 +512,7 @@ const passportShares: FastifyPluginAsyncTypebox = async (app) => {
       }
       const entry = await db().passportEntries.findOne({ _id: itemId, userId: share.userId }, { projection: { attachment: 1 } });
       if (!entry?.attachment) throw new AppError("NOT_FOUND", "This entry has no attached file.");
-      const data = await app.printFiles.read(entry.attachment.key);
+      const data = await app.printFiles.read(entry.attachment.key).catch(() => null);
       if (!data) throw new AppError("NOT_FOUND", "The attached file is no longer available.");
       const owner = (await peopleOf(db(), [share.userId]))(share.userId);
       const wm = watermarkFor(owner.name, viewer.name, now);
@@ -555,7 +555,7 @@ const passportShares: FastifyPluginAsyncTypebox = async (app) => {
       }
       const record = await db().certificates.findOne({ _id: itemId, userId: share.userId }, { projection: { pdf: 1 } });
       if (!record?.pdf) throw new AppError("NOT_FOUND", "This verified record has no attached PDF.");
-      const data = await app.printFiles.read(record.pdf.key);
+      const data = await app.printFiles.read(record.pdf.key).catch(() => null);
       if (!data) throw new AppError("NOT_FOUND", "The attached PDF is no longer available.");
       const owner = (await peopleOf(db(), [share.userId]))(share.userId);
       const wm = watermarkFor(owner.name, viewer.name, now);

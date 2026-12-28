@@ -19,7 +19,7 @@ import {
   AmbassadorResult,
   type Ambassador,
 } from "./college-contracts.js";
-import { institutionOf, peopleOf, requireRep, verifiedReps } from "./institution-access.js";
+import { beforeCourseEnd, institutionOf, peopleOf, requireRep, verifiedReps } from "./institution-access.js";
 import { InstitutionParams } from "./institution-contracts.js";
 
 type Security = Record<string, string[]>[];
@@ -96,7 +96,7 @@ const ambassadors: FastifyPluginAsyncTypebox = async (app) => {
       if (institution.status !== "verified") throw new AppError("CONFLICT", "This college isn't taking ambassadors right now.");
       const { position } = request.body;
       const [link, held, taken] = await Promise.all([
-        db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active" }, { projection: { _id: 1 } }),
+        db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active", ...beforeCourseEnd() }, { projection: { _id: 1 } }),
         db().ambassadors.findOne({ userId: me, status: "approved" }, { projection: { _id: 1 } }),
         db().ambassadors.findOne({ institutionId: institution._id, position, status: "approved" }, { projection: { _id: 1 } }),
       ]);

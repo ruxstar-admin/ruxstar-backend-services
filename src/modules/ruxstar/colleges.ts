@@ -22,7 +22,7 @@ import {
   WelcomeKitReel,
   WelcomeKitResult,
 } from "../social/college-contracts.js";
-import { claimPhotos, institutionOf, releasePhotos, verifiedReps } from "../social/institution-access.js";
+import { beforeCourseEnd, claimPhotos, institutionOf, releasePhotos, verifiedReps } from "../social/institution-access.js";
 import { InstitutionParams, ReasonBody } from "../social/institution-contracts.js";
 import { ensureWelcomeKit, kitView } from "../social/welcome-kits.js";
 
@@ -81,7 +81,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
     const institution = await institutionOf(db(), before.institutionId);
     if (to === "approved") {
       if (institution.status !== "verified") throw new AppError("CONFLICT", "The college has to be verified.");
-      const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId: before.userId, status: "active" }, { projection: { _id: 1 } });
+      const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId: before.userId, status: "active", ...beforeCourseEnd() }, { projection: { _id: 1 } });
       if (!link) throw new AppError("CONFLICT", "They are no longer a linked student of the college.");
     }
     const now = new Date();

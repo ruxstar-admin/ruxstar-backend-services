@@ -3777,6 +3777,8 @@ export interface IdempotencyDoc {
   requestHash: string;
   status?: number;
   body?: string;
+  /** `body` is encrypted: the answer held a secret that is stored nowhere else. */
+  sealed?: boolean;
   createdAt: Date;
   expiresAt: Date;
 }

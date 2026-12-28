@@ -46,11 +46,23 @@ import { registerModuleSwitch } from "./platform/module-switch.js";
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 
+export const maskShareToken = (url: string) => url.replace(/(\/passport\/share\/)[^/?#]+/, "$1[redacted]");
+
 /** Cloud Logging reads `severity` and `message`. Secrets and phone numbers never reach the log. */
 const loggerOptions = (config: Config): FastifyServerOptions["logger"] => ({
   level: config.logLevel,
   messageKey: "message",
   formatters: { level: (label) => ({ severity: label === "warn" ? "WARNING" : label.toUpperCase() }) },
+  serializers: {
+    // Fastify's own fields; a passport share link's token is masked, since whoever has it can open the share.
+    req: (request) => ({
+      method: request.method,
+      url: maskShareToken(request.url),
+      host: request.host,
+      remoteAddress: request.ip,
+      remotePort: request.socket?.remotePort,
+    }),
+  },
   redact: {
     paths: [
       "req.headers.authorization",

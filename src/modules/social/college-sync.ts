@@ -17,7 +17,7 @@ import {
 import { AppError } from "../../platform/errors.js";
 import { writeAudit } from "../../platform/audit.js";
 import { notifyInstitution, save as saveNotification } from "../notifications/notify.js";
-import { verifiedReps } from "./institution-access.js";
+import { beforeCourseEnd, verifiedReps } from "./institution-access.js";
 
 export const DEFAULT_CONSENT_SCOPE: readonly PassportConsentScope[] = ["profile", "academic_records"];
 
@@ -423,7 +423,7 @@ export async function syncPerson(db: Database, institutionId: ObjectId, userId: 
 export async function syncCollege(db: Database, college: WithId<CommunityDoc>, institutionId: ObjectId): Promise<void> {
   const [reps, students] = await Promise.all([
     db.institutionReps.find({ institutionId, status: "verified" }, { projection: { userId: 1, decidedAt: 1 } }).toArray(),
-    db.institutionStudents.find({ institutionId, status: "active" }, { projection: { userId: 1, startAt: 1 } }).toArray(),
+    db.institutionStudents.find({ institutionId, status: "active", ...beforeCourseEnd() }, { projection: { userId: 1, startAt: 1 } }).toArray(),
   ]);
   const communityId = college._id;
   const admins = reps.map((r) => r.userId);

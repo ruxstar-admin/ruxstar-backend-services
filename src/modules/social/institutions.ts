@@ -179,15 +179,22 @@ async function linkViews(
       ? matchRequestsAgainstRoster(db, options.institutionId, links, now)
       : Promise.resolve(new Map<string, RosterMatchSummary>()),
   ]);
+  // A linked student's details need live consent to their profile. Requests are shown in full: they are what is being checked.
+  const details = (l: InstitutionStudentDoc) =>
+    l.status !== "active" || (hasGeneralAccess(l, now) && effectiveConsentScope(l).includes("profile"))
+      ? {
+          rollNo: l.rollNo,
+          course: l.course,
+          batch: l.batch ?? null,
+          year: l.year,
+          enrollmentStart: l.enrollmentStart ?? null,
+          enrollmentEnd: l.enrollmentEnd ?? null,
+        }
+      : { rollNo: null, course: null, batch: null, year: null, enrollmentStart: null, enrollmentEnd: null };
   return links.map((l) => ({
     id: l._id.toHexString(),
     user: person(l.userId),
-    rollNo: l.rollNo,
-    course: l.course,
-    batch: l.batch ?? null,
-    year: l.year,
-    enrollmentStart: l.enrollmentStart ?? null,
-    enrollmentEnd: l.enrollmentEnd ?? null,
+    ...details(l),
     status: l.status,
     requestedAt: l.requestedAt.toISOString(),
     startAt: l.startAt?.toISOString() ?? null,
@@ -1060,7 +1067,20 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
       const people = linked.length
         ? await db().users.find({ _id: { $in: linked }, $or: [{ name: pattern }, { username: pattern }] }, { projection: { _id: 1 } }).toArray()
         : [];
-      filter.$or = [{ userId: { $in: people.map((p) => p._id) } }, { rollNo: pattern }];
+      // A roll number that linkViews hides must not be findable either.
+      const rollNoShown: Filter<InstitutionStudentDoc> = {
+        $or: [
+          { status: { $ne: "active" } },
+          {
+            consentWithdrawnAt: null,
+            $and: [
+              { $or: [{ consentExpiresAt: null }, { consentExpiresAt: { $gt: now } }] },
+              { $or: [{ consentScope: "profile" }, { consentScope: { $exists: false } }, { consentScope: { $size: 0 } }] },
+            ],
+          },
+        ],
+      };
+      filter.$or = [{ userId: { $in: people.map((p) => p._id) } }, { $and: [{ rollNo: pattern }, rollNoShown] }];
     }
     const { items, nextCursor } = await findPage(db().institutionStudents, {
       filter,
@@ -1270,6 +1290,13 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
           : null,
       ]);
       const person = personMap ? personMap(userId) : null;
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "institutions" },
+        action: "institution.student.viewed",
+        target: { type: "institution_student", id: link._id },
+        ip: request.ip,
+      });
 
       return ok(request, {
         link: (await linkViews(db(), [link], { now }))[0]!,

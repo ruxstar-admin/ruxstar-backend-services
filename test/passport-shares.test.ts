@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { maskShareToken } from "../src/app.js";
 import { signIn, startStack, web, type Stack } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>>;
@@ -295,6 +296,31 @@ describe("passport temporary QR sharing (Part 4)", () => {
     const allLogs = await social("GET", "/me/passport/access-logs", student.token);
     expect(allLogs.statusCode).toBe(200);
     expect(allLogs.json().data.map((l: { action: string }) => l.action)).toContain("download_file");
+  });
+
+  it("keeps the raw share token out of stored retries and logged URLs, and still answers a retry with it", async () => {
+    const student = await signIn(stack);
+    const entryId = (await social("POST", "/me/passport/entries", student.token, { section: "skills", title: "Go" })).json().data.id as string;
+    const body = { entryIds: [entryId], endsAt: new Date(Date.now() + 3_600_000).toISOString() };
+    const key = randomUUID();
+    const first = await social("POST", "/me/passport/shares", student.token, body, key);
+    expect(first.statusCode).toBe(201);
+    const token = first.json().data.token as string;
+
+    const kept = await stack.db.idempotencyKeys.find({}).toArray();
+    expect(kept.some((k) => k.sealed)).toBe(true);
+    expect(JSON.stringify(kept)).not.toContain(token);
+
+    const retried = await social("POST", "/me/passport/shares", student.token, body, key);
+    expect(retried.statusCode).toBe(201);
+    expect(retried.headers["idempotent-replayed"]).toBe("true");
+    expect(retried.json().data).toEqual(first.json().data);
+    expect(await stack.db.passportShares.countDocuments({ userId: student.userId })).toBe(1);
+
+    expect(maskShareToken(`/v1/social/passport/share/${token}/records/abc/file?download=1`)).toBe(
+      "/v1/social/passport/share/[redacted]/records/abc/file?download=1",
+    );
+    expect(maskShareToken(`/v1/social/passport/share/${token}`)).toBe("/v1/social/passport/share/[redacted]");
   });
 
   it("rejects scheduled shares before startsAt and expired shares after endsAt immediately", async () => {

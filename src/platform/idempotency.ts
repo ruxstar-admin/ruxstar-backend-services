@@ -4,6 +4,7 @@ import { MongoServerError } from "mongodb";
 import { requireDatabase } from "./context.js";
 import type { IdempotencyDoc } from "./db.js";
 import { AppError } from "./errors.js";
+import { seal, unseal } from "./sealed.js";
 
 const KEY = /^[A-Za-z0-9_-]{8,128}$/;
 const KEEP_MS = 24 * 60 * 60 * 1000;
@@ -16,12 +17,20 @@ const hashRequest = (request: FastifyRequest) => {
   return (Buffer.isBuffer(request.body) ? hash.update(request.body) : hash.update(JSON.stringify(request.body ?? null))).digest("base64url");
 };
 
+declare module "fastify" {
+  interface FastifyContextConfig {
+    /** The answer holds a secret: it is kept for retries encrypted only, or not at all without an encryption key. */
+    secretAnswer?: boolean;
+  }
+}
+
 function replay(reply: FastifyReply, doc: IdempotencyDoc) {
+  const body = doc.sealed ? unseal(doc.body!, reply.server.config.payoutKey!) : doc.body;
   return reply
     .status(doc.status!)
     .header("content-type", "application/json; charset=utf-8")
     .header("idempotent-replayed", "true")
-    .send(doc.body);
+    .send(body);
 }
 
 export function registerIdempotency(app: FastifyInstance) {
@@ -30,12 +39,15 @@ export function registerIdempotency(app: FastifyInstance) {
   app.addHook("onSend", async (request, reply, payload) => {
     const state = request.idempotency;
     if (!state?.owned || !app.db) return payload;
-    if (reply.statusCode >= 500) {
+    const secret = request.routeOptions.config.secretAnswer === true;
+    const key = app.config.payoutKey;
+    if (reply.statusCode >= 500 || (secret && !key)) {
       await app.db.idempotencyKeys.deleteOne({ _id: state.key });
     } else {
+      const body = typeof payload === "string" ? payload : "";
       await app.db.idempotencyKeys.updateOne(
         { _id: state.key },
-        { $set: { state: "done", status: reply.statusCode, body: typeof payload === "string" ? payload : "" } },
+        { $set: { state: "done", status: reply.statusCode, ...(secret ? { body: seal(body, key!), sealed: true } : { body }) } },
       );
     }
     return payload;

@@ -8,7 +8,7 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
-import { askToJoin, clubFilter, collegeOf, endLink, kindFilter, kindOf, REPS_ONLY, syncCollege, syncPerson } from "./college-sync.js";
+import { askToJoin, clubFilter, collegeOf, endLink, ensureLinkFresh, kindFilter, kindOf, REPS_ONLY, syncCollege, syncPerson } from "./college-sync.js";
 import {
   COMMUNITY_NAME_MIN,
   CommunityCreate,
@@ -26,7 +26,7 @@ import {
 } from "./community-contracts.js";
 import { Done, Page } from "./contracts.js";
 import { AMBASSADOR_POSITIONS } from "./college-contracts.js";
-import { canJoinClub, institutionOf, keysOf, peopleOf, photoView, requireRep, studentPlace } from "./institution-access.js";
+import { beforeCourseEnd, canJoinClub, institutionOf, keysOf, peopleOf, photoView, requireRep, studentPlace } from "./institution-access.js";
 import { authorsOf, signedInIfPossible } from "./shared.js";
 
 type Security = Record<string, string[]>[];
@@ -56,7 +56,7 @@ async function collegeBlocks(db: Database, ids: ObjectId[], me: ObjectId | null)
   const [institutions, students, clubs, reps, links] = await Promise.all([
     db.institutions.find({ _id: { $in: ids } }).toArray(),
     db.institutionStudents
-      .aggregate<{ _id: ObjectId; n: number }>([{ $match: { institutionId: { $in: ids }, status: "active" } }, { $group: { _id: "$institutionId", n: { $sum: 1 } } }])
+      .aggregate<{ _id: ObjectId; n: number }>([{ $match: { institutionId: { $in: ids }, status: "active", ...beforeCourseEnd() } }, { $group: { _id: "$institutionId", n: { $sum: 1 } } }])
       .toArray()
       .then(counted),
     db.communities
@@ -66,7 +66,7 @@ async function collegeBlocks(db: Database, ids: ObjectId[], me: ObjectId | null)
     me ? db.institutionReps.find({ institutionId: { $in: ids }, userId: me }, { projection: { institutionId: 1, status: 1 } }).toArray() : [],
     me
       ? db.institutionStudents
-          .find({ institutionId: { $in: ids }, userId: me }, { sort: { requestedAt: -1 }, projection: { institutionId: 1, status: 1, reason: 1, decidedAt: 1, updatedAt: 1 } })
+          .find({ institutionId: { $in: ids }, userId: me }, { sort: { requestedAt: -1 }, projection: { institutionId: 1, status: 1, reason: 1, decidedAt: 1, updatedAt: 1, courseEndAt: 1 } })
           .toArray()
       : [],
   ]);
@@ -423,11 +423,11 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
     const institution = await institutionOf(db(), community.institutionId!);
     if (institution.status !== "verified") throw new AppError("CONFLICT", ON_HOLD);
     const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: { $in: ["requested", "active"] } });
-    if (link?.status === "active") {
+    if (link?.status === "active" && (await ensureLinkFresh(db(), link, app.log)).status === "active") {
       await syncPerson(db(), institution._id, me);
       return false;
     }
-    if (!link) await askToJoin(db(), app.log, institution, me, body);
+    if (!link || link.status === "active") await askToJoin(db(), app.log, institution, me, body);
     return true;
   }
 
@@ -501,9 +501,9 @@ const communities: FastifyPluginAsyncTypebox = async (app) => {
       const mine = await membershipOf(db(), community._id, me);
       if (kindOf(community) === "college" && community.institutionId) {
         const institutionId = community.institutionId;
-        const link = await db().institutionStudents.findOne({ institutionId, userId: me, status: { $in: ["requested", "active"] } });
+        const link = await db().institutionStudents.findOne({ institutionId, userId: me, status: { $in: ["requested", "correction_requested", "active"] } });
         if (link?.status === "active") await endLink(db(), link, "left", app.log);
-        else if (link) await db().institutionStudents.deleteOne({ _id: link._id, status: "requested" });
+        else if (link) await db().institutionStudents.deleteOne({ _id: link._id, status: { $in: ["requested", "correction_requested"] } });
         else if (mine?.role === "admin") {
           throw new AppError("CONFLICT", "You are an admin here as the institution's verified representative. Ruxstar takes that away when you no longer represent it.");
         } else if (mine) await syncPerson(db(), institutionId, me);
