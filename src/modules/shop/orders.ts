@@ -120,7 +120,7 @@ export function orderProblem(shop: Pick<BusinessDoc, "module" | "status" | "open
 
 /**
  * Prices a cart at one shop as it is now: each line's variant, its price and whether there's enough stock, the delivery fee by
- * road distance or nothing for pickup. Nothing is held: stock is only taken when the order is paid.
+ * road distance or nothing for pickup. Nothing is held yet: stock is taken when the order is placed.
  */
 export async function priceCart(app: FastifyInstance, db: Database, shop: WithId<BusinessDoc>, input: CartInput, settings: ShopSettings) {
   const setup = shop.shop!;
@@ -199,14 +199,36 @@ export interface PlaceInput extends CartInput {
   slot?: SlotPick | undefined;
 }
 
-/** Places an order waiting for payment and sets up its checkout. Stock is checked, not taken; a grocery slot's place is taken. */
+/** Cancels unpaid orders at the shop whose checkout time is up, so what they held can be sold. */
+async function freeLapsedHolds(app: FastifyInstance, db: Database, businessId: ObjectId) {
+  const lapsed = await db.shopOrders.find({ businessId, status: "awaiting_payment", holdUntil: { $lte: new Date() } }).limit(20).toArray();
+  for (const o of lapsed) await syncShopPayment(app, db, o).catch(() => o);
+}
+
+/** When stock runs short because of the customer's own unpaid order, says so and which one, instead of "sold out". */
+async function ownHold(db: Database, businessId: ObjectId, customerId: ObjectId, lines: { variantId: string }[]) {
+  const mine = await db.shopOrders.findOne(
+    { businessId, customerId, status: "awaiting_payment", stockTaken: true, "lines.variantId": { $in: lines.map((l) => new ObjectId(l.variantId)) } },
+    { projection: { orderNo: 1 }, sort: { createdAt: -1 } },
+  );
+  return mine ? new AppError("CONFLICT", `Your unpaid order #${mine.orderNo} is holding this. Pay for it or cancel it first.`) : null;
+}
+
+/**
+ * Places an order waiting for payment and sets up its checkout. Its stock, and a grocery slot's place, are taken in the same
+ * transaction, so only one of two customers gets the last piece and the other never pays. They go back if it isn't paid.
+ */
 export async function placeShopOrder(app: FastifyInstance, db: Database, shop: WithId<BusinessDoc>, customer: Customer, input: PlaceInput): Promise<ShopOrderDoc> {
   const module: ShopModule = shop.module === "grocery" ? "grocery" : "shop";
   const settings = await shopSettings(db, module);
   if (shop.ownerId.equals(customer.id)) throw invalid("body", `You can't order from your own ${module === "grocery" ? "store" : "shop"}.`);
   if (input.method === "delivery" && !input.address) throw invalid("body/address", "Add where it should be delivered.");
   if (module === "grocery" && input.method === "delivery" && !input.slot) throw invalid("body/slot", "Pick a delivery slot, or ASAP if the store offers it.");
-  const cart = await priceCart(app, db, shop, input, settings);
+  await freeLapsedHolds(app, db, shop._id);
+  const cart = await priceCart(app, db, shop, input, settings).catch(async (err: unknown) => {
+    if (err instanceof AppError && err.code === "CONFLICT") throw (await ownHold(db, shop._id, customer.id, input.lines)) ?? err;
+    throw err;
+  });
 
   let coupon: ShopOrderDoc["price"]["coupon"] = null;
   let discount = 0;
@@ -244,7 +266,7 @@ export async function placeShopOrder(app: FastifyInstance, db: Database, shop: W
     timeline: [{ status: "awaiting_payment", at: now, by: "customer" }],
     payment: { gatewayOrderId: `rxt_${id.toHexString()}`, sessionId: "", paymentId: null, paidAt: null },
     holdUntil: new Date(now.getTime() + settings.holdMinutes * 60_000),
-    stockTaken: false,
+    stockTaken: true,
     acceptBy: null,
     delivery: null,
     ...(module === "grocery" ? { slot: null } : {}),
@@ -257,13 +279,18 @@ export async function placeShopOrder(app: FastifyInstance, db: Database, shop: W
     releasedAt: null,
     ...stamp(now),
   };
-  if (module === "grocery" && input.method === "delivery") {
+  try {
     await db.transaction(async (session) => {
-      order.slot = await holdSlot(db, shop, input.slot!, settings.slotDays, session, now);
+      await takeStock(db, order, session);
+      if (module === "grocery" && input.method === "delivery") order.slot = await holdSlot(db, shop, input.slot!, settings.slotDays, session, now);
       await db.shopOrders.insertOne(order, { session });
     });
-  } else {
-    await db.shopOrders.insertOne(order);
+  } catch (err) {
+    if (!(err instanceof SoldOut)) throw err;
+    // Somebody took it between the check and now.
+    const i = order.lines.indexOf(err.line);
+    const message = `${lineLabel(err.line)} just sold out. Change your cart and try again.`;
+    throw (await ownHold(db, shop._id, customer.id, input.lines)) ?? new AppError("CONFLICT", message, [{ path: `body/lines/${i}/quantity`, message }]);
   }
 
   try {
@@ -278,14 +305,7 @@ export async function placeShopOrder(app: FastifyInstance, db: Database, shop: W
     });
     return (await db.shopOrders.findOneAndUpdate({ _id: id }, { $set: { "payment.sessionId": sessionId } }, { returnDocument: "after" })) ?? order;
   } catch (err) {
-    await db.shopOrders.updateOne(
-      { _id: id, status: "awaiting_payment" },
-      {
-        $set: { status: "cancelled", holdUntil: null, cancellation: { by: "system", actorId: null, reason: "The payment couldn't be set up.", at: new Date() } },
-        $push: { timeline: { status: "cancelled", at: new Date(), by: "system" } },
-      },
-    );
-    if (order.slot?.kind === "slot") await db.transaction((session) => releaseSlot(db, order, session));
+    await releaseUnpaid(db, order, SYSTEM, "The payment couldn't be set up.");
     throw err;
   }
 }
@@ -299,7 +319,7 @@ class SoldOut extends Error {
 }
 
 /**
- * Takes each line's quantity off its variant, only while that much is left, in the payment's transaction. Two payments for the
+ * Takes each line's quantity off its variant, only while that much is left, in the order's transaction. Two orders for the
  * last piece write the same product, so one waits for the other and then finds it gone: stock never goes below zero.
  */
 async function takeStock(db: Database, o: ShopOrderDoc, session: ClientSession) {
@@ -327,13 +347,15 @@ async function returnStock(db: Database, o: ShopOrderDoc, session: ClientSession
 
 // Paying.
 
-/** The payment went through: stock is taken, the money waits in pending, and the shop has `acceptHours` to accept. Safe to repeat. */
+/** The payment went through: the money waits in pending, and the shop has `acceptHours` to accept. Safe to repeat. Orders placed before stock was held at checkout take theirs now. */
 export async function confirmShopOrder(app: FastifyInstance, db: Database, o: ShopOrderDoc, paymentId: string | null): Promise<ShopOrderDoc> {
   const settings = await shopSettings(db, moduleOfDoc(o));
   const now = new Date();
   let after: ShopOrderDoc | null;
   try {
     after = await db.transaction(async (session) => {
+      const current = await db.shopOrders.findOne({ _id: o._id, status: "awaiting_payment" }, { session, projection: { stockTaken: 1 } });
+      if (!current) return null;
       const done = await db.shopOrders.findOneAndUpdate(
         { _id: o._id, status: "awaiting_payment" },
         {
@@ -351,7 +373,7 @@ export async function confirmShopOrder(app: FastifyInstance, db: Database, o: Sh
         { session, returnDocument: "after" },
       );
       if (!done) return null;
-      await takeStock(db, done, session);
+      if (!current.stockTaken) await takeStock(db, done, session);
       for (const entry of shopLedger("payment", done, now)) await db.ledgerEntries.insertOne(entry, { session });
       await redeem(db, done, session);
       const issued = await invoiceShopOrder(db, done, session);
@@ -381,7 +403,7 @@ export async function confirmShopOrder(app: FastifyInstance, db: Database, o: Sh
   return after;
 }
 
-/** Paid, but something sold out meanwhile: the order is cancelled and the customer refunded in full at once. */
+/** Paid, but something sold out meanwhile (only orders placed before stock was held at checkout): the order is cancelled and the customer refunded in full at once. */
 async function soldOut(app: FastifyInstance, db: Database, o: ShopOrderDoc, paymentId: string | null, line: ShopOrderLineDoc): Promise<ShopOrderDoc> {
   const now = new Date();
   const reason = `${lineLabel(line)} sold out while you were paying, so the order was cancelled. Your ${rupees(o.price.total)} is being refunded.`;
@@ -530,22 +552,31 @@ export async function cancelShopOrder(app: FastifyInstance, db: Database, o: Sho
   return cancelPaid(app, db, o, by, reason);
 }
 
+/** Ends an unpaid order and puts back what it held, together and once: null when it had moved on already. */
+const releaseUnpaid = (db: Database, o: ShopOrderDoc, by: By, reason: string): Promise<ShopOrderDoc | null> =>
+  db.transaction(async (session) => {
+    const now = new Date();
+    const before = await db.shopOrders.findOneAndUpdate(
+      { _id: o._id, status: "awaiting_payment" },
+      {
+        $set: { status: "cancelled", holdUntil: null, stockTaken: false, cancellation: { by: by.kind, actorId: by.actor.id, reason, at: now }, updatedAt: now },
+        $push: { timeline: { status: "cancelled", at: now, by: by.kind } },
+      },
+      { session, returnDocument: "before" },
+    );
+    if (!before) return null;
+    if (before.stockTaken) await returnStock(db, before, session);
+    if (before.slot?.kind === "slot") await releaseSlot(db, before, session);
+    return db.shopOrders.findOne({ _id: o._id }, { session });
+  });
+
 async function dropUnpaid(app: FastifyInstance, db: Database, o: ShopOrderDoc, by: By, reason: string): Promise<ShopOrderDoc> {
-  const now = new Date();
-  const done = await db.shopOrders.findOneAndUpdate(
-    { _id: o._id, status: "awaiting_payment" },
-    {
-      $set: { status: "cancelled", holdUntil: null, cancellation: { by: by.kind, actorId: by.actor.id, reason, at: now }, updatedAt: now },
-      $push: { timeline: { status: "cancelled", at: now, by: by.kind } },
-    },
-    { returnDocument: "after" },
-  );
+  const done = await releaseUnpaid(db, o, by, reason);
   if (!done) {
     const current = await db.shopOrders.findOne({ _id: o._id });
     if (current && current.status !== "awaiting_payment") return current;
     throw new AppError("ORDER_STATE");
   }
-  if (done.slot?.kind === "slot") await db.transaction((session) => releaseSlot(db, done, session));
   if (by.kind !== "system") await audit(db, by, o, "shop_order.cancel", { status: { from: "awaiting_payment", to: "cancelled" }, reason: { from: null, to: reason } });
   if (by.kind === "system") {
     await notifyShop(db, app.log, {

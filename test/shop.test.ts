@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { FakeGateway } from "../src/adapters/payments.js";
 import { ObjectId } from "mongodb";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -250,7 +251,7 @@ describe("shop", () => {
     expect((await call("POST", "/ruxstar/shop/banned", user.token, { key: "x_y", name: "Nope", words: ["nope"] })).statusCode).toBe(403);
   }, 60_000);
 
-  it("prices a cart without holding stock, keeps an order to one shop, and takes stock only when paid", async () => {
+  it("prices a cart without holding stock, keeps an order to one shop, and holds stock from checkout", async () => {
     const owner = await vendor();
     const bizId = await store(owner);
     const p = await tee(owner, bizId);
@@ -279,7 +280,7 @@ describe("shop", () => {
     expect(placed.statusCode).toBe(201);
     const order = placed.json().data.order;
     expect(order).toMatchObject({ status: "awaiting_payment", method: "delivery", price: { items: 99_800, delivery: DELIVERY, total: 99_800 + DELIVERY + 500 }, canCancel: true });
-    expect(await stockOf(p, "S", "Red")).toBe(5);
+    expect(await stockOf(p, "S", "Red")).toBe(3);
 
     expect(await pay(placed.json().data.checkoutUrl)).toEqual({ status: "paid" });
     expect(await stockOf(p, "S", "Red")).toBe(3);
@@ -297,20 +298,98 @@ describe("shop", () => {
     expect(await stack.db.notifications.countDocuments({ userId: owner.userId, type: "shop.ordered" })).toBe(1);
   }, 60_000);
 
-  it("never oversells: two payments for the last piece, and the later one is cancelled and refunded at once", async () => {
+  it("holds the last piece for one customer: the other can't get to payment, and it comes back exactly once", async () => {
     const owner = await vendor();
     const bizId = await store(owner);
     const p = await tee(owner, bizId);
     const [a, b] = [await person({ name: "Ravi" }), await person({ name: "Meena" })];
     const lines = [{ productId: p.id, variantId: variant(p, "M", "Red").id, quantity: 1 }];
-    const first = (await place(a, bizId, { lines })).json().data;
-    const second = (await place(b, bizId, { lines })).json().data;
+    const tries = await Promise.all([place(a, bizId, { lines }), place(b, bizId, { lines })]);
+    expect(tries.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(await stockOf(p, "M", "Red")).toBe(0);
+    expect(await stack.db.shopOrders.countDocuments({ businessId: new ObjectId(bizId) })).toBe(1);
+    const won = tries.find((r) => r.statusCode === 201)!.json().data;
+    const [winner, loser] = tries[0]!.statusCode === 201 ? [a, b] : [b, a];
+    expect((await place(loser, bizId, { lines })).json().error.message).toBe("Cotton T-shirt (M, Red) is sold out.");
+    expect((await place(winner, bizId, { lines })).json().error.message).toBe(`Your unpaid order #${won.order.orderNo} is holding this. Pay for it or cancel it first.`);
+
+    // Cancelled many times at once, by the customer and the timer: back once.
+    await stack.db.shopOrders.updateOne({ _id: new ObjectId(won.order.id) }, { $set: { holdUntil: new Date(Date.now() - 1000) } });
+    await Promise.all([1, 2, 3].map(() => call("POST", `/shop/orders/${won.order.id}/cancel`, winner.token, {})).concat([sweep() as never, sweep() as never]));
+    await call("POST", `/shop/orders/${won.order.id}/cancel`, winner.token, {});
+    expect(await stockOf(p, "M", "Red")).toBe(1);
+    expect((await stack.db.shopOrders.findOne({ _id: new ObjectId(won.order.id) }))!).toMatchObject({ status: "cancelled", stockTaken: false, refunds: [] });
+
+    // An order left at the checkout past its time gives it to the next customer without waiting for the timer.
+    const left = (await place(winner, bizId, { lines })).json().data.order;
+    await stack.db.shopOrders.updateOne({ _id: new ObjectId(left.id) }, { $set: { holdUntil: new Date(Date.now() - 1000) } });
+    const next = (await place(loser, bizId, { lines })).json().data;
+    expect(await stockOf(p, "M", "Red")).toBe(0);
+
+    // Its payment confirmed by several calls at once takes nothing more, and the first customer's late payment is refunded.
+    const confirmed = await Promise.all([pay(next.checkoutUrl), pay(next.checkoutUrl), pay(next.checkoutUrl)]);
+    expect(confirmed.map((r) => r.status)).toEqual(["paid", "paid", "paid"]);
+    expect(await stockOf(p, "M", "Red")).toBe(0);
+    const gateway = stack.app.payments as FakeGateway;
+    gateway.markPaid(`rxt_${left.id}`);
+    const late = (await call("GET", `/shop/orders/${left.id}`, winner.token)).json().data;
+    expect(late).toMatchObject({ status: "cancelled", refunded: left.price.total });
+    expect(await stockOf(p, "M", "Red")).toBe(0);
+    expect(await balanceOf(owner)).toEqual({ pending: 54_900 + DELIVERY - 5_490 });
+
+    // Cancelling the paid one puts it back once too.
+    await Promise.all([1, 2, 3].map(() => call("POST", `/shop/orders/${next.order.id}/cancel`, loser.token, {})));
+    expect(await stockOf(p, "M", "Red")).toBe(1);
+  }, 60_000);
+
+  it("hides Pay while the bank decides, in every app version, and lets the customer try again if it fails", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner);
+    const p = await tee(owner, bizId);
+    const customer = await person();
+    const { order, checkoutUrl } = (await place(customer, bizId, { lines: [{ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 }] })).json().data;
+    expect(order).toMatchObject({ paymentPending: false });
+    const gateway = stack.app.payments as FakeGateway;
+    expect((await stack.app.inject({ method: "POST", url: `/pay-test/rxt_${order.id}/pending` })).statusCode).toBe(200);
+    expect((await call("GET", `/shop/orders/${order.id}`, customer.token)).json().data).toMatchObject({ status: "awaiting_payment", paymentPending: true });
+    const again = await call("POST", `/shop/orders/${order.id}/pay`, customer.token, { returnTo: BACK });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error).toMatchObject({ code: "PAYMENT_PENDING", message: expect.stringContaining("don't pay again") });
+    const url = new URL(checkoutUrl);
+    const page = await stack.app.inject({ method: "GET", url: url.pathname + url.search });
+    expect(page.body).toContain("Waiting for your bank");
+    expect(page.body).not.toContain('id="pay"');
+
+    gateway.pending.clear();
+    expect((await call("POST", `/shop/orders/${order.id}/pay`, customer.token, { returnTo: BACK })).statusCode).toBe(200);
+    expect(await pay(checkoutUrl)).toEqual({ status: "paid" });
+    expect((await call("GET", `/shop/orders/${order.id}`, customer.token)).json().data).toMatchObject({ status: "paid", paymentPending: false });
+  }, 60_000);
+
+  it("settles orders placed before stock was held at checkout: the first paid takes it, the later one is refunded at once", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner);
+    const p = await tee(owner, bizId);
+    const [a, b] = [await person({ name: "Ravi" }), await person({ name: "Meena" })];
+    const lines = [{ productId: p.id, variantId: variant(p, "M", "Red").id, quantity: 1 }];
+    const old = async (who: User) => {
+      const res = (await place(who, bizId, { lines })).json().data;
+      await stack.db.shopOrders.updateOne({ _id: new ObjectId(res.order.id) }, { $set: { stockTaken: false } });
+      await stack.db.shopProducts.updateOne({ _id: new ObjectId(p.id), "variants.id": new ObjectId(lines[0]!.variantId) }, { $set: { "variants.$.stock": 1 } });
+      return res;
+    };
+    const first = await old(a);
+    const second = await old(b);
+    // One dropped unpaid never took any, so it puts none back.
+    const third = await old(await person());
+    await stack.db.shopOrders.updateOne({ _id: new ObjectId(third.order.id) }, { $set: { holdUntil: new Date(Date.now() - 1000) } });
+    await sweep();
     expect(await stockOf(p, "M", "Red")).toBe(1);
 
     const results = await Promise.all([pay(first.checkoutUrl), pay(second.checkoutUrl)]);
     expect(results.map((r) => r.status).sort()).toEqual(["cancelled", "paid"]);
     expect(await stockOf(p, "M", "Red")).toBe(0);
-    const lost = (await stack.db.shopOrders.find({ status: "cancelled" }).toArray())[0]!;
+    const lost = (await stack.db.shopOrders.find({ status: "cancelled", "payment.paidAt": { $ne: null } }).toArray())[0]!;
     expect(lost.payment.paidAt).not.toBeNull();
     expect(lost.cancellation!.reason).toMatch(/^Cotton T-shirt \(M, Red\) sold out while you were paying, so the order was cancelled\. /);
     expect(lost.refunds).toMatchObject([{ kind: "full", amount: lost.price.total, status: "done", by: "system" }]);

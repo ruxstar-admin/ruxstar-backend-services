@@ -165,6 +165,7 @@ describe("payments", () => {
     // And if the bank lets it through after all, it goes back.
     gateway.markPaid(o.gatewayOrderId);
     await hook(o.gatewayOrderId);
+    // Told it didn't finish, then that the money is going back.
     await expectRefundedOnce(o, 2);
   });
 
