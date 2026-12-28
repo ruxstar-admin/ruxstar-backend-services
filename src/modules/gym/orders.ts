@@ -447,6 +447,8 @@ const lateGym = (app: FastifyInstance, db: Database, m: GymMembershipDoc) =>
     confirm: async (answer) => {
       const back = await revive(db, db.gymMemberships, m, answer, async (session, x) => {
         if (x.startDate < dayOf(new Date()) || !(await db.gyms.findOne({ _id: x.gymId, status: "live" }, { session }))) return false;
+        // One trial a person: the unique key refuses this if they have started another since.
+        if (x.plan.kind === "trial") await db.gymMemberships.updateOne({ _id: x._id }, { $set: { trialKey: trialKeyOf(x.gymId, x.customerId) } }, { session });
         await db.counters.updateOne({ _id: `gym-join:${trialKeyOf(x.gymId, x.customerId)}` }, { $inc: { seq: 1 } }, { upsert: true, session });
         return !(await db.gymMemberships.findOne(
           { _id: { $ne: x._id }, gymId: x.gymId, customerId: x.customerId, startDate: { $lte: x.endDate }, endDate: { $gte: x.startDate }, $or: [{ status: "confirmed" }, { status: "awaiting_payment", holdUntil: { $gt: new Date() } }] },

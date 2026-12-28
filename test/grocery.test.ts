@@ -7,7 +7,7 @@ import { forgetStats } from "../src/modules/ruxstar/stats.js";
 import { DEFAULT_GROCERY_RULES, packLabel } from "../src/modules/shop/rules.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
-import { signIn, startStack, web, type Stack } from "./helpers.js";
+import { paysLate, signIn, startStack, web, type Stack } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const BACK = "https://ruxstar.com/grocery";
@@ -359,6 +359,20 @@ describe("grocery", () => {
     expect((await place(a, bizId, { lines, slot: { kind: "slot", slotId: soonId, date: soon.date } })).statusCode).toBe(201);
     expect((await place(b, bizId, { lines, slot })).json().error.message).toBe("This delivery slot isn't offered any more. Pick another.");
   }, 90_000);
+
+  it("takes its slot place again when a late payment keeps an order, and gives it back once on cancel", async () => {
+    const owner = await person({ vendor: true });
+    const bizId = await store(owner);
+    const p = await product(owner, bizId, RICE);
+    const slot = await tomorrowSlot(bizId);
+    const customer = await person();
+    const { order } = (await place(customer, bizId, { lines: [{ productId: p.id, variantId: p.variants[0]!.id, quantity: 1 }], slot })).json().data;
+    const count = async () => (await stack.db.grocerySlots.findOne({ _id: `${bizId}:${slot.slotId}:${slot.date}` }))!.count;
+    expect(await paysLate(stack, "shop", order.id)).toEqual({ expired: "cancelled", status: "paid", refunds: 0, txns: 1 });
+    expect(await count()).toBe(1);
+    expect((await call("POST", `/grocery/orders/${order.id}/cancel`, customer.token, {})).statusCode).toBe(200);
+    expect(await count()).toBe(0);
+  });
 
   it("takes ASAP orders only when it's on and within the store's hours, pickup with no slot, and refuses carts under the smallest order", async () => {
     const owner = await vendor();

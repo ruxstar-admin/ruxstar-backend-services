@@ -453,7 +453,21 @@ const lateShop = (app: FastifyInstance, db: Database, o: ShopOrderDoc) =>
   catchLatePayment(app, db, db.shopOrders, o, {
     confirm: async (answer) => {
       // The confirm step takes the stock, and refunds if it has sold out meanwhile.
-      const take = async (session: ClientSession, x: ShopOrderDoc) => !!(await db.businesses.findOne({ _id: x.businessId, status: "live" }, { session }));
+      const { slotDays } = await shopSettings(db, moduleOfDoc(o));
+      const take = async (session: ClientSession, x: ShopOrderDoc) => {
+        const store = await db.businesses.findOne({ _id: x.businessId, status: "live" }, { session });
+        if (!store) return false;
+        if (!x.slot) return true;
+        // Its place in the delivery slot went back when it ran out, so it takes one again.
+        try {
+          const slot = await holdSlot(db, store, x.slot.kind === "slot" ? { kind: "slot", slotId: x.slot.slotId, date: x.slot.date } : { kind: "asap" }, slotDays, session);
+          await db.shopOrders.updateOne({ _id: x._id }, { $set: { slot } }, { session });
+        } catch (err) {
+          if (err instanceof AppError) return false;
+          throw err;
+        }
+        return true;
+      };
       const back = await revive(db, db.shopOrders, o, answer, take, { unset: { cancellation: "" } });
       return back && confirmShopOrder(app, db, back, answer.paymentId);
     },
