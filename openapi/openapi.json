@@ -375,6 +375,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "PAYMENT_PENDING"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "CHAT_REQUEST_PENDING"
                     ]
                   },
@@ -86846,6 +86852,7 @@
                           "refunds",
                           "refunded",
                           "reason",
+                          "paymentPending",
                           "acceptBy",
                           "readyBy",
                           "deliveredAt",
@@ -87335,6 +87342,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "acceptBy": {
                             "anyOf": [
@@ -88107,6 +88118,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -88596,6 +88608,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -89419,6 +89435,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -89908,6 +89925,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -90697,6 +90718,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -91186,6 +91208,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -92226,6 +92252,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -92715,6 +92742,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -93473,6 +93504,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -93962,6 +93994,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -198965,6 +199001,7 @@
                             "refunds",
                             "refunded",
                             "reason",
+                            "paymentPending",
                             "acceptBy",
                             "readyBy",
                             "deliveredAt",
@@ -199451,6 +199488,10 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "acceptBy": {
                               "anyOf": [
@@ -200165,6 +200206,7 @@
                           "refunds",
                           "refunded",
                           "reason",
+                          "paymentPending",
                           "acceptBy",
                           "readyBy",
                           "deliveredAt",
@@ -200651,6 +200693,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "acceptBy": {
                             "anyOf": [
@@ -201473,6 +201519,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -201959,6 +202006,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -202657,6 +202708,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -203143,6 +203195,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -204005,6 +204061,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -204491,6 +204548,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -205189,6 +205250,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -205675,6 +205737,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -214087,6 +214153,7 @@
                             "canCancel",
                             "cancelUntil",
                             "payBy",
+                            "paymentPending",
                             "tickets",
                             "createdAt"
                           ],
@@ -214571,6 +214638,10 @@
                                 }
                               ],
                               "description": "Unpaid orders give their seats back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "tickets": {
                               "type": "array",
@@ -215209,6 +215280,7 @@
                           "canCancel",
                           "cancelUntil",
                           "payBy",
+                          "paymentPending",
                           "tickets",
                           "createdAt"
                         ],
@@ -215694,6 +215766,10 @@
                             ],
                             "description": "Unpaid orders give their seats back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "tickets": {
                             "type": "array",
                             "items": {
@@ -216032,6 +216108,7 @@
                         "canCancel",
                         "cancelUntil",
                         "payBy",
+                        "paymentPending",
                         "tickets",
                         "createdAt"
                       ],
@@ -216516,6 +216593,10 @@
                             }
                           ],
                           "description": "Unpaid orders give their seats back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "tickets": {
                           "type": "array",
@@ -216955,6 +217036,7 @@
                         "canCancel",
                         "cancelUntil",
                         "payBy",
+                        "paymentPending",
                         "tickets",
                         "createdAt"
                       ],
@@ -217439,6 +217521,10 @@
                             }
                           ],
                           "description": "Unpaid orders give their seats back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "tickets": {
                           "type": "array",
@@ -224062,6 +224148,7 @@
                           "canCancel",
                           "cancelUntil",
                           "payBy",
+                          "paymentPending",
                           "classes",
                           "attendance",
                           "certificate",
@@ -224534,6 +224621,10 @@
                             ],
                             "description": "Unpaid, the seat goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "classes": {
                             "type": "array",
                             "items": {
@@ -224962,6 +225053,7 @@
                         "canCancel",
                         "cancelUntil",
                         "payBy",
+                        "paymentPending",
                         "classes",
                         "attendance",
                         "certificate",
@@ -225433,6 +225525,10 @@
                             }
                           ],
                           "description": "Unpaid, the seat goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "classes": {
                           "type": "array",
@@ -225962,6 +226058,7 @@
                         "canCancel",
                         "cancelUntil",
                         "payBy",
+                        "paymentPending",
                         "classes",
                         "attendance",
                         "certificate",
@@ -226433,6 +226530,10 @@
                             }
                           ],
                           "description": "Unpaid, the seat goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "classes": {
                           "type": "array",
@@ -229184,6 +229285,7 @@
                             "canCancel",
                             "cancelUntil",
                             "payBy",
+                            "paymentPending",
                             "classes",
                             "attendance",
                             "certificate",
@@ -229655,6 +229757,10 @@
                                 }
                               ],
                               "description": "Unpaid, the seat goes back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "classes": {
                               "type": "array",
@@ -230143,6 +230249,7 @@
                             "canCancel",
                             "cancelUntil",
                             "payBy",
+                            "paymentPending",
                             "classes",
                             "attendance",
                             "certificate",
@@ -230614,6 +230721,10 @@
                                 }
                               ],
                               "description": "Unpaid, the seat goes back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "classes": {
                               "type": "array",
@@ -231804,6 +231915,7 @@
                           "staying",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "tenant",
                           "vendorShare",
@@ -232508,6 +232620,10 @@
                               }
                             ],
                             "description": "Unpaid, the beds go back after this"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "createdAt": {
                             "type": "string",
@@ -232730,6 +232846,7 @@
                           "staying",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "tenant",
                           "vendorShare",
@@ -233435,6 +233552,10 @@
                             ],
                             "description": "Unpaid, the beds go back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -233654,6 +233775,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "tenant",
                         "vendorShare",
@@ -234358,6 +234480,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -234566,6 +234692,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "tenant",
                         "vendorShare",
@@ -235270,6 +235397,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -235501,6 +235632,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "tenant",
                         "vendorShare",
@@ -236205,6 +236337,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -236435,6 +236571,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "tenant",
                         "vendorShare",
@@ -237139,6 +237276,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -243447,6 +243588,7 @@
                           "staying",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "canCancel",
                           "refundIfCancelled",
@@ -244150,6 +244292,10 @@
                             ],
                             "description": "Unpaid, the beds go back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -244441,6 +244587,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -245143,6 +245290,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -245553,6 +245704,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -246255,6 +246407,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -246557,6 +246713,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -247259,6 +247416,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -247537,6 +247698,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -248239,6 +248401,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -248538,6 +248704,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -249240,6 +249407,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -250201,6 +250372,7 @@
                             "staying",
                             "reason",
                             "payBy",
+                            "paymentPending",
                             "createdAt",
                             "canCancel",
                             "refundIfCancelled",
@@ -250903,6 +251075,10 @@
                                 }
                               ],
                               "description": "Unpaid, the beds go back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "createdAt": {
                               "type": "string",
@@ -253827,6 +254003,7 @@
                           "refunds",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "customer",
                           "vendorShare",
@@ -254426,6 +254603,10 @@
                             ],
                             "description": "Unpaid, the slots go back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -254579,6 +254760,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -255177,6 +255359,10 @@
                             }
                           ],
                           "description": "Unpaid, the slots go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -255352,6 +255538,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -255950,6 +256137,10 @@
                             }
                           ],
                           "description": "Unpaid, the slots go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -256129,6 +256320,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -256727,6 +256919,10 @@
                             }
                           ],
                           "description": "Unpaid, the slots go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -259054,6 +259250,7 @@
                           "refunds",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "canCancel"
                         ],
@@ -259651,6 +259848,10 @@
                             ],
                             "description": "Unpaid, the slots go back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -259898,6 +260099,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel"
                       ],
@@ -260494,6 +260696,10 @@
                             }
                           ],
                           "description": "Unpaid, the slots go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -260871,6 +261077,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel"
                       ],
@@ -261467,6 +261674,10 @@
                             }
                           ],
                           "description": "Unpaid, the slots go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -262262,6 +262473,7 @@
                             "refunds",
                             "reason",
                             "payBy",
+                            "paymentPending",
                             "createdAt",
                             "canCancel"
                           ],
@@ -262858,6 +263070,10 @@
                                 }
                               ],
                               "description": "Unpaid, the slots go back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "createdAt": {
                               "type": "string",
@@ -263963,6 +264179,7 @@
                           "note",
                           "timeline",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "deliveredAt",
@@ -264616,6 +264833,10 @@
                               }
                             ],
                             "description": "Unpaid: the checkout closes then"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -265562,6 +265783,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -266215,6 +266437,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -267200,6 +267426,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -267853,6 +268080,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -268809,6 +269040,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -269462,6 +269694,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -270675,6 +270911,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -271328,6 +271565,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -272260,6 +272501,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -272913,6 +273155,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -273884,6 +274130,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -274537,6 +274784,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -275488,6 +275739,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -276141,6 +276393,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -280384,6 +280640,7 @@
                           "note",
                           "timeline",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "deliveredAt",
@@ -281033,6 +281290,10 @@
                               }
                             ],
                             "description": "Unpaid: the checkout closes then"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -281889,6 +282150,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -282538,6 +282800,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -283512,6 +283778,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -284161,6 +284428,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -285086,6 +285357,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -285735,6 +286007,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -288309,6 +288585,7 @@
                             "note",
                             "timeline",
                             "payBy",
+                            "paymentPending",
                             "paidAt",
                             "acceptBy",
                             "deliveredAt",
@@ -288958,6 +289235,10 @@
                                 }
                               ],
                               "description": "Unpaid: the checkout closes then"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "paidAt": {
                               "anyOf": [
@@ -291432,6 +291713,7 @@
                           "note",
                           "timeline",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "deliveredAt",
@@ -292085,6 +292367,10 @@
                               }
                             ],
                             "description": "Unpaid: the checkout closes then"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -293031,6 +293317,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -293684,6 +293971,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -294669,6 +294960,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -295322,6 +295614,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -296278,6 +296574,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -296931,6 +297228,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -297898,6 +298199,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -298551,6 +298853,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -299764,6 +300070,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -300417,6 +300724,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -301349,6 +301660,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -302002,6 +302314,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -302973,6 +303289,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -303626,6 +303943,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -304577,6 +304898,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -305230,6 +305552,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -309102,6 +309428,7 @@
                           "note",
                           "timeline",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "deliveredAt",
@@ -309751,6 +310078,10 @@
                               }
                             ],
                             "description": "Unpaid: the checkout closes then"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -310607,6 +310938,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -311256,6 +311588,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -312230,6 +312566,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -312879,6 +313216,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -313804,6 +314145,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -314453,6 +314795,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -317074,6 +317420,7 @@
                             "note",
                             "timeline",
                             "payBy",
+                            "paymentPending",
                             "paidAt",
                             "acceptBy",
                             "deliveredAt",
@@ -317723,6 +318070,10 @@
                                 }
                               ],
                               "description": "Unpaid: the checkout closes then"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "paidAt": {
                               "anyOf": [
@@ -326057,6 +326408,7 @@
                           "share",
                           "refunds",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "acceptedAt",
@@ -326539,6 +326891,10 @@
                               }
                             ],
                             "description": "Unpaid, it is cancelled after this"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -327284,6 +327640,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -327766,6 +328123,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -328500,6 +328861,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -328982,6 +329344,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -329738,6 +330104,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -330220,6 +330587,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -330998,6 +331369,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -331480,6 +331852,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -332236,6 +332612,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -332718,6 +333095,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -336329,6 +336710,7 @@
                           "share",
                           "refunds",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "acceptedAt",
@@ -336811,6 +337193,10 @@
                               }
                             ],
                             "description": "Unpaid, it is cancelled after this"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -337557,6 +337943,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -338039,6 +338426,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -338903,6 +339294,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -339385,6 +339777,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -340143,6 +340539,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -340625,6 +341022,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -341381,6 +341782,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -341863,6 +342265,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -342619,6 +343025,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -343101,6 +343508,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -344315,6 +344726,7 @@
                             "share",
                             "refunds",
                             "payBy",
+                            "paymentPending",
                             "paidAt",
                             "acceptBy",
                             "acceptedAt",
@@ -344797,6 +345209,10 @@
                                 }
                               ],
                               "description": "Unpaid, it is cancelled after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "paidAt": {
                               "anyOf": [
@@ -345881,6 +346297,7 @@
                             "share",
                             "refunds",
                             "payBy",
+                            "paymentPending",
                             "paidAt",
                             "acceptBy",
                             "acceptedAt",
@@ -346363,6 +346780,10 @@
                                 }
                               ],
                               "description": "Unpaid, it is cancelled after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "paidAt": {
                               "anyOf": [
@@ -348432,6 +348853,7 @@
                           "arrival",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "customer",
                           "vendorShare",
@@ -348976,6 +349398,10 @@
                             ],
                             "description": "Unpaid, the time goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -349133,6 +349559,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -349676,6 +350103,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -349844,6 +350275,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -350387,6 +350819,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -350565,6 +351001,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -351108,6 +351545,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -353497,6 +353938,7 @@
                           "arrival",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "canCancel",
                           "refundIfCancelled"
@@ -354040,6 +354482,10 @@
                             ],
                             "description": "Unpaid, the time goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -354317,6 +354763,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled"
@@ -354859,6 +355306,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -355255,6 +355706,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled"
@@ -355797,6 +356249,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -356656,6 +357112,7 @@
                             "arrival",
                             "reason",
                             "payBy",
+                            "paymentPending",
                             "createdAt",
                             "canCancel",
                             "refundIfCancelled"
@@ -357198,6 +357655,10 @@
                                 }
                               ],
                               "description": "Unpaid, the time goes back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "createdAt": {
                               "type": "string",
@@ -359131,6 +359592,7 @@
                           "arrival",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "customer",
                           "vendorShare",
@@ -359675,6 +360137,10 @@
                             ],
                             "description": "Unpaid, the time goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -359832,6 +360298,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -360375,6 +360842,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -360543,6 +361014,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -361086,6 +361558,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -361264,6 +361740,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -361807,6 +362284,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -364196,6 +364677,7 @@
                           "arrival",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "canCancel",
                           "refundIfCancelled"
@@ -364739,6 +365221,10 @@
                             ],
                             "description": "Unpaid, the time goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -365016,6 +365502,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled"
@@ -365558,6 +366045,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -365954,6 +366445,7 @@
                         "arrival",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled"
@@ -366496,6 +366988,10 @@
                             }
                           ],
                           "description": "Unpaid, the time goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -367355,6 +367851,7 @@
                             "arrival",
                             "reason",
                             "payBy",
+                            "paymentPending",
                             "createdAt",
                             "canCancel",
                             "refundIfCancelled"
@@ -367897,6 +368394,10 @@
                                 }
                               ],
                               "description": "Unpaid, the time goes back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "createdAt": {
                               "type": "string",
@@ -370017,6 +370518,7 @@
                           "refunds",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "customer",
                           "vendorShare",
@@ -370696,6 +371198,10 @@
                             ],
                             "description": "Unpaid, the hall goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -370862,6 +371368,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -371540,6 +372047,10 @@
                             }
                           ],
                           "description": "Unpaid, the hall goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -371717,6 +372228,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -372395,6 +372907,10 @@
                             }
                           ],
                           "description": "Unpaid, the hall goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -372569,6 +373085,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -373247,6 +373764,10 @@
                             }
                           ],
                           "description": "Unpaid, the hall goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -376353,6 +376874,7 @@
                           "refunds",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "canCancel",
                           "canPayBalance",
@@ -377031,6 +377553,10 @@
                             ],
                             "description": "Unpaid, the hall goes back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -377316,6 +377842,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "canPayBalance",
@@ -377993,6 +378520,10 @@
                             }
                           ],
                           "description": "Unpaid, the hall goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -378510,6 +379041,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "canPayBalance",
@@ -379187,6 +379719,10 @@
                             }
                           ],
                           "description": "Unpaid, the hall goes back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -380619,6 +381155,7 @@
                             "refunds",
                             "reason",
                             "payBy",
+                            "paymentPending",
                             "createdAt",
                             "canCancel",
                             "canPayBalance",
@@ -381296,6 +381833,10 @@
                                 }
                               ],
                               "description": "Unpaid, the hall goes back after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "createdAt": {
                               "type": "string",
@@ -382923,6 +383464,7 @@
                           "refunds",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "customer",
                           "vendorShare",
@@ -383447,6 +383989,10 @@
                             ],
                             "description": "Unpaid, it is dropped after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -383613,6 +384159,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -384136,6 +384683,10 @@
                             }
                           ],
                           "description": "Unpaid, it is dropped after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -384954,6 +385505,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "customer",
                         "vendorShare",
@@ -385477,6 +386029,10 @@
                             }
                           ],
                           "description": "Unpaid, it is dropped after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -387999,6 +388555,7 @@
                           "refunds",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "canCancel",
                           "refundIfCancelled",
@@ -388522,6 +389079,10 @@
                             ],
                             "description": "Unpaid, it is dropped after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -388789,6 +389350,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -389311,6 +389873,10 @@
                             }
                           ],
                           "description": "Unpaid, it is dropped after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -389697,6 +390263,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -390219,6 +390786,10 @@
                             }
                           ],
                           "description": "Unpaid, it is dropped after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -390504,6 +391075,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -391026,6 +391598,10 @@
                             }
                           ],
                           "description": "Unpaid, it is dropped after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -391282,6 +391858,7 @@
                         "refunds",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "canCancel",
                         "refundIfCancelled",
@@ -391804,6 +392381,10 @@
                             }
                           ],
                           "description": "Unpaid, it is dropped after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -392729,6 +393310,7 @@
                             "refunds",
                             "reason",
                             "payBy",
+                            "paymentPending",
                             "createdAt",
                             "canCancel",
                             "refundIfCancelled",
@@ -393251,6 +393833,10 @@
                                 }
                               ],
                               "description": "Unpaid, it is dropped after this"
+                            },
+                            "paymentPending": {
+                              "type": "boolean",
+                              "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                             },
                             "createdAt": {
                               "type": "string",
@@ -394161,6 +394747,7 @@
                           "refunds",
                           "refunded",
                           "reason",
+                          "paymentPending",
                           "acceptBy",
                           "readyBy",
                           "deliveredAt",
@@ -394652,6 +395239,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "acceptBy": {
                             "anyOf": [
@@ -395801,6 +396392,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -396292,6 +396884,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -397492,6 +398088,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -397983,6 +398580,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -399149,6 +399750,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -399640,6 +400242,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -401057,6 +401663,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -401548,6 +402155,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -402684,6 +403295,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -403175,6 +403787,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -433263,6 +433879,7 @@
                           "refunds",
                           "refunded",
                           "reason",
+                          "paymentPending",
                           "acceptBy",
                           "readyBy",
                           "deliveredAt",
@@ -433754,6 +434371,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "acceptBy": {
                             "anyOf": [
@@ -434573,6 +435194,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -435064,6 +435686,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -435923,6 +436549,7 @@
                         "refunds",
                         "refunded",
                         "reason",
+                        "paymentPending",
                         "acceptBy",
                         "readyBy",
                         "deliveredAt",
@@ -436414,6 +437041,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "acceptBy": {
                           "anyOf": [
@@ -461213,6 +461844,7 @@
                           "staying",
                           "reason",
                           "payBy",
+                          "paymentPending",
                           "createdAt",
                           "tenant",
                           "vendorId",
@@ -461915,6 +462547,10 @@
                             ],
                             "description": "Unpaid, the beds go back after this"
                           },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -462130,6 +462766,7 @@
                         "staying",
                         "reason",
                         "payBy",
+                        "paymentPending",
                         "createdAt",
                         "tenant",
                         "vendorId",
@@ -462831,6 +463468,10 @@
                             }
                           ],
                           "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "createdAt": {
                           "type": "string",
@@ -466066,6 +466707,7 @@
                           "note",
                           "timeline",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "deliveredAt",
@@ -466722,6 +467364,10 @@
                               }
                             ],
                             "description": "Unpaid: the checkout closes then"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -467688,6 +468334,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -468344,6 +468991,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -469321,6 +469972,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -469977,6 +470629,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -470978,6 +471634,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -471634,6 +472291,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -474921,6 +475582,7 @@
                           "note",
                           "timeline",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "deliveredAt",
@@ -475577,6 +476239,10 @@
                               }
                             ],
                             "description": "Unpaid: the checkout closes then"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -476543,6 +477209,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -477199,6 +477866,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -478176,6 +478847,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -478832,6 +479504,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -479833,6 +480509,7 @@
                         "note",
                         "timeline",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "deliveredAt",
@@ -480489,6 +481166,10 @@
                             }
                           ],
                           "description": "Unpaid: the checkout closes then"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -484290,6 +484971,7 @@
                           "share",
                           "refunds",
                           "payBy",
+                          "paymentPending",
                           "paidAt",
                           "acceptBy",
                           "acceptedAt",
@@ -484772,6 +485454,10 @@
                               }
                             ],
                             "description": "Unpaid, it is cancelled after this"
+                          },
+                          "paymentPending": {
+                            "type": "boolean",
+                            "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                           },
                           "paidAt": {
                             "anyOf": [
@@ -485517,6 +486203,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -485999,6 +486686,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
@@ -486784,6 +487475,7 @@
                         "share",
                         "refunds",
                         "payBy",
+                        "paymentPending",
                         "paidAt",
                         "acceptBy",
                         "acceptedAt",
@@ -487266,6 +487958,10 @@
                             }
                           ],
                           "description": "Unpaid, it is cancelled after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
                         },
                         "paidAt": {
                           "anyOf": [
