@@ -21,8 +21,9 @@ import { beforeCourseEnd, verifiedReps } from "./institution-access.js";
 
 export const DEFAULT_CONSENT_SCOPE: readonly PassportConsentScope[] = ["profile", "academic_records"];
 
+/** What the student agreed to share. Only links from before consent scopes have none and get the default; an empty list grants nothing. */
 export function effectiveConsentScope(link: Pick<InstitutionStudentDoc, "consentScope">): PassportConsentScope[] {
-  return link.consentScope && link.consentScope.length > 0 ? [...link.consentScope] : [...DEFAULT_CONSENT_SCOPE];
+  return [...(link.consentScope ?? DEFAULT_CONSENT_SCOPE)];
 }
 
 export function assertCalendarDate(value: string, field: string): string {
@@ -510,7 +511,8 @@ export function parseConsentAndEnrollment(
     if (parsed.getTime() <= now.getTime()) throw new AppError("VALIDATION_FAILED", "consentExpiresAt must be in the future.");
     consentExpiresAt = parsed;
   }
-  const consentScope: PassportConsentScope[] = body.consentScope?.length ? [...body.consentScope] : [...DEFAULT_CONSENT_SCOPE];
+  if (body.consentScope?.length === 0) throw new AppError("VALIDATION_FAILED", "Choose at least one thing to share.");
+  const consentScope: PassportConsentScope[] = [...(body.consentScope ?? DEFAULT_CONSENT_SCOPE)];
   return { enrollmentStart, enrollmentEnd, consentScope, consentExpiresAt };
 }
 

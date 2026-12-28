@@ -436,6 +436,59 @@ describe("passport institutions (Part 3: Student checks, consent and leaving)", 
     expect(await students("?q=SECRET77")).toHaveLength(0);
   });
 
+  it("never reads an empty consent scope as permission, and lets a student restore or change consent on their active link", async () => {
+    const col = await setupCollege("Restore College");
+    const student = await signIn(stack);
+    const outsider = await signIn(stack);
+    const ref = student.userId.toHexString();
+    const consent = (body: object, token = student.token) => social("PUT", `/me/passport/institutions/${col.id}/consent`, token, body);
+    const read = () => social("GET", `/institutions/${col.id}/students/${ref}`, col.rep.token);
+    const link = () => stack.db.institutionStudents.findOne({ userId: student.userId });
+
+    expect((await social("POST", `/institutions/${col.id}/join`, student.token, { rollNo: "RST01", consentScope: [] })).statusCode).toBe(400);
+    const asked = await social("POST", `/institutions/${col.id}/join`, student.token, { rollNo: "RST01" });
+    expect(asked.statusCode).toBe(201);
+    // Not on a request that is still waiting, nor for anyone else.
+    expect((await consent({ consentScope: ["profile"] })).statusCode).toBe(404);
+    expect((await social("POST", `/institutions/${col.id}/requests/${asked.json().data.id}/approve`, col.rep.token)).statusCode).toBe(200);
+    expect((await consent({ consentScope: ["profile"] }, outsider.token)).statusCode).toBe(404);
+
+    // A stored empty list grants nothing.
+    await stack.db.institutionStudents.updateOne({ userId: student.userId }, { $set: { consentScope: [] } });
+    const empty = (await read()).json().data;
+    expect(empty.link).toMatchObject({ consentScope: [], rollNo: null });
+    expect(empty.consentedData).toEqual({ profile: null, academicRecordsCount: null, achievementsCount: null, reviewsCount: null });
+    expect((await social("GET", `/institutions/${col.id}/students?q=RST01`, col.rep.token)).json().data).toHaveLength(0);
+
+    // Withdrawn, then restored on the same link.
+    expect((await social("POST", `/me/passport/institutions/${col.id}/withdraw-consent`, student.token, {})).statusCode).toBe(200);
+    expect((await read()).statusCode).toBe(403);
+    expect((await consent({ consentScope: [] })).statusCode).toBe(400);
+    expect((await consent({})).statusCode).toBe(400);
+    expect((await read()).statusCode).toBe(403);
+    const before = (await link())!;
+    const restored = await consent({ consentScope: ["profile"] });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().data).toMatchObject({ id: before._id.toHexString(), status: "active", consentScope: ["profile"], consentWithdrawnAt: null, accessActive: true });
+    expect((await read()).json().data.consentedData.profile.rollNo).toBe("RST01");
+    expect(await stack.db.institutionStudents.countDocuments({ userId: student.userId })).toBe(1);
+    const audit = await stack.db.auditLogs.findOne({ action: "passport.institution.consent_restored" });
+    expect(audit?.diff).toMatchObject({ consentScope: { from: [], to: ["profile"] }, consentWithdrawnAt: { to: null } });
+
+    // Changed while live. An end that passed has to be chosen again.
+    expect((await consent({ consentScope: ["achievements"] })).statusCode).toBe(200);
+    expect((await read()).json().data.consentedData.profile).toBeNull();
+    expect(await stack.db.auditLogs.countDocuments({ action: "passport.institution.consent_changed" })).toBe(1);
+    await stack.db.institutionStudents.updateOne({ userId: student.userId }, { $set: { consentExpiresAt: new Date(Date.now() - 1000) } });
+    expect((await consent({ consentScope: ["profile"] })).statusCode).toBe(400);
+    expect((await consent({ consentScope: ["profile"], consentExpiresAt: new Date(Date.now() - 1000).toISOString() })).statusCode).toBe(400);
+    expect((await consent({ consentScope: ["profile"], consentExpiresAt: null })).json().data).toMatchObject({ consentExpiresAt: null, accessActive: true });
+
+    // Gone once the link has ended.
+    expect((await social("POST", `/me/passport/institutions/${col.id}/exit`, student.token, {})).statusCode).toBe(200);
+    expect((await consent({ consentScope: ["profile"] })).statusCode).toBe(404);
+  });
+
   it("auto-ends links at verified courseEndAt, supports verified extension before expiry, and keeps legacy links without courseEndAt working", async () => {
     const col = await setupCollege("Expiry & Legacy College");
     const expiring = await signIn(stack);

@@ -92,6 +92,7 @@ import {
   StudentLinkResult,
   StudentListQuery,
   StudentRequestPatch,
+  ConsentBody,
   WithdrawConsentBody,
   type Institution,
   type InstitutionCard,
@@ -1075,7 +1076,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
             consentWithdrawnAt: null,
             $and: [
               { $or: [{ consentExpiresAt: null }, { consentExpiresAt: { $gt: now } }] },
-              { $or: [{ consentScope: "profile" }, { consentScope: { $exists: false } }, { consentScope: { $size: 0 } }] },
+              { $or: [{ consentScope: "profile" }, { consentScope: { $exists: false } }] },
             ],
           },
         ],
@@ -1763,6 +1764,61 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         action: "passport.institution.consent_withdrawn",
         target: { type: "institution_student", id: after._id },
         diff: { consentWithdrawnAt: { from: null, to: now.toISOString() }, reason: { from: null, to: orNull(request.body?.reason) } },
+        ip: request.ip,
+      });
+      return ok(request, manageLinkView(after, cardView(institution), now));
+    },
+  );
+
+  app.put(
+    "/me/passport/institutions/:id/consent",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["social"],
+        summary: "Restore or change what your current college may see, without a new join request",
+        description:
+          "Replaces the consent on your own active link and takes effect at once, also after withdrawing it or letting it expire. " +
+          "At least one scope is needed; to share nothing, use withdraw-consent. Your enrollment and revenue sharing don't change. " +
+          "A link that has ended is NOT_FOUND or CONFLICT.",
+        params: InstitutionParams,
+        body: ConsentBody,
+        response: { 200: ManageInstitutionLinkResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const institution = await institutionOf(db(), idOf(request.params.id));
+      const now = new Date();
+      const raw = await db().institutionStudents.findOne({ institutionId: institution._id, userId: me, status: "active" });
+      if (!raw) throw new AppError("NOT_FOUND", "You don't have an active link to this institution.");
+      const link = await ensureLinkFresh(db(), raw, app.log, now);
+      if (link.status !== "active") throw new AppError("CONFLICT", "Your link to this institution has already ended.");
+
+      const { consentScope, consentExpiresAt } = request.body;
+      const expiresAt = consentExpiresAt === undefined ? (link.consentExpiresAt ?? null) : consentExpiresAt === null ? null : new Date(consentExpiresAt);
+      // An end the student chose is never dropped silently: once it has passed they pick a new one, or none.
+      if (expiresAt && !(expiresAt.getTime() > now.getTime())) {
+        throw new AppError("VALIDATION_FAILED", "consentExpiresAt must be in the future, or null for no end.");
+      }
+      const after = await db().institutionStudents.findOneAndUpdate(
+        { _id: link._id, userId: me, status: "active", updatedAt: link.updatedAt },
+        { $set: { consentScope: [...consentScope], consentGrantedAt: now, consentExpiresAt: expiresAt, consentWithdrawnAt: null, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+      if (!after) throw new AppError("CONFLICT", "This link just changed. Refresh and try again.");
+      const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "social" },
+        action: link.consentWithdrawnAt ? "passport.institution.consent_restored" : "passport.institution.consent_changed",
+        target: { type: "institution_student", id: after._id },
+        diff: {
+          consentScope: { from: effectiveConsentScope(link), to: effectiveConsentScope(after) },
+          consentExpiresAt: { from: iso(link.consentExpiresAt), to: iso(after.consentExpiresAt) },
+          consentWithdrawnAt: { from: iso(link.consentWithdrawnAt), to: null },
+        },
         ip: request.ip,
       });
       return ok(request, manageLinkView(after, cardView(institution), now));

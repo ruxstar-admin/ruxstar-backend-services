@@ -260,6 +260,13 @@ export const CourseEndPatch = Strict({
   reason: Type.String({ minLength: 5, maxLength: 300, description: "Why the enrollment end date is being set or extended" }),
 });
 
+export const ConsentBody = Strict({
+  consentScope: Type.Array(PassportConsentScope, { minItems: 1, maxItems: 4, uniqueItems: true, description: "Everything the college may see from now on; replaces the earlier choice" }),
+  consentExpiresAt: Type.Optional(
+    Nullable(DateTime, { description: "When this consent ends. Null for no end; left out, the current end stays, and is required again if it has passed" }),
+  ),
+});
+
 export const WithdrawConsentBody = Type.Optional(
   Type.Union([Strict({ reason: Type.Optional(Type.String({ maxLength: 300 })) }), Type.Null()]),
 );
