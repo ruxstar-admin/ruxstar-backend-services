@@ -495,6 +495,24 @@ describe("shop", () => {
     expect(asked.statusCode).toBe(200);
     expect(asked.json().data.return).toMatchObject({ status: "requested", tripPaidBy: "customer", tripFee: DELIVERY, amount: 49_900 - DELIVERY });
     expect((await call("POST", `/shop/orders/${order.id}/return`, customer.token, { reason: "other" })).json().error.message).toBe("You've asked for a return already.");
+    // Up to three photos of what arrived, for the customer, the shop and Ruxstar only.
+    const photosAt = `/shop/orders/${order.id}/return/photos`;
+    const send = (token: string, payload: Buffer = photo) => stack.app.inject({ method: "POST", url: `/v1${photosAt}`, headers: web(token, { "content-type": "image/jpeg", "idempotency-key": randomUUID() }), payload });
+    expect((await send(owner.token)).statusCode).toBe(404);
+    expect((await send(customer.token, Buffer.from("not a photo"))).statusCode).toBe(422);
+    const shots = await Promise.all([1, 2, 3, 4].map(() => send(customer.token)));
+    expect(shots.map((r) => r.statusCode).sort()).toEqual([200, 200, 200, 409]);
+    const seen = (await call("GET", photosAt, customer.token)).json().data;
+    expect(seen).toMatchObject({ canAdd: false });
+    expect(seen.photos).toHaveLength(3);
+    expect((await call("GET", `/shop/desk/orders/${order.id}/return/photos`, owner.token)).json().data.photos).toHaveLength(3);
+    expect((await call("GET", `/ruxstar/shop/orders/${order.id}/return/photos`, admin.token)).json().data.photos).toHaveLength(3);
+    const nosy = await person();
+    expect((await call("GET", photosAt, nosy.token)).statusCode).toBe(404);
+    expect((await call("GET", `/shop/desk/orders/${order.id}/return/photos`, nosy.token)).statusCode).toBeGreaterThanOrEqual(403);
+    const link = new URL(seen.photos[0].url);
+    expect((await stack.app.inject({ url: link.pathname + link.search })).headers["content-type"]).toBe("image/jpeg");
+    expect((await stack.app.inject({ url: link.pathname + link.search.replace(/t=[^&]+/, "t=wrong") })).statusCode).toBe(401);
     await stack.db.shopOrders.updateOne({ _id: new ObjectId(order.id) }, { $set: { releaseAt: new Date(Date.now() - 1000) } });
     expect((await sweep()).json()).toMatchObject({ shopReleases: 0 });
     expect((await call("GET", `/shop/desk/orders/${order.id}`, owner.token)).json().data).toMatchObject({ payout: "return" });

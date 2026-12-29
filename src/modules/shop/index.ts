@@ -43,6 +43,7 @@ import {
   type ShopOrder,
 } from "./contracts.js";
 import { shopDesk, type DeskTools } from "./desk.js";
+import { addReturnPhoto, RETURN_PHOTO_MAX_BYTES, RETURN_PHOTOS_MAX, returnPhotos, ReturnPhotos } from "./return-photos.js";
 import { cancelShopOrder, freshShop, orderProblem, placeShopOrder, priceCart, requestReturn, syncShopPayment, type By } from "./orders.js";
 import { moduleOfDoc, ofModule, say, shopSettings } from "./rules.js";
 import { addressOf, orderViews, productCard, productDetail, productProblem, productReviewable, setupView, shopReturnText, storeCard } from "./views.js";
@@ -377,6 +378,30 @@ export function shopRoutes(module: ShopModule, options: ShopRoutesOptions = {}):
         const o = await mine(request.auth!.userId, request.params.id);
         return ok(request, await one(await requestReturn(app, db(), o, byOf(request), request.body)));
       },
+    );
+
+    app.addContentTypeParser(/^image\//, { parseAs: "buffer", bodyLimit: RETURN_PHOTO_MAX_BYTES }, (_request, body, done) => done(null, body));
+    app.post(
+      "/orders/:id/return/photos",
+      {
+        preHandler: [requireAuth, idempotent],
+        config: { rateLimit: { max: 20, timeWindow: 60 * 60_000 } },
+        schema: {
+          tags,
+          summary: "Add a photo of what arrived to your return",
+          description: `Send a JPEG, PNG or WebP up to 8 MB as the body, with its Content-Type. Up to ${RETURN_PHOTOS_MAX} photos, while the return is open.`,
+          params: IdParams,
+          response: { 200: ReturnPhotos, ...Errors },
+          security,
+        },
+      },
+      async (request) => ok(request, returnPhotos(app, request, await addReturnPhoto(app, db(), await mine(request.auth!.userId, request.params.id), request.body))),
+    );
+
+    app.get(
+      "/orders/:id/return/photos",
+      { preHandler: requireAuth, schema: { tags, summary: "Your return's photos", params: IdParams, response: { 200: ReturnPhotos, ...Errors }, security } },
+      async (request) => ok(request, returnPhotos(app, request, await mine(request.auth!.userId, request.params.id))),
     );
 
     async function reviewable(request: FastifyRequest & { params: { id: string; productId: string } }) {

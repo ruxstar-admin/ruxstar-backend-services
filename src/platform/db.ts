@@ -3401,6 +3401,8 @@ export interface ShopReturnDoc {
   requestedAt: Date;
   decision: { by: ShopActor; actorId: ObjectId | null; note: string | null; at: Date } | null;
   receivedAt: Date | null;
+  /** What arrived, from the customer: up to 3, private like print problem photos. Missing on returns before 29 Dec 2026. */
+  photos?: { id: ObjectId; key: string; bytes: number }[];
 }
 
 /**

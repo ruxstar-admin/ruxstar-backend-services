@@ -32,6 +32,7 @@ import {
   type DeskOrder,
 } from "./contracts.js";
 import { cancelShopOrder, decideReturn, freshShop, markUnavailable, refundReturn, shopMove, type By } from "./orders.js";
+import { returnPhotos, ReturnPhotos } from "./return-photos.js";
 import { editProduct, setStock } from "./products.js";
 import { ofModule, permissionOf, say, shopSettings } from "./rules.js";
 import { assignShopTrip, cancelShopTrip, offerWhenPacked, shopDeliveryOptions } from "./trips.js";
@@ -339,6 +340,12 @@ export function shopDesk(module: ShopModule, extend?: (app: Parameters<FastifyPl
         if (request.body.decision === "reject" && !note) throw new AppError("VALIDATION_FAILED", "Say why you're turning it down.", [{ path: "body/note", message: "Needed to reject" }]);
         return ok(request, await one(await decideReturn(app, db(), o, byOf(request), request.body.decision, note)));
       },
+    );
+
+    app.get(
+      "/orders/:id/return/photos",
+      { preHandler: requireAuth, schema: { tags, summary: "The photos the customer sent with a return", params: IdParams, response: { 200: ReturnPhotos, ...Errors }, security } },
+      async (request) => ok(request, returnPhotos(app, request, await orderAccess(request, request.params.id, can("orders")))),
     );
 
     app.post(

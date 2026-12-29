@@ -33,6 +33,7 @@ import {
   UpdateBannedBody,
 } from "../shop/contracts.js";
 import { cancelShopOrder, decideReturn, freshShop, refundReturn, storeLink, type By } from "../shop/orders.js";
+import { returnPhotos, ReturnPhotos } from "../shop/return-photos.js";
 import { loadBanned } from "../shop/products.js";
 import { emptyGrocery, eventOf, moduleOfDoc, ofModule, say, shopSettings, type ShopSettings } from "../shop/rules.js";
 import { consoleOrderViews, setupView, storeCard, vendorProduct } from "../shop/views.js";
@@ -360,6 +361,12 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
         },
       },
       async (request) => ok(request, await oneOrder(await cancelShopOrder(app, db(), await order(request.params.id), byOf(request), request.body.reason.trim()))),
+    );
+
+    app.get(
+      at("/orders/:id/return/photos"),
+      { preHandler: requireRuxstar("orders.view"), schema: { tags: ["ruxstar"], summary: "The photos the customer sent with a return", params: IdParams, response: { 200: ReturnPhotos, ...Errors }, security } },
+      async (request) => ok(request, returnPhotos(app, request, await order(request.params.id))),
     );
 
     app.post(
