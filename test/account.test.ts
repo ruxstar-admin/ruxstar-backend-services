@@ -521,6 +521,8 @@ describe("profile and sessions", () => {
     expect((await register(one)).statusCode).toBe(200);
     expect((await register(two)).statusCode).toBe(200);
     expect(await stack.db.sessions.countDocuments({ pushToken: "fcm-token-1" })).toBe(1);
+    // An older build sends no `fullScreenOffers`, so its offers stay ordinary notifications.
+    expect((await stack.db.sessions.findOne({ pushToken: "fcm-token-1" }))!.fullScreenOffers).toBe(false);
   });
 });
 

@@ -220,7 +220,10 @@ export const Session = Strict({
 export const SessionList = ListEnvelope(Session);
 export const SessionParams = Strict({ id: ObjectIdString });
 
-export const DeviceBody = Strict({ pushToken: Type.String({ minLength: 1, maxLength: 500 }) });
+export const DeviceBody = Strict({
+  pushToken: Type.String({ minLength: 1, maxLength: 500 }),
+  fullScreenOffers: Type.Optional(Type.Boolean({ description: "Ruxstar Delivery on Android: this build shows new offers over the whole screen itself" })),
+});
 
 // What a customer paid.
 

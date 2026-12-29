@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakePayouts } from "../src/adapters/payouts.js";
 import { DEFAULT_RIDER_RATE, rateFor, roadKm } from "../src/modules/delivery/rates.js";
 import { stamp } from "../src/platform/db.js";
@@ -728,6 +728,38 @@ describe("delivery", () => {
     const stranger = await person();
     expect((await stack.app.inject({ method: "PUT", url: "/v1/delivery/emergency-contact", headers: web(stranger.token), payload: { contact: null } })).json().error.code).toBe("KYC_REQUIRED");
   });
+
+  it("moves an online rider to the city they are in now, and tells Firebase phones apart by what they can show", async () => {
+    const rider = await partner("Meena");
+    const online = (body: object) => call("POST", "/delivery/online", rider.token, body);
+    const here = async (lat: number) => expect((await call("POST", "/delivery/here", rider.token, { point: { lat, lng: SHOP_POINT.lng } })).statusCode).toBe(200);
+    const state = async () => (await stack.db.riderStates.findOne({ _id: rider.userId }))!;
+    const cityAt = vi.spyOn(stack.app.geocoder, "cityAt").mockResolvedValue("Vijayawada");
+    try {
+      await online({ online: true, point: { lat: 16.5, lng: SHOP_POINT.lng } });
+      expect((await state()).city).toBe("vijayawada");
+      cityAt.mockClear().mockResolvedValue("Hyderabad");
+      await here(16.505);
+      expect(cityAt).not.toHaveBeenCalled();
+      expect((await state()).city).toBe("vijayawada");
+      // Not found just now: the last city stays, and the next report tries again.
+      cityAt.mockRejectedValueOnce(new Error("down"));
+      await here(SHOP_POINT.lat);
+      expect(await state()).toMatchObject({ city: "vijayawada", point: { lat: SHOP_POINT.lat } });
+      await here(SHOP_POINT.lat);
+      expect((await state()).city).toBe("hyderabad");
+      cityAt.mockClear();
+      await online({ online: false });
+      await here(16.5);
+      expect(cityAt).not.toHaveBeenCalled();
+      expect(await state()).toMatchObject({ online: false, city: "hyderabad", point: { lat: SHOP_POINT.lat } });
+    } finally {
+      cityAt.mockRestore();
+    }
+    const registered = await call("POST", "/account/devices", rider.token, { pushToken: "abc:meena", fullScreenOffers: true });
+    expect(registered.statusCode).toBe(200);
+    expect((await stack.db.sessions.findOne({ pushToken: "abc:meena" }))!.fullScreenOffers).toBe(true);
+  }, 120_000);
 
   it("offers to the five nearest free riders first, then to everyone, and rings their Ruxstar Delivery app", async () => {
     const owner = await person({ vendor: true, verified: true });

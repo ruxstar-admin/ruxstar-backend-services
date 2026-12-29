@@ -40,6 +40,16 @@ it("rings Android phones through Firebase and iPhones through Expo, once each", 
   const expo = calls.filter((c) => c.url.includes("exp.host"));
   expect(expo.map((c) => c.body.map((m: { to: string }) => m.to))).toEqual([["ExponentPushToken[iphone]"]]);
 
+  // A build that draws offers itself gets no ready-made notification, or the phone would show both.
+  await riders.send([{ ...offer("abc:full"), fullScreen: true }, { ...offer("abc:update"), urgent: false, fullScreen: true }]);
+  const [full, update] = calls.filter((c) => c.url.includes("fcm.googleapis.com")).slice(1).map((c) => c.body.message);
+  expect(full).toEqual({
+    token: "abc:full",
+    data: { title: "New delivery offer", message: "Earn ₹40", body: '{"screen":"delivery_offers"}', alert: "offer", channelId: "offers" },
+    android: { priority: "HIGH", ttl: "600s" },
+  });
+  expect(update.notification).toEqual({ title: "New delivery offer", body: "Earn ₹40" });
+
   // The Google token is kept until it is about to run out.
   await riders.send([offer("abc:android")]);
   expect(calls.filter((c) => c.url.includes("metadata"))).toHaveLength(2);

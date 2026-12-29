@@ -30,16 +30,17 @@ export function pushTo(userIds: ObjectId[], push: Push): Promise<void> {
       const sessions = await db.sessions
         .find(
           { userId: { $in: userIds }, client: forRiders ? { $in: ["app", "delivery"] } : "app", revokedAt: null, expiresAt: { $gt: now }, pushToken: { $type: "string" } },
-          { projection: { pushToken: 1, client: 1 } },
+          { projection: { pushToken: 1, client: 1, fullScreenOffers: 1 } },
         )
         .toArray();
       const { urgent, ...plain } = push;
       const to = (client: "app" | "delivery") => [...new Set(sessions.filter((s) => s.client === client).map((s) => s.pushToken!))];
+      const drawsOffers = new Set(sessions.filter((s) => s.fullScreenOffers).map((s) => s.pushToken!));
       const [phones, riderPhones] = [to("app"), to("delivery")];
       const gone = (
         await Promise.all([
           phones.length ? sender.send(phones.map((t) => ({ to: t, ...plain }))) : [],
-          riderPhones.length ? riders.send(riderPhones.map((t) => ({ to: t, ...plain, ...(urgent ? { urgent } : {}) }))) : [],
+          riderPhones.length ? riders.send(riderPhones.map((t) => ({ to: t, ...plain, ...(urgent ? { urgent, ...(drawsOffers.has(t) ? { fullScreen: true } : {}) } : {}) }))) : [],
         ])
       ).flat();
       if (gone.length) await db.sessions.updateMany({ pushToken: { $in: gone } }, { $set: { pushToken: null, updatedAt: now } });

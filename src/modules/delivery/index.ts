@@ -36,7 +36,7 @@ import {
   HereBody,
 } from "./contracts.js";
 import { heldRiderPay, releaseRiderPayFor, riderPayHeld } from "./pay.js";
-import { deliveryRules } from "./rates.js";
+import { deliveryRules, roadKm } from "./rates.js";
 import { tripRoute, usable } from "./routing.js";
 import { openOffers } from "./offers.js";
 import { acceptJob, addProof, deliver, jobFor, jobView, kindOf, mustHave, offersFor, passJob, pickUp, riderCancel, riderProfile } from "./trips.js";
@@ -47,6 +47,8 @@ const ACTIVE: DeliveryJobDoc["status"][] = ["accepted", "picked_up"];
 const PAST: DeliveryJobDoc["status"][] = ["delivered", "cancelled"];
 /** The Ruxstar support team's number for riders, for the emergency button in the Ruxstar Delivery app. */
 const RIDER_SUPPORT_PHONE = "9550044918";
+/** A rider this far by road from where their city was looked up may be in another one. */
+const NEW_CITY_KM = 5;
 const IST_MS = 5.5 * 60 * 60_000;
 
 /** Midnight in India, as a moment, `daysBack` days ago. */
@@ -143,7 +145,7 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
         if (!place) throw new AppError("VALIDATION_FAILED", "Share your location, or type the city you are in.", [{ path: "body/city", message: "Needed to go online" }]);
         await db().riderStates.updateOne(
           { _id: riderId },
-          { $set: { online: true, city: place.toLowerCase(), point: point ?? null, updatedAt: now } },
+          { $set: { online: true, city: place.toLowerCase(), point: point ?? null, cityPoint: point ?? null, updatedAt: now } },
           { upsert: true },
         );
       }
@@ -182,14 +184,21 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["delivery"],
         summary: "Where you are now, so the nearest offers reach you first",
-        description: "Sent by the app while it is open and you are online, about once a minute. Ignored while you are offline.",
+        description: "Sent by the app while it is open and you are online, about once a minute. Moves you to the city you are in now. Ignored while you are offline.",
         body: HereBody,
         response: { 200: Envelope(Strict({ done: Type.Literal(true) })), ...Errors },
         security,
       },
     },
     async (request) => {
-      await db().riderStates.updateOne({ _id: request.auth!.userId, online: true }, { $set: { point: request.body.point, updatedAt: new Date() } });
+      const mine = { _id: request.auth!.userId, online: true };
+      const { point } = request.body;
+      const state = await db().riderStates.findOne(mine, { projection: { cityPoint: 1 } });
+      if (!state) return ok(request, { done: true as const });
+      const away = roadKm(state.cityPoint, point);
+      // A city that can't be found now keeps the last one, and is tried again next time.
+      const city = away === null || away > NEW_CITY_KM ? await app.geocoder.cityAt(point.lat, point.lng).catch(() => null) : null;
+      await db().riderStates.updateOne(mine, { $set: { point, ...(city ? { city: city.toLowerCase(), cityPoint: point } : {}), updatedAt: new Date() } });
       return ok(request, { done: true as const });
     },
   );

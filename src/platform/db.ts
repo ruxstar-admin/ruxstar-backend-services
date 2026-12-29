@@ -1255,6 +1255,8 @@ export interface SessionDoc extends Stamped {
   prevRefreshTokenHash?: string | null;
   rotatedAt?: Date | null;
   pushToken?: string | null;
+  /** The rider app on this phone draws new offers itself, over the whole screen. */
+  fullScreenOffers?: boolean;
   appVersion?: string | null;
   lastSeenAt?: Date;
   expiresAt: Date;
@@ -1892,6 +1894,8 @@ export interface RiderStateDoc {
   /** Lower case. */
   city: string | null;
   point: { lat: number; lng: number } | null;
+  /** Where `city` was last looked up, so it is looked up again only once the rider is well away from there. */
+  cityPoint?: { lat: number; lng: number } | null;
   updatedAt: Date;
 }
 

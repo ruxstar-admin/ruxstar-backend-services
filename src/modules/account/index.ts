@@ -1026,12 +1026,12 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
       const db = requireDatabase(app.db);
       const auth = request.auth!;
       const now = new Date();
-      const { pushToken } = request.body;
+      const { pushToken, fullScreenOffers = false } = request.body;
       await db.sessions.updateMany(
         { pushToken, _id: { $ne: auth.sessionId } },
         { $set: { pushToken: null, updatedAt: now } },
       );
-      await db.sessions.updateOne({ _id: auth.sessionId }, { $set: { pushToken, updatedAt: now } });
+      await db.sessions.updateOne({ _id: auth.sessionId }, { $set: { pushToken, fullScreenOffers, updatedAt: now } });
       return ok(request, { done: true as const });
     },
   );

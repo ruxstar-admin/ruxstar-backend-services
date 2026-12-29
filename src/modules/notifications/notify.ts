@@ -18,12 +18,12 @@ export const clip = (text: string, max = 80) => (text.length > max ? `${text.sli
 /** Saves a notification for the notifications screen and sends it to the person's phones too. */
 export async function save(db: Database, doc: NotificationDoc): Promise<void> {
   await db.notifications.insertOne(doc);
-  announce(doc);
+  void announce(doc);
 }
 
 /** The phone notification for one on the notifications screen; tapping it opens what `link` points at. */
-function announce(doc: Pick<NotificationDoc, "_id" | "userId" | "title" | "body" | "link"> & { type?: NotificationDoc["type"] }): void {
-  void pushTo([doc.userId], {
+function announce(doc: Pick<NotificationDoc, "_id" | "userId" | "title" | "body" | "link"> & { type?: NotificationDoc["type"] }): Promise<void> {
+  return pushTo([doc.userId], {
     title: doc.title,
     body: doc.body,
     data: { notificationId: doc._id.toHexString(), screen: doc.link.screen, id: doc.link.id },
@@ -52,7 +52,7 @@ export async function notifyPostEvent(db: Database, log: FastifyBaseLogger, even
         { $setOnInsert: { _id, title, body, "link.screen": "post", readAt: null, createdAt: now } },
         { upsert: true },
       );
-      if (res.upsertedCount) announce({ _id, userId: event.to, title, body, link });
+      if (res.upsertedCount) void announce({ _id, userId: event.to, title, body, link });
       return;
     }
     await save(db, {
@@ -84,7 +84,7 @@ export async function notifyFollow(db: Database, log: FastifyBaseLogger, event: 
       { $setOnInsert: { _id, title, body, link, readAt: null, createdAt: new Date() } },
       { upsert: true },
     );
-    if (res.upsertedCount) announce({ _id, userId: event.to, title, body, link });
+    if (res.upsertedCount) void announce({ _id, userId: event.to, title, body, link });
   } catch (err) {
     log.warn({ err: (err as Error).message, type: "user.followed" }, "Notification not saved");
   }
@@ -309,7 +309,8 @@ export async function notifyRider(
   }));
   try {
     await db.notifications.insertMany(docs);
-    for (const doc of docs) announce(doc);
+    // Waited for: the server may be paused once the request has answered, and an offer is only open for minutes.
+    await Promise.all(docs.map(announce));
   } catch (err) {
     log.warn({ err: (err as Error).message, type: event.type }, "Notification not saved");
   }
@@ -336,7 +337,7 @@ export async function notifyEvent(
   }));
   try {
     await db.notifications.insertMany(docs);
-    for (const doc of docs) announce(doc);
+    for (const doc of docs) void announce(doc);
   } catch (err) {
     log.warn({ err: (err as Error).message, type: event.type }, "Notification not saved");
   }
@@ -424,7 +425,7 @@ export async function notifyRecordIssuedOnce(
       { upsert: true },
     );
     if (res.upsertedCount) {
-      announce({ _id, userId: event.userId, title, body, link });
+      void announce({ _id, userId: event.userId, title, body, link });
       return true;
     }
     return false;
@@ -459,7 +460,7 @@ async function notifyEach(db: Database, log: FastifyBaseLogger, event: Each<Noti
   }));
   try {
     await db.notifications.insertMany(docs);
-    for (const doc of docs) announce(doc);
+    for (const doc of docs) void announce(doc);
   } catch (err) {
     log.warn({ err: (err as Error).message, type: event.type }, "Notification not saved");
   }

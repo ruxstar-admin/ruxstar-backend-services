@@ -9,6 +9,8 @@ export interface PushMessage {
   data: Record<string, string>;
   /** Rings until noticed: a new delivery offer. Only the rider app uses it. */
   urgent?: boolean;
+  /** With `urgent`: the app on this phone draws the alert itself, over the whole screen. */
+  fullScreen?: boolean;
 }
 
 export interface PushSender {
@@ -173,7 +175,9 @@ class FirebasePush implements PushSender {
     return this.access;
   }
 
-  private async post(url: string, token: string, { to, title, body, data, urgent }: PushMessage): Promise<string[]> {
+  private async post(url: string, token: string, { to, title, body, data, urgent, fullScreen }: PushMessage): Promise<string[]> {
+    // Without a `notification` Android shows nothing by itself and wakes the app's own alert instead.
+    const own = urgent && fullScreen;
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -181,12 +185,12 @@ class FirebasePush implements PushSender {
         body: JSON.stringify({
           message: {
             token: to,
-            notification: { title, body },
-            data: { title, message: body, body: JSON.stringify(data) },
+            ...(own ? {} : { notification: { title, body } }),
+            data: { title, message: body, body: JSON.stringify(data), ...(own ? { alert: "offer", channelId: "offers" } : {}) },
             android: {
               priority: "HIGH",
               ...(urgent ? { ttl: "600s" } : {}),
-              notification: urgent ? { channel_id: "offers", sound: "offer" } : { channel_id: "default", sound: "default" },
+              ...(own ? {} : { notification: urgent ? { channel_id: "offers", sound: "offer" } : { channel_id: "default", sound: "default" } }),
             },
           },
         }),

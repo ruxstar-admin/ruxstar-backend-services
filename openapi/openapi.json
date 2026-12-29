@@ -9466,6 +9466,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 500
+                  },
+                  "fullScreenOffers": {
+                    "type": "boolean",
+                    "description": "Ruxstar Delivery on Android: this build shows new offers over the whole screen itself"
                   }
                 },
                 "additionalProperties": false
@@ -433759,7 +433763,7 @@
         "tags": [
           "delivery"
         ],
-        "description": "Sent by the app while it is open and you are online, about once a minute. Ignored while you are offline.",
+        "description": "Sent by the app while it is open and you are online, about once a minute. Moves you to the city you are in now. Ignored while you are offline.",
         "requestBody": {
           "required": true,
           "content": {
