@@ -122,6 +122,39 @@ describe("print shops for customers", () => {
     expect(await ids("?q=(")).toEqual([]);
   });
 
+  it("picks the nearest open shop that prints a product, and never your own", async () => {
+    const owner = await vendor();
+    const tees = { products: ["tshirts"], serveAll: true, prices: [{ product: "tshirts", basePrice: 29_900 }] };
+    const place = (id: string, lat: number, more: object = {}) => stack.db.businesses.updateOne({ _id: new ObjectId(id) }, { $set: { "location.point": { lat, lng: 78.39 }, ...more } });
+    const [near, middle, far, papers] = [
+      await shop(owner, "Near Tees", tees),
+      await shop(owner, "Middle Tees", tees),
+      await shop(owner, "Far Tees", tees),
+      await shop(owner, "Papers Only", { products: ["documents"], serveAll: true, prices: [{ product: "documents", bw: 200 }] }),
+    ];
+    await Promise.all([place(near, 17.46), place(middle, 17.5), place(far, 18.4), place(papers, 17.45)]);
+    const nearest = async (token = customer.token, query = "product=tshirts&lat=17.45&lng=78.39") => {
+      const res = await call("GET", `/pod/shops/nearest?${query}`, token);
+      expect(res.statusCode).toBe(200);
+      return res.json().data;
+    };
+
+    expect(await nearest()).toMatchObject({ shop: { id: near, name: "Near Tees" }, km: 2 });
+    expect((await stack.app.inject({ method: "GET", url: "/v1/pod/shops/nearest?product=tshirts&lat=17.45&lng=78.39", headers: { "x-client": "web" } })).json().data.shop.id).toBe(near);
+    // A closed shop can't take the order, so the next one gets it.
+    await call("POST", `/vendor/businesses/${near}/close`, owner.token);
+    expect((await nearest()).shop.id).toBe(middle);
+    // One that relies on Ruxstar riders while they are switched off can't deliver, unless it offers pickup.
+    await place(middle, 17.5, { "pod.ownDelivery": false });
+    expect(await nearest()).toBeNull();
+    await place(middle, 17.5, { "pod.ownDelivery": false, "pod.pickup": true });
+    expect((await nearest()).shop.id).toBe(middle);
+    expect(await nearest(owner.token)).toBeNull();
+    // The far shop is over 30 km away, and nobody here prints stickers.
+    expect(await nearest(customer.token, "product=stickers&lat=17.45&lng=78.39")).toBeNull();
+    expect((await call("GET", "/pod/shops/nearest?product=tshirts&lat=17.45", customer.token)).statusCode).toBe(400);
+  });
+
   it("searches what shops print and where they are, with shops in your city first", async () => {
     const owner = await vendor();
     const cards = await shop(owner, "Sri Prints", { products: ["business_cards"], serveAll: true, prices: [{ product: "business_cards", basePrice: 300 }] });

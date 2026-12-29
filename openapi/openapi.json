@@ -212664,6 +212664,373 @@
         }
       }
     },
+    "/v1/pod/shops/nearest": {
+      "get": {
+        "summary": "The nearest open print shop that makes a product",
+        "tags": [
+          "pod"
+        ],
+        "description": "For a customer who lets Ruxstar pick. No sign-in needed. Open shops within 30 km that can deliver now or offer pickup; at the same distance the better rated one. Never your own shop. Whether it reaches an address is still checked when ordering.",
+        "parameters": [
+          {
+            "schema": {
+              "enum": [
+                "tshirts",
+                "hoodies",
+                "jerseys",
+                "business_cards",
+                "posters",
+                "flex_banners",
+                "stickers",
+                "invitations",
+                "photo_prints",
+                "documents"
+              ]
+            },
+            "in": "query",
+            "name": "product",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "in": "query",
+            "name": "lat",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "in": "query",
+            "name": "lng",
+            "required": true
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "shop",
+                            "km"
+                          ],
+                          "properties": {
+                            "shop": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "type",
+                                "typeLabel",
+                                "cover",
+                                "area",
+                                "city",
+                                "state",
+                                "open",
+                                "deliversEverywhere",
+                                "fromPrice",
+                                "fromUnit",
+                                "turnaroundDays",
+                                "products",
+                                "rating"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "print_shop",
+                                    "concert",
+                                    "sports_event",
+                                    "meetup",
+                                    "coaching",
+                                    "pg",
+                                    "hostel",
+                                    "coliving",
+                                    "turf",
+                                    "sports_complex",
+                                    "court",
+                                    "clothing",
+                                    "electronics",
+                                    "grocery",
+                                    "gifts",
+                                    "bakery",
+                                    "general_store",
+                                    "supermarket",
+                                    "kirana",
+                                    "fruits_vegetables",
+                                    "dairy",
+                                    "freelancer",
+                                    "salon",
+                                    "spa",
+                                    "barber",
+                                    "beauty_parlour",
+                                    "clinic",
+                                    "dental",
+                                    "hospital",
+                                    "diagnostic",
+                                    "function_hall",
+                                    "banquet_hall",
+                                    "convention_centre",
+                                    "party_hall",
+                                    "gym",
+                                    "fitness_studio"
+                                  ],
+                                  "description": "Belongs to one module; GET /v1/vendor/catalog lists them"
+                                },
+                                "typeLabel": {
+                                  "type": "string"
+                                },
+                                "cover": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "url",
+                                        "width",
+                                        "height",
+                                        "smaller"
+                                      ],
+                                      "properties": {
+                                        "url": {
+                                          "type": "string"
+                                        },
+                                        "width": {
+                                          "type": "integer"
+                                        },
+                                        "height": {
+                                          "type": "integer"
+                                        },
+                                        "smaller": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "url",
+                                              "width",
+                                              "height"
+                                            ],
+                                            "properties": {
+                                              "url": {
+                                                "type": "string"
+                                              },
+                                              "width": {
+                                                "type": "integer"
+                                              },
+                                              "height": {
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "description": "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed."
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "area": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "city": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "open": {
+                                  "type": "boolean",
+                                  "description": "Taking orders now"
+                                },
+                                "deliversEverywhere": {
+                                  "type": "boolean"
+                                },
+                                "fromPrice": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Amount in paise"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "fromUnit": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "page"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "turnaroundDays": {
+                                  "type": "integer",
+                                  "description": "Usual days to get an order ready; 0 is the same day"
+                                },
+                                "products": {
+                                  "type": "array",
+                                  "items": {
+                                    "enum": [
+                                      "tshirts",
+                                      "hoodies",
+                                      "jerseys",
+                                      "business_cards",
+                                      "posters",
+                                      "flex_banners",
+                                      "stickers",
+                                      "invitations",
+                                      "photo_prints",
+                                      "documents"
+                                    ]
+                                  }
+                                },
+                                "rating": {
+                                  "type": "object",
+                                  "required": [
+                                    "average",
+                                    "count"
+                                  ],
+                                  "properties": {
+                                    "average": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 5
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "To one decimal; null until there are 3 reviews"
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "description": "Live reviews"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "km": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "description": "About how far by road, in whole km"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Null when no open shop nearby prints it"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/pod/shops/{id}": {
       "get": {
         "summary": "One print shop: photos, products and prices",

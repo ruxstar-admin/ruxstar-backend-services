@@ -81,6 +81,16 @@ export const Shop = Strict({
 export type Shop = Static<typeof Shop>;
 
 export const ShopList = ListEnvelope(ShopCard);
+export const NearestQuery = Strict({
+  product: PodProductId,
+  lat: Type.Number({ minimum: -90, maximum: 90 }),
+  lng: Type.Number({ minimum: -180, maximum: 180 }),
+});
+export const NearestOne = Envelope(
+  Nullable(Strict({ shop: ShopCard, km: Type.Integer({ minimum: 1, description: "About how far by road, in whole km" }) }), {
+    description: "Null when no open shop nearby prints it",
+  }),
+);
 export const ShopOne = Envelope(Shop);
 export const ShopParams = Strict({ id: ObjectIdString });
 export const ShopsQuery = Strict({
