@@ -331,8 +331,8 @@ export const shopRefundable = (order: PodOrderDoc) => Math.max(0, shopShareLeft(
 export const unreleased = (order: PodOrderDoc) =>
   !order.releasedAt && (IN_HAND.includes(order.status) || (order.status === "delivered" && !!order.releaseAt));
 
-/** Why the shop can't open the order's files any more, or null while it can. */
-export function filesGone(order: PodOrderDoc, now = Date.now()): string | null {
+/** Why nobody can open the order's files any more, or null while the customer and the shop can. */
+export function filesGone(order: Pick<PodOrderDoc, "status" | "deliveredAt">, now = Date.now()): string | null {
   if (["rejected", "cancelled", "refunded"].includes(order.status)) return "This order was closed, so its files are gone.";
   if (order.status === "delivered" && order.deliveredAt && now > order.deliveredAt.getTime() + FILES_KEPT_MS) {
     return "Files are kept for 30 days after delivery, so this order's are gone.";
@@ -689,7 +689,7 @@ const latePrint = (app: FastifyInstance, db: Database, order: PodOrderDoc) =>
     confirm: async (answer) => {
       const back = await revive(db, db.podOrders, order, answer, async (session) => {
         // Its files are deleted a while after it closes.
-        if (Date.now() - order.updatedAt.getTime() > DAY_MS || !(await isModuleLive(db, "pod"))) return false;
+        if (order.filesPurgedAt || Date.now() - order.updatedAt.getTime() > DAY_MS || !(await isModuleLive(db, "pod"))) return false;
         return !!(await db.businesses.findOne({ ...visibleShops, _id: order.shopId }, { session, projection: { _id: 1 } }));
       });
       return back && moveOrder(app, db, back, "placed", { kind: "system", actor: { id: null, kind: "system" } }, { paymentId: answer.paymentId });

@@ -825,4 +825,71 @@ describe("print orders", () => {
     const { order } = await placed(await vendor(), shopId);
     expect(await paysLate(stack, "pod", order.id)).toEqual({ expired: "cancelled", status: "placed", refunds: 0, txns: 1 });
   });
+
+  it("stops opening files once they expire, then deletes them, and leaves every file still needed", async () => {
+    const DAY = 24 * HOUR;
+    const { owner, customer, order } = await inHand("delivered");
+    const _id = new ObjectId(order.id);
+    const { id: fileId, key } = await stack.db.podOrders.findOne({ _id }).then((o) => ({ id: o!.files[0]!.id.toHexString(), key: o!.files[0]!.key }));
+    const saved = () => stack.printFiles.objects.has(key);
+    const swept = async () => (await sweep()).json().printFiles as { abandoned: number; purged: number };
+    const href = new URL((await call("GET", `/pod/orders/${order.id}/files/${fileId}`, customer.token)).json().data.url);
+    const open = () => stack.app.inject({ method: "GET", url: href.pathname + href.search });
+
+    // The customer and the shop can open it; another shop and another customer can't.
+    expect((await open()).statusCode).toBe(200);
+    expect((await call("GET", `/vendor/orders/${order.id}/files/${fileId}`, owner.token)).statusCode).toBe(200);
+    const otherShop = await vendor();
+    await teeShop(otherShop);
+    expect((await call("GET", `/vendor/orders/${order.id}/files/${fileId}`, otherShop.token)).statusCode).toBe(404);
+    expect((await call("GET", `/pod/orders/${order.id}/files/${fileId}`, (await signIn(stack)).token)).statusCode).toBe(404);
+
+    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 29 * DAY) } });
+    await swept();
+    expect(saved()).toBe(true);
+    expect((await open()).statusCode).toBe(200);
+
+    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 31 * DAY), "problem.status": "open" } });
+    const gone = "Files are kept for 30 days after delivery, so this order's are gone.";
+    expect((await open()).json().error.message).toBe(gone);
+    for (const [path, token] of [["/pod/orders", customer.token], ["/vendor/orders", owner.token]] as const) {
+      expect((await call("GET", `${path}/${order.id}/files/${fileId}`, token)).json().error.message).toBe(gone);
+    }
+    await swept();
+    expect(saved()).toBe(true);
+    await stack.db.podOrders.updateOne({ _id }, { $unset: { problem: "" } });
+    expect((await swept()).purged).toBeGreaterThanOrEqual(1);
+    expect(saved()).toBe(false);
+    expect((await swept()).purged).toBe(0);
+  });
+
+  it("keeps a closed order's files for two days in case it is paid late, and removes uploads nobody ordered", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const { order } = await placed(customer, shopId);
+    const _id = new ObjectId(order.id);
+    await call("POST", `/pod/orders/${order.id}/cancel`, customer.token);
+    const { key } = (await stack.db.podOrders.findOne({ _id }))!.files[0]!;
+    const closed = async (hoursAgo: number) => {
+      await stack.db.podOrders.updateOne({ _id, status: "cancelled" }, { $set: { updatedAt: new Date(Date.now() - hoursAgo * HOUR) } });
+      await sweep();
+      return stack.printFiles.objects.has(key);
+    };
+    expect(await closed(0)).toBe(true);
+    expect(await closed(47)).toBe(true);
+    const at = new Date(Date.now() - 49 * HOUR);
+    await stack.db.podOrders.updateOne({ _id }, { $set: { updatedAt: at } });
+    await sweep();
+    expect(stack.printFiles.objects.has(key)).toBe(false);
+    expect((await stack.db.podOrders.findOne({ _id }))!.updatedAt).toEqual(at);
+
+    const [fresh, old] = await Promise.all(["fresh.pdf", "old.pdf"].map(async (name) => new ObjectId((await upload(customer.token, pdf3, "application/pdf", name)).json().data.id as string)));
+    await stack.db.printFiles.updateOne({ _id: old! }, { $set: { createdAt: new Date(Date.now() - 25 * HOUR) } });
+    const oldKey = (await stack.db.printFiles.findOne({ _id: old! }))!.key;
+    await sweep();
+    expect(await stack.db.printFiles.findOne({ _id: old! })).toBeNull();
+    expect(stack.printFiles.objects.has(oldKey)).toBe(false);
+    expect(await stack.db.printFiles.findOne({ _id: fresh! })).not.toBeNull();
+  });
 });

@@ -39,6 +39,7 @@ import {
   dropPoint,
   fileKey,
   fileLink,
+  filesGone,
   filesFor,
   inspectFile,
   moveOrder,
@@ -407,6 +408,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const order = await mine(request.auth!.userId, request.params.id);
+      const gone = filesGone(order);
+      if (gone) throw new AppError("NOT_FOUND", gone);
       if (!order.files.some((f) => f.id.toHexString() === request.params.fileId)) throw new AppError("NOT_FOUND", "File not found.");
       return ok(request, fileLink(app, key, request, request.params.id, request.params.fileId));
     },

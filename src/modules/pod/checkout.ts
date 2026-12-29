@@ -10,7 +10,7 @@ import { AppError } from "../../platform/errors.js";
 import { onPaymentEvent, type PaymentEvent } from "../payments/registry.js";
 import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage as page, NO_STORE as noStore, payPage } from "../../platform/pay-page.js";
-import { checkoutTokenValid, fileLinkValid, onlyPages, photoLinkValid, previewLinkValid, rupees, signingKey, syncPayment, withOrder } from "./orders.js";
+import { checkoutTokenValid, fileLinkValid, filesGone, onlyPages, photoLinkValid, previewLinkValid, rupees, signingKey, syncPayment, withOrder } from "./orders.js";
 
 const Params = Strict({ id: ObjectIdString });
 const Query = Strict({ exp: Type.Integer(), back: Type.String({ maxLength: 500 }), t: Type.String({ maxLength: 100 }) });
@@ -125,7 +125,9 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
       if (!fileLinkValid(key, id, fileId, request.query.exp, request.query.t)) {
         throw new AppError("UNAUTHENTICATED", "This link has expired. Open the order again.");
       }
-      const order = await db().podOrders.findOne({ _id: new ObjectId(id) }, { projection: { files: 1 } });
+      const order = await db().podOrders.findOne({ _id: new ObjectId(id) }, { projection: { files: 1, status: 1, deliveredAt: 1 } });
+      const gone = order && filesGone(order);
+      if (gone) throw new AppError("NOT_FOUND", gone);
       const file = order?.files.find((f) => f.id.toHexString() === fileId);
       if (!file) throw new AppError("NOT_FOUND", "File not found.");
       return sendFile(reply, file, await cut(file.key, file.pageRange), disposition);

@@ -1645,6 +1645,8 @@ export interface PodOrderDoc extends Stamped {
   /** Units, or copies of the files for documents. */
   quantity: number;
   files: { id: ObjectId; key: string; name: string; contentType: PrintFileDoc["contentType"]; bytes: number; pages: number; pageRange?: string }[];
+  /** When the sweep deleted the files, once nobody could open them any more. */
+  filesPurgedAt?: Date;
   /** Paise. `units` is pieces, or pages times copies for documents. */
   price: {
     units: number;

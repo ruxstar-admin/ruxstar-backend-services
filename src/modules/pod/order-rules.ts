@@ -8,6 +8,7 @@ import { creditOrder } from "../invoices/issue.js";
 import { notifyOrder } from "../notifications/notify.js";
 import {
   askForRefund,
+  FILES_KEPT_MS,
   hasPendingRefund,
   IN_HAND,
   LATE_LIMIT_MS,
@@ -358,6 +359,47 @@ export async function applyDue(app: FastifyInstance, db: Database, order: PodOrd
 /** For reads: brings the orders about to be shown up to date. */
 export const dueApplied = (app: FastifyInstance, db: Database, orders: PodOrderDoc[]) =>
   Promise.all(orders.map((o) => (isDue(o) ? applyDue(app, db, o) : o)));
+
+const FILE_BATCH = 100;
+const DAY_MS = 24 * 60 * 60_000;
+/** A closed order can still be paid for late and come back within a day, so its files outlast that. */
+const CLOSED_FILES_MS = 2 * DAY_MS;
+
+/**
+ * Deletes print files nobody can open any more: 30 days after delivery, 2 days after an order closed, and uploads not ordered
+ * within a day. An order with an open problem keeps its files until it is settled.
+ */
+export async function sweepPrintFiles(app: FastifyInstance, db: Database, now = new Date()) {
+  const counts = { abandoned: 0, purged: 0 };
+  const before = (ms: number) => new Date(now.getTime() - ms);
+
+  const unused = await db.printFiles.find({ orderId: null, createdAt: { $lt: before(DAY_MS) } }, { projection: { _id: 1 } }).limit(FILE_BATCH).toArray();
+  for (const { _id } of unused) {
+    // Taken off the list first, so a file being ordered right now is never deleted.
+    const file = await db.printFiles.findOneAndDelete({ _id, orderId: null });
+    if (!file) continue;
+    await app.printFiles.remove(file.key);
+    counts.abandoned += 1;
+  }
+
+  const gone = {
+    filesPurgedAt: { $exists: false },
+    "problem.status": { $ne: "open" as const },
+    $or: [
+      { status: { $in: ["rejected", "cancelled", "refunded"] as PodOrderDoc["status"][] }, updatedAt: { $lt: before(CLOSED_FILES_MS) } },
+      { status: "delivered" as const, deliveredAt: { $lt: before(FILES_KEPT_MS) } },
+    ],
+  };
+  const orders = await db.podOrders.find(gone, { projection: { _id: 1 } }).limit(FILE_BATCH).toArray();
+  for (const { _id } of orders) {
+    // `updatedAt` stays: a late payment is judged by when the order closed.
+    const order = await db.podOrders.findOneAndUpdate({ ...gone, _id }, { $set: { filesPurgedAt: now } });
+    if (!order) continue;
+    await Promise.all(order.files.map((f) => app.printFiles.remove(f.key)));
+    counts.purged += 1;
+  }
+  return counts;
+}
 
 const SWEEP_BATCH = 200;
 

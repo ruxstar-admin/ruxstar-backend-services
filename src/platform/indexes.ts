@@ -177,6 +177,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.payouts.createIndex({ status: 1, checkedAt: 1 }),
     db.payouts.createIndex({ status: 1, createdAt: -1, _id: -1 }),
     db.printFiles.createIndex({ userId: 1, orderId: 1, createdAt: 1 }),
+    db.printFiles.createIndex({ orderId: 1, createdAt: 1 }),
     // A customer's orders, a shop's orders (all, or one status), and finding an order from Cashfree's id.
     db.podOrders.createIndex({ orderNo: 1 }, { unique: true }),
     db.podOrders.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),

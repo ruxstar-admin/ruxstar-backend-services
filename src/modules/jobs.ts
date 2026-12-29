@@ -12,7 +12,7 @@ import { sweepGigs } from "./gigs/orders.js";
 import { sweepHalls } from "./halls/orders.js";
 import { sweepGym } from "./gym/orders.js";
 import { sweepLatePayments } from "./payments/registry.js";
-import { sweepOrders } from "./pod/order-rules.js";
+import { sweepOrders, sweepPrintFiles } from "./pod/order-rules.js";
 import { sweepShop } from "./shop/orders.js";
 import { runInstitutionShares } from "./social/institution-shares.js";
 import { sweepStays } from "./stays/orders.js";
@@ -65,11 +65,12 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       const gym = await sweepGym(app, db);
       const latePayments = await sweepLatePayments(app, db);
       const payouts = await sweepPayouts(app, db);
+      const printFiles = await sweepPrintFiles(app, db);
       request.log.info(
-        { job: "orders", ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers },
-        "Order, ticket, class, slot, stay, shop, freelance, appointment, hall and gym timers, renewal reminders, delivery offers, partners' pay and payouts swept",
+        { job: "orders", ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers },
+        "Order, ticket, class, slot, stay, shop, freelance, appointment, hall and gym timers, renewal reminders, delivery offers, partners' pay, payouts and expired print files swept",
       );
-      return { ok: true, ...counts, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers };
+      return { ok: true, ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers };
     });
 
     /** Daily: institutions' share of Ruxstar's commission on their students' purchases, and month closes. */
