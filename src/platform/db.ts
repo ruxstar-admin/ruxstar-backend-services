@@ -1776,9 +1776,33 @@ export interface OrderShipment {
   labelUrl: string | null;
   status: number | null;
   statusLabel: string | null;
+  /** The courier's own arrival date, YYYY-MM-DD. */
+  due?: string | null;
+  /** The last failed delivery attempt everyone was told about. */
+  failed?: { attempt: number; reason: string | null } | null;
   /** One worker at a time. */
   lease: Date | null;
   checkedAt: Date | null;
+  createdAt: Date;
+}
+
+/** What one courier booking cost: taken from the shop, and charged by Shiprocket in the end. For the staff's report only; it moves no money. */
+export interface CourierChargeDoc {
+  /** The shipment's key. */
+  _id: string;
+  kind: "print" | "shop" | "grocery";
+  orderId: ObjectId;
+  orderNo: number;
+  business: string;
+  courier: string;
+  awb: string;
+  shipmentId: number;
+  /** Paise. */
+  taken: number;
+  charged: number | null;
+  /** `charged` less `taken`; null until Shiprocket says. */
+  gap: number | null;
+  checkedAt: Date;
   createdAt: Date;
 }
 
@@ -4212,6 +4236,9 @@ export class Database {
   }
   get riderStates() {
     return this.db.collection<RiderStateDoc>("rider_states");
+  }
+  get courierCharges() {
+    return this.db.collection<CourierChargeDoc>("courier_charges");
   }
   get deliveryRoutes() {
     return this.db.collection<DeliveryRouteDoc>("delivery_routes");

@@ -55,8 +55,12 @@ export interface CourierDesk {
   requestPickup(shipmentId: number): Promise<void>;
   label(shipmentId: number): Promise<string | null>;
   cancel(orderId: number): Promise<void>;
-  /** Shiprocket's shipment status number, or null before the first scan. */
-  track(awb: string): Promise<{ status: number; label: string } | null>;
+  /** Shiprocket's shipment status number, or null before the first scan. `due` is the courier's own arrival date (YYYY-MM-DD), when it gives one. */
+  track(awb: string): Promise<{ status: number; label: string; due?: string | null } | null>;
+  /** The latest failed delivery attempt and why, or null when Shiprocket has none. */
+  failedAttempt(awb: string): Promise<{ attempt: number; reason: string | null } | null>;
+  /** Paise Shiprocket has charged for the parcel in the end, there and back, or null while it doesn't say. */
+  charged(shipmentId: number): Promise<number | null>;
 }
 
 /** `sure`: Shiprocket refused, so nothing was booked. Otherwise nobody knows, and the same call must be repeated. */
@@ -83,6 +87,8 @@ const TIMEOUT_MS = 20_000;
 const TOKEN_MS = 24 * 60 * 60_000;
 
 const paise = (rupees: unknown) => Math.round(Number(rupees) * 100);
+/** Paise, or null for Shiprocket's "N/A", "-" and empty amounts. */
+const amount = (value: unknown) => (value !== null && value !== "" && Number(value) > 0 ? paise(value) : null);
 const outOf5 = (value: unknown) => (typeof value === "number" && value > 0 ? Math.min(5, value) : null);
 export const phone10 = (phone: string) => phone.replace(/\D/g, "").slice(-10);
 
@@ -248,7 +254,22 @@ class Shiprocket implements CourierDesk {
     const body = await this.call("GET", `/courier/track/awb/${encodeURIComponent(awb)}`);
     const data = body.tracking_data;
     if (!data?.track_status || !Number(data.shipment_status)) return null;
-    return { status: Number(data.shipment_status), label: String(data.shipment_track?.[0]?.current_status ?? "").slice(0, 60) };
+    const due = /^\d{4}-\d{2}-\d{2}/.exec(String(data.shipment_track?.[0]?.edd || data.etd || ""))?.[0] ?? null;
+    return { status: Number(data.shipment_status), label: String(data.shipment_track?.[0]?.current_status ?? "").slice(0, 60), due };
+  }
+
+  async failedAttempt(awb: string) {
+    const body = await this.call("GET", `/ndr/${encodeURIComponent(awb)}`);
+    const history = (Array.isArray(body.data) ? body.data : []).flatMap((d: Json) => (Array.isArray(d.history) ? d.history : [])) as Json[];
+    const last = history.reduce<Json | null>((top, h) => (Number(h.ndr_attempt) > Number(top?.ndr_attempt ?? 0) ? h : top), null);
+    return last ? { attempt: Number(last.ndr_attempt), reason: String(last.ndr_reason ?? "").trim().slice(0, 120) || null } : null;
+  }
+
+  async charged(shipmentId: number) {
+    const charges = ((await this.call("GET", `/shipments/${shipmentId}`)).data?.charges ?? {}) as Json;
+    const there = amount(charges.charged_weight_amount) ?? amount(charges.applied_weight_amount);
+    const back = amount(charges.charged_weight_amount_rto) ?? amount(charges.applied_weight_amount_rto);
+    return there === null ? null : there + (back ?? 0);
   }
 }
 

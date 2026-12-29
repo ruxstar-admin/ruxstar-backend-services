@@ -5,7 +5,7 @@ import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, AutoTurn, BusinessDoc, Database, LedgerEntryDoc, OrderShipment, PodOrderDoc, ShopOrderDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 import { notifyOrder, notifyShop } from "../notifications/notify.js";
-import { moveOrder, rupees, shopRefundable } from "../pod/orders.js";
+import { moveOrder, rupees, shopRefundable, UNDELIVERED } from "../pod/orders.js";
 import { itemsText, moveShopOrder, orderLink } from "../shop/orders.js";
 import { eventOf, moduleOfDoc, riderHeldOf, sourceTypeOf, vendorLeftOf } from "../shop/rules.js";
 import { assignShopTrip } from "../shop/trips.js";
@@ -33,6 +33,9 @@ const LEASE_MS = 90_000;
 const GIVE_UP_MS = 2 * 60 * 60_000;
 /** Updates can be lost, so a moving parcel is looked up this often. */
 const LOOK_MS = 60 * 60_000;
+/** Couriers weigh parcels again and correct the charge for weeks, so it is looked up daily this long. */
+const CHARGE_LOOK_MS = 24 * 60 * 60_000;
+const CHARGE_DAYS_MS = 30 * CHARGE_LOOK_MS;
 
 const SYSTEM: AuditLogDoc["actor"] = { id: null, kind: "system" };
 export const orderKind = (o: PodOrderDoc | ShopOrderDoc): Order => ("businessId" in o ? { kind: moduleOfDoc(o), o } : { kind: "print", o });
@@ -303,6 +306,13 @@ async function settle(app: FastifyInstance, db: Database, order: Order) {
     );
     if (!after) return null;
     for (const entry of courierLedger(after, s.key, option.charge, now)) await db.ledgerEntries.insertOne(entry, { session });
+    await db.courierCharges.insertOne(
+      {
+        _id: s.key, kind: order.kind, orderId: order.o._id, orderNo: order.o.orderNo, business: order.kind === "print" ? order.o.shopName : order.o.businessName, courier: option.name, awb: s.awb!,
+        shipmentId: s.shipmentId!, taken: option.charge, charged: null, gap: null, checkedAt: now, createdAt: now,
+      },
+      { session },
+    );
     await writeAudit(db, { actor: SYSTEM, scope: { module: "delivery", businessId: shopIdOf(order) }, action: "delivery.courier_booked", target: { type: targetOf(order), id: order.o._id }, diff: { courier: { from: null, to: `${option.name} ${s.awb} ${rupees(option.charge)}` } }, ip: null }, session);
     return after;
   });
@@ -358,7 +368,7 @@ export async function followParcel(app: FastifyInstance, db: Database, from: Ord
     }
     if (order.o.status === readyOf(order) && !s.labelUrl) await pickupAndLabel(app, db, order);
     const seen = await desk.track(s.awb!);
-    await note(db, order, { lease: null, checkedAt: new Date(), ...(seen ? { status: seen.status, statusLabel: seen.label } : {}) });
+    await note(db, order, { lease: null, checkedAt: new Date(), ...(seen ? { status: seen.status, statusLabel: seen.label, due: seen.due ?? null } : {}) });
     if (seen) await applyStatus(app, db, await fresh(db, order), seen.status);
   } catch (err) {
     await note(db, order, { lease: null, checkedAt: new Date() });
@@ -386,6 +396,8 @@ async function applyStatus(app: FastifyInstance, db: Database, order: Order, sta
   if (out && status === DELIVERED) {
     await step(app, db, order, "delivered", { set: { "shipment.state": "delivered" }, news: ["Delivered", `${option.name} delivered your order. If it didn't arrive, tell us from the order.`] });
     await tell(app, db, order, [`${no} was delivered`, `${option.name} delivered it.`]);
+  } else if (out && status === UNDELIVERED && s.state === "booked") {
+    await attemptFailed(app, db, order);
   } else if (out && RETURNING.includes(status) && s.state === "booked") {
     if (await change(db, order, { "shipment.key": s.key, "shipment.state": "booked" }, { $set: { "shipment.state": "returning" } })) {
       await tell(app, db, order, [`${no} is coming back`, `${option.name} couldn't deliver it and is returning it to you.`], [`Delivery problem: ${no}`, "The courier couldn't deliver it. Ruxstar will contact you about it."]);
@@ -398,6 +410,7 @@ async function applyStatus(app: FastifyInstance, db: Database, order: Order, sta
       set: { "shipment.state": "returned", courier: null, courierCost: (order.o.courierCost ?? 0) + charge, "auto.state": "stuck", "auto.why": "The courier brought it back.", "auto.at": now },
       inside: async (session) => {
         if (charge) for (const entry of courierLedger(order, `${s.key}:return`, charge, now)) await db.ledgerEntries.insertOne(entry, { session });
+        await db.courierCharges.updateOne({ _id: s.key }, { $inc: { taken: charge }, $set: { gap: null } }, { session });
       },
       news: ["Delivery is being arranged again", "The courier couldn't deliver it. You pay nothing more."],
     });
@@ -408,6 +421,38 @@ async function applyStatus(app: FastifyInstance, db: Database, order: Order, sta
   } else if (out && GONE.includes(status)) {
     if (await change(db, order, { "auto.state": { $ne: "stuck" } }, { $set: { "auto.state": "stuck", "auto.why": "The courier lost or damaged the parcel.", "auto.at": new Date() } })) {
       await tell(app, db, order, [`Problem with ${no}`, `${option.name} reported the parcel lost or damaged. Ruxstar is looking into it.`]);
+    }
+  }
+}
+
+/** The courier couldn't deliver this time: the shop and the customer are told once for each attempt, with the courier's reason. */
+async function attemptFailed(app: FastifyInstance, db: Database, order: Order) {
+  const s = order.o.shipment!;
+  const told = s.failed?.attempt ?? 0;
+  // Without an answer the first attempt is still told, just without the reason.
+  const seen = await app.couriers!.failedAttempt(s.awb!).catch((err: unknown) => {
+    if (!(err instanceof CourierError)) throw err;
+    return null;
+  });
+  const failed = seen ?? { attempt: Math.max(told, 1), reason: null };
+  if (failed.attempt <= told) return;
+  if (!(await change(db, order, { "shipment.key": s.key, "shipment.failed.attempt": { $not: { $gte: failed.attempt } } }, { $set: { "shipment.failed": failed, updatedAt: new Date() } }))) return;
+  const no = `#${order.o.orderNo}`;
+  const why = `${s.options[s.at]!.name} couldn't deliver it${failed.reason ? `: ${failed.reason}` : ""}.`;
+  await tell(app, db, order, [`Delivery attempt failed: ${no}`, `${why} Ruxstar is looking into it.`], [`Delivery attempt failed: ${no}`, `${why} Keep your phone on so the courier can reach you.`]);
+}
+
+/** What Shiprocket charged in the end, against what the shop paid. Only noted for the team; no money moves. */
+async function checkCharges(app: FastifyInstance, db: Database, now: Date) {
+  const due = await db.courierCharges.find({ checkedAt: { $lte: new Date(now.getTime() - CHARGE_LOOK_MS) }, createdAt: { $gte: new Date(now.getTime() - CHARGE_DAYS_MS) } }).limit(50).toArray();
+  for (const row of due) {
+    try {
+      const charged = await app.couriers!.charged(row.shipmentId);
+      // `taken` in the filter: a return booked meanwhile changes it, and the next look compares again.
+      await db.courierCharges.updateOne({ _id: row._id, taken: row.taken }, { $set: { checkedAt: now, ...(charged === null ? {} : { charged, gap: charged - row.taken }) } });
+    } catch (err) {
+      await db.courierCharges.updateOne({ _id: row._id }, { $set: { checkedAt: now } });
+      app.log.warn({ err: (err as Error).message, order: row.orderId.toHexString() }, "Courier charge not looked up; it is asked for again tomorrow");
     }
   }
 }
@@ -427,6 +472,7 @@ async function credit(db: Database, order: Order, why: string, actor = SYSTEM, o
     );
     if (!after) throw new AppError("ORDER_STATE");
     for (const entry of courierLedger(order, `${s.key}:cancel`, -charge, now)) await db.ledgerEntries.insertOne(entry, { session });
+    await db.courierCharges.deleteOne({ _id: s.key }, { session });
     await writeAudit(db, { actor, scope: { module: "delivery", businessId: shopIdOf(order) }, action: "delivery.courier_cancelled", target: { type: targetOf(order), id: order.o._id }, diff: { courier: { from: s.awb, to: null } }, ip: null }, session);
   });
 }
@@ -463,6 +509,7 @@ export async function sweepAuto(app: FastifyInstance, db: Database, now = new Da
   if (app.couriers) {
     await each({ "shipment.state": "booking", ...free }, async (order) => (await book(app, db, order), advance(app, db, order)), "booked");
     await each({ "shipment.state": { $in: ["booked", "returning"] }, "shipment.checkedAt": { $lte: new Date(now.getTime() - LOOK_MS) }, ...free }, (order) => followParcel(app, db, order), "followed");
+    await checkCharges(app, db, now);
   }
   await each({ "auto.state": "running", "auto.at": { $lte: quiet }, status: { $in: ["ready", "packed"] }, "delivery.status": { $nin: OPEN_TRIP }, ...NOT_BUSY }, (order) => advance(app, db, order), "sent");
   return count;

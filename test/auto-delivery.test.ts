@@ -56,7 +56,8 @@ describe("automatic delivery", () => {
     );
     forgetModuleState();
     await stack.db.shopOrders.deleteMany({});
-    Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), asked: 0, noPrices: null, assigns: 0, cancelled: [], status: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
+    await stack.db.courierCharges.deleteMany({});
+    Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), asked: 0, noPrices: null, assigns: 0, cancelled: [], status: null, due: null, failed: null, charged: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
   });
 
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, token: string, payload?: object) =>
@@ -175,6 +176,9 @@ describe("automatic delivery", () => {
     assigns: 0,
     cancelled: [] as number[],
     status: null as number | null,
+    due: null as string | null,
+    failed: null as { attempt: number; reason: string | null } | null,
+    charged: null as number | null,
     /** Courier ids that say no. */
     refuse: new Set<number>(),
     /** The booking goes through but the answer is lost. */
@@ -215,7 +219,9 @@ describe("automatic delivery", () => {
       if (desk.noCancel) throw new CourierError("No answer", false);
       desk.cancelled.push(id);
     },
-    track: async () => (desk.status ? { status: desk.status, label: "x" } : null),
+    track: async () => (desk.status ? { status: desk.status, label: "x", due: desk.due } : null),
+    failedAttempt: async () => desk.failed,
+    charged: async () => desk.charged,
   };
   const quote = (id: number, charge: number, returnCharge = 4000): CourierQuote => ({ id, name: `Courier ${id}`, charge, returnCharge, hours: 48, pickup: null, onTime: null, returns: null, rating: null });
   const PARCEL = { grams: 500, length: 30, breadth: 20, height: 5 };
@@ -398,6 +404,79 @@ describe("automatic delivery", () => {
     expect(await taken(owner)).toBe(10_000);
     await sweep();
     expect(desk.assigns).toBe(1);
+    await balanced();
+  }, 120_000);
+
+  it("shows the courier's own arrival day, and tells of each failed attempt once", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const order = await paid(customer, shopId, FAR);
+    await makeReady(owner, order.id);
+    const awb = (await doc(order.id)).shipment!.awb!;
+    const seen = async () => (await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.courier;
+    const told = () => stack.db.notifications.countDocuments({ title: `Delivery attempt failed: #${order.orderNo}` });
+    desk.status = 42;
+    await update(awb);
+    expect(await seen()).toMatchObject({ due: null, failed: null });
+    desk.due = "2099-01-05";
+    await update(awb);
+    expect((await seen()).due).toBe("2099-01-05");
+    desk.due = "2020-01-05";
+    await update(awb);
+    expect((await seen()).due).toBeNull();
+    Object.assign(desk, { status: 21, failed: { attempt: 1, reason: "Customer not available" } });
+    await Promise.all([update(awb), update(awb)]);
+    await update(awb);
+    expect((await seen()).failed).toEqual({ attempt: 1, reason: "Customer not available" });
+    expect(await told()).toBe(2);
+    // Out again, then a second attempt fails: told again.
+    desk.status = 17;
+    await update(awb);
+    expect((await seen()).failed).toBeNull();
+    Object.assign(desk, { status: 21, failed: { attempt: 2, reason: null } });
+    await update(awb);
+    expect((await seen()).failed).toEqual({ attempt: 2, reason: null });
+    expect(await told()).toBe(4);
+    expect(await taken(owner)).toBe(6000);
+  }, 120_000);
+
+  it("lists what Shiprocket charged differently from the shop, and moves no money", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const order = await paid(customer, shopId, FAR);
+    await makeReady(owner, order.id);
+    const list = async (token = admin.token) => (await call("GET", "/ruxstar/courier-charges", token)).json();
+    const aDayOn = async () => {
+      await stack.db.courierCharges.updateMany({}, { $set: { checkedAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+      await sweep();
+    };
+    expect((await list(owner.token)).error.code).toBe("FORBIDDEN");
+    // Not said yet, then the same as the shop paid: nothing to show.
+    for (const charged of [null, 6000]) {
+      desk.charged = charged;
+      await aDayOn();
+      expect((await list()).data).toEqual([]);
+    }
+    desk.charged = 8500;
+    await sweep();
+    expect((await list()).data).toEqual([]);
+    await aDayOn();
+    expect((await list()).data).toMatchObject([{ kind: "print", orderNo: order.orderNo, courier: "Courier 1", taken: 6000, charged: 8500 }]);
+    expect(await taken(owner)).toBe(6000);
+    // The return is taken from the shop too, and counted.
+    const awb = (await doc(order.id)).shipment!.awb!;
+    desk.status = 10;
+    await update(awb);
+    expect((await list()).data).toEqual([]);
+    desk.charged = 10_000;
+    await aDayOn();
+    expect((await list()).data).toEqual([]);
+    expect(await taken(owner)).toBe(10_000);
+    // A cancelled booking leaves nothing to compare.
+    const second = await paid(customer, shopId, FAR);
+    desk.status = null;
+    await makeReady(owner, second.id);
+    expect(await stack.db.courierCharges.countDocuments({})).toBe(2);
+    await call("POST", `/ruxstar/deliveries/print/${second.id}/courier-cancel`, admin.token, { reason: "Customer asked" });
+    expect(await stack.db.courierCharges.countDocuments({})).toBe(1);
     await balanced();
   }, 120_000);
 

@@ -87767,6 +87767,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -89423,6 +89465,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -91032,6 +91116,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -92573,6 +92699,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -94369,6 +94537,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -95879,6 +96089,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -202832,6 +203084,48 @@
                                     "at": {
                                       "type": "string",
                                       "format": "date-time"
+                                    },
+                                    "due": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "failed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "attempt",
+                                            "reason"
+                                          ],
+                                          "properties": {
+                                            "attempt": {
+                                              "type": "integer"
+                                            },
+                                            "reason": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                     }
                                   },
                                   "additionalProperties": false
@@ -204146,6 +204440,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -205568,6 +205904,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -206866,6 +207244,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -208328,6 +208748,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -209626,6 +210088,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -273029,6 +273533,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -274835,6 +275381,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -276714,6 +277302,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -278530,6 +279160,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -280607,6 +281279,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -282399,6 +283113,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -284230,6 +284986,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -286156,6 +286954,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -291255,6 +292095,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -292818,6 +293700,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -294499,6 +295423,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -296131,6 +297097,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -299658,6 +300666,48 @@
                                     "at": {
                                       "type": "string",
                                       "format": "date-time"
+                                    },
+                                    "due": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "failed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "attempt",
+                                            "reason"
+                                          ],
+                                          "properties": {
+                                            "attempt": {
+                                              "type": "integer"
+                                            },
+                                            "reason": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                     }
                                   },
                                   "additionalProperties": false
@@ -302843,6 +303893,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -304649,6 +305741,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -306528,6 +307662,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -308344,6 +309520,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -310171,6 +311389,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -312248,6 +313508,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -314040,6 +315342,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -315871,6 +317215,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -317797,6 +319183,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -322525,6 +323953,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -324088,6 +325558,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -325769,6 +327281,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -327401,6 +328955,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -330975,6 +332571,48 @@
                                     "at": {
                                       "type": "string",
                                       "format": "date-time"
+                                    },
+                                    "due": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "failed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "attempt",
+                                            "reason"
+                                          ],
+                                          "properties": {
+                                            "attempt": {
+                                              "type": "integer"
+                                            },
+                                            "reason": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                     }
                                   },
                                   "additionalProperties": false
@@ -408239,6 +409877,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -410141,6 +411821,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -412128,6 +413850,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -414047,6 +415811,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -416221,6 +418027,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -418110,6 +419958,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -450498,6 +452388,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -452071,6 +454003,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -453684,6 +455658,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -456449,6 +458465,161 @@
         }
       }
     },
+    "/v1/ruxstar/courier-charges": {
+      "get": {
+        "summary": "Parcels Shiprocket charged differently from what the shop paid, newest first",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Up to 100. Couriers weigh parcels again, so the final charge can differ. Looked up daily for 30 days after booking. A report only: nothing is taken or given back.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "orderId",
+                          "orderNo",
+                          "business",
+                          "courier",
+                          "reference",
+                          "taken",
+                          "charged",
+                          "at"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "print"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              }
+                            ]
+                          },
+                          "orderId": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "orderNo": {
+                            "type": "integer"
+                          },
+                          "business": {
+                            "type": "string"
+                          },
+                          "courier": {
+                            "type": "string"
+                          },
+                          "reference": {
+                            "type": "string",
+                            "description": "The tracking (AWB) number"
+                          },
+                          "taken": {
+                            "type": "integer",
+                            "description": "Paise taken from the shop's share"
+                          },
+                          "charged": {
+                            "type": "integer",
+                            "description": "Paise Shiprocket charged in the end"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ruxstar/deliveries": {
       "get": {
         "summary": "Orders to deliver across print, shops and groceries, longest waiting first",
@@ -456862,6 +459033,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -457492,6 +459705,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -458513,6 +460768,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -459508,6 +461805,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -460482,6 +462821,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -461497,6 +463878,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -462518,6 +464941,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -463513,6 +465978,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -464487,6 +466994,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -465482,6 +468031,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -466475,6 +469066,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -496062,6 +498695,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -497891,6 +500566,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -499731,6 +502448,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -501710,6 +504469,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -505860,6 +508661,48 @@
                                   "at": {
                                     "type": "string",
                                     "format": "date-time"
+                                  },
+                                  "due": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "failed": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "attempt",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "attempt": {
+                                            "type": "integer"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                   }
                                 },
                                 "additionalProperties": false
@@ -507689,6 +510532,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -509529,6 +512414,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false
@@ -511508,6 +514435,48 @@
                                 "at": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
                                 }
                               },
                               "additionalProperties": false

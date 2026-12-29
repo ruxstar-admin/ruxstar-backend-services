@@ -61,3 +61,19 @@ it("tells a refusal from not knowing", async () => {
   vi.stubGlobal("fetch", async () => { throw new Error("down"); });
   await expect(desk().assign(7, 43)).rejects.toMatchObject({ sure: false });
 });
+
+it("reads the arrival day, the failed attempt and the final charge, and guesses none of them", async () => {
+  const track = (more: object) => ({ tracking_data: { track_status: 1, shipment_status: 21, shipment_track: [{ current_status: "Undelivered", edd: null }], ...more } });
+  stub(() => [200, track({ etd: "2026-12-31 19:28:00" })]);
+  expect(await desk().track("A1")).toEqual({ status: 21, label: "Undelivered", due: "2026-12-31" });
+  stub(() => [200, track({ etd: "" })]);
+  expect((await desk().track("A1"))!.due).toBeNull();
+  stub(() => [200, { data: [{ history: [{ ndr_attempt: 1, ndr_reason: "Address incomplete" }, { ndr_attempt: 2, ndr_reason: "Customer refused" }] }] }]);
+  expect(await desk().failedAttempt("A1")).toEqual({ attempt: 2, reason: "Customer refused" });
+  stub(() => [200, { data: [] }]);
+  expect(await desk().failedAttempt("A1")).toBeNull();
+  stub(() => [200, { data: { charges: { applied_weight_amount: "60.00", charged_weight_amount: "85.50", charged_weight_amount_rto: "N/A", applied_weight_amount_rto: "" } } }]);
+  expect(await desk().charged(7)).toBe(8550);
+  stub(() => [200, { data: { charges: { applied_weight_amount: "N/A", charged_weight_amount: "" } } }]);
+  expect(await desk().charged(7)).toBeNull();
+});

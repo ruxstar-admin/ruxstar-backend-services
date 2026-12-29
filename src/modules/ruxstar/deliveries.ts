@@ -14,7 +14,7 @@ import { OPEN_TRIP, tripActive } from "../delivery/stop.js";
 import { assignTrip, cancelTrip, deliveryOptions, tellShop } from "../delivery/trips.js";
 import { notifyOrder, notifyShop } from "../notifications/notify.js";
 import { eventOf, moduleOfDoc } from "../shop/rules.js";
-import { moveOrder, sendingView } from "../pod/orders.js";
+import { courierView, moveOrder, sendingView } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
 import { advance, cancelCourier, fresh as freshOrder } from "../delivery/auto.js";
 import { COURIER_HAS_IT, courierBusy } from "../delivery/stop.js";
@@ -74,6 +74,18 @@ const Detail = Strict({
   options: DeliveryOptions.properties.data,
 });
 const Params = Strict({ kind: Kind, id: ObjectIdString });
+const Charge = Strict({
+  id: Type.String(),
+  kind: Kind,
+  orderId: ObjectIdString,
+  orderNo: Type.Integer(),
+  business: Type.String(),
+  courier: Type.String(),
+  reference: Type.String({ description: "The tracking (AWB) number" }),
+  taken: Type.Integer({ description: "Paise taken from the shop's share" }),
+  charged: Type.Integer({ description: "Paise Shiprocket charged in the end" }),
+  at: DateTime,
+});
 
 type Order = { kind: "print"; o: PodOrderDoc } | { kind: "shop" | "grocery"; o: ShopOrderDoc };
 
@@ -113,7 +125,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         trip: job ? tripView(job, names) : null,
         since: since.toISOString(),
         late: waiting && Date.now() - since.getTime() > LATE_MS,
-        courier: o.courier ? { name: o.courier.name, reference: o.courier.reference, trackingUrl: o.courier.url, at: o.courier.at.toISOString() } : null,
+        courier: courierView(o).courier ?? null,
         ...sendingView(o),
         hasParcel: !!o.parcel,
         handler: o.handler ? { id: o.handler.id.toHexString(), name: o.handler.name, at: o.handler.at.toISOString() } : null,
@@ -157,6 +169,8 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     const next = courierBusy(order.o)
       ? order.o.shipment!.state === "returning"
         ? "The courier couldn’t deliver it and is bringing it back. Call the customer, then send it again when it is back at the shop."
+        : courierView(order.o).courier?.failed
+        ? "The courier couldn’t deliver it. Call the customer, then ask for another try in Shiprocket. Without an answer, the courier brings it back."
         : "The courier was booked automatically and updates the order itself. You can cancel it until it is collected."
       : auto
       ? "Automatic delivery is finding someone. Nothing to do yet."
@@ -184,6 +198,25 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     if (order.kind === "print") await notifyOrder(db(), app.log, { to: o.customerId, actor, orderId: o._id, type: "order.updated", forShop: false, title, body });
     else await notifyShop(db(), app.log, { actor, type: eventOf(order.kind, "updated"), title, body, to: [{ userId: o.customerId, link: orderLink(order.o) }] });
   }
+
+  app.get(
+    "/courier-charges",
+    {
+      preHandler: requireRuxstar("orders.view"),
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Parcels Shiprocket charged differently from what the shop paid, newest first",
+        description: "Up to 100. Couriers weigh parcels again, so the final charge can differ. Looked up daily for 30 days after booking. A report only: nothing is taken or given back.",
+        response: { 200: ListEnvelope(Charge), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const list = await db().courierCharges.find({ gap: { $nin: [null, 0] } }).sort({ createdAt: -1 }).limit(LIMIT).toArray();
+      const items = list.map((c) => ({ id: c._id, kind: c.kind, orderId: c.orderId.toHexString(), orderNo: c.orderNo, business: c.business, courier: c.courier, reference: c.awb, taken: c.taken, charged: c.charged!, at: c.createdAt.toISOString() }));
+      return page(request, items, null);
+    },
+  );
 
   app.get(
     "/deliveries",

@@ -887,9 +887,26 @@ function problemView(doc: PodOrderDoc, links: PhotoLinks) {
   };
 }
 
+/** Shiprocket's status for a delivery attempt that failed. */
+export const UNDELIVERED = 21;
+
 /** The courier company's details for the order's own views; left out while there is none. */
-export const courierView = (o: { courier?: OrderCourier | null }) =>
-  o.courier ? { courier: { name: o.courier.name, reference: o.courier.reference, trackingUrl: o.courier.url, at: o.courier.at.toISOString() } } : {};
+export function courierView(o: { courier?: OrderCourier | null; shipment?: PodOrderDoc["shipment"]; status: string }) {
+  if (!o.courier) return {};
+  const s = o.shipment?.awb === o.courier.reference && o.status !== "delivered" ? o.shipment : null;
+  const today = new Date(Date.now() + 5.5 * 60 * 60_000).toISOString().slice(0, 10);
+  return {
+    courier: {
+      name: o.courier.name,
+      reference: o.courier.reference,
+      trackingUrl: o.courier.url,
+      at: o.courier.at.toISOString(),
+      // A day that has passed is no estimate any more.
+      due: s?.due && s.due >= today && s.state === "booked" ? s.due : null,
+      failed: s?.status === UNDELIVERED && s.failed ? { attempt: s.failed.attempt, reason: s.failed.reason } : null,
+    },
+  };
+}
 
 const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   id: doc._id.toHexString(),

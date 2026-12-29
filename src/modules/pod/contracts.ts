@@ -290,6 +290,10 @@ export const CourierView = Strict({
   reference: Type.String({ description: "The tracking (AWB) number" }),
   trackingUrl: Nullable(Type.String()),
   at: DateTime,
+  due: Type.Optional(Nullable(Type.String({ description: "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none" }))),
+  failed: Type.Optional(
+    Nullable(Strict({ attempt: Type.Integer(), reason: Nullable(Type.String()) }), { description: "The courier tried to deliver and couldn't. Null once the parcel moves again" }),
+  ),
 });
 
 export const SendingView = Strict({
