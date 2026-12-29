@@ -512,6 +512,44 @@ describe("delivery", () => {
     expect((await call("GET", "/vendor/payments", owner.token)).json().data.payouts).toEqual([]);
   }, 120_000);
 
+  it("makes one trip and one payment however many times a step is sent, and shows the steps in order after a failed attempt", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const order = await paid(customer, shopId);
+    await ready(owner, order.id);
+    const [asha, bala] = [await partner("Asha"), await partner("Bala")];
+    const pay = rateFor(DEFAULT_RIDER_RATE, roadKm(SHOP_POINT, DROP_POINT));
+    const jobs = () => stack.db.deliveryJobs.find({ orderId: new ObjectId(order.id) }).sort({ createdAt: 1 }).toArray();
+    const offer = () => call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" });
+    const wins = (all: { statusCode: number }[]) => all.filter((r) => r.statusCode === 200).length;
+
+    expect(wins(await Promise.all([offer(), offer(), offer()]))).toBe(1);
+    let [job] = await jobs();
+    expect(await jobs()).toHaveLength(1);
+    expect(wins(await Promise.all([step(asha, job!._id.toHexString(), "accept"), step(bala, job!._id.toHexString(), "accept")]))).toBe(1);
+    const taker = (await jobs())[0]!.riderId!.equals(asha.userId) ? asha : bala;
+    await step(taker, job!._id.toHexString(), "pickup");
+    await step(taker, job!._id.toHexString(), "cancel", { reason: "Nobody at the door" });
+    expect((await jobs())[0]).toMatchObject({ status: "cancelled", cancel: { by: "rider", reason: "Nobody at the door" } });
+    expect(await stack.db.ledgerEntries.countDocuments({ txnId: `rider_pay:${order.id}` })).toBe(0);
+
+    expect(wins(await Promise.all([offer(), offer()]))).toBe(1);
+    expect(await jobs()).toHaveLength(2);
+    job = (await jobs())[1];
+    const id = job!._id.toHexString();
+    await step(taker, id, "accept");
+    await step(taker, id, "pickup");
+    await putPhoto(`/delivery/jobs/${id}/photo`, taker.token);
+    const code = await codeOf(order.id);
+    // A repeated tap may be told it is already delivered; what must not repeat is the step and the pay.
+    expect(wins(await Promise.all([step(taker, id, "deliver", { code }), step(taker, id, "deliver", { code })]))).toBeGreaterThan(0);
+    expect((await jobs())[1]!.timeline.map((t) => t.status)).toEqual(["offered", "accepted", "picked_up", "delivered"]);
+    const ledger = await stack.db.ledgerEntries.find({ txnId: `rider_pay:${order.id}` }).toArray();
+    expect(ledger.map((e) => e.signedPaise).sort((a, b) => a - b)).toEqual([-pay, pay]);
+    expect((await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.price.total).toBe(order.price.total);
+  }, 90_000);
+
   it("sends the order back to the shop when an offer runs out, the shop cancels, or the rider gives it up", async () => {
     const owner = await person({ vendor: true, verified: true });
     const shopId = await teeShop(owner);

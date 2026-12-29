@@ -961,6 +961,7 @@ describe("print orders", () => {
     expect((await move("out_for_delivery")).statusCode).toBe(409);
     expect((await call("GET", `/vendor/orders/${order.id}/delivery`, owner.token)).json().data).toMatchObject({ canAssign: false });
     expect((await call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" })).statusCode).toBe(409);
+    expect(await stack.db.deliveryJobs.countDocuments({ orderId: new ObjectId(order.id) })).toBe(0);
     expect((await move("delivered")).json().data).toMatchObject({ status: "delivered", method: "pickup" });
     const pending = await stack.db.ledgerEntries.find({ "source.id": new ObjectId(order.id) }).toArray();
     expect(pending.reduce((sum, e) => sum + e.signedPaise, 0)).toBe(0);
