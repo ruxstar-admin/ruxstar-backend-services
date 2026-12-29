@@ -22,6 +22,7 @@ import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceStayReservation } from "../invoices/issue.js";
 import { notifyStays } from "../notifications/notify.js";
 import { rupees } from "../pod/orders.js";
+import { sendRentReminders } from "./rent.js";
 import { fullRefundNow, nextStayOrderNo, refundDaysOf, staysLedger, staysSettings, startOf, today, vendorShareOf, type StaysSettings } from "./rules.js";
 
 export interface By {
@@ -861,7 +862,8 @@ export async function sweepStays(app: FastifyInstance, db: Database) {
     const after = await askStayRefund(app, db, r);
     if (after.refund?.status === "done") refunds++;
   }
-  return { staysHolds: holds, staysEnded: ended, staysReleases: releases, staysRefunds: refunds };
+  const reminders = await sendRentReminders(app, db, now);
+  return { staysHolds: holds, staysEnded: ended, staysReleases: releases, staysRefunds: refunds, staysRentReminders: reminders };
 }
 
 /** Reads catch a reservation up themselves, so a missed sweep doesn't leave a hold, an ended stay or a share waiting. */

@@ -238,6 +238,8 @@ export const OffersOne = Envelope(
 );
 export const PayBody = Strict({ returnTo: ReturnTo });
 export const CancelBody = Strict({ reason: Type.Optional(Type.String({ minLength: 2, maxLength: 300 })) });
+export const RentNoteBody = Strict({ note: Nullable(Type.String({ maxLength: 70 }), { description: "Up to 70 characters, so it fits in a notification. Null or empty removes it" }) });
+export const RentReceivedBody = Strict({ paidUntil: Type.String({ format: "date", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "The `rent.paidUntil` you're moving on, so it can't move twice" }) });
 export const OwnerCancelBody = Strict({ reason: Reason });
 export const ObjectionBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 500, description: "What's wrong; Ruxstar support reads it" }) });
 export const NoticeBody = Strict({
@@ -300,6 +302,15 @@ const reservationFields = {
   objection: Nullable(Objection),
   moveOut: Nullable(Strict({ on: Day, kind: Type.Union([Type.Literal("notice"), Type.Literal("move_out")]), by: Type.Union([Type.Literal("tenant"), Type.Literal("property"), Type.Literal("ruxstar")]) })),
   staying: Type.Boolean({ description: "Moved in and not moved out yet" }),
+  rent: Nullable(
+    Strict({
+      paidUntil: Type.String({ description: "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received" }),
+      next: Type.String({ description: "YYYY-MM-DD, `paidUntil` once the next month's rent is received" }),
+      note: Nullable(Type.String({ description: "The owner's note for the tenant" })),
+      remindedOn: Nullable(Type.String({ description: "YYYY-MM-DD, when the owner last sent a reminder. One a day" })),
+    }),
+    { description: "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise" },
+  ),
   reason: Nullable(Type.String()),
   payBy: Nullable(DateTime, { description: "Unpaid, the beds go back after this" }),
   paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),

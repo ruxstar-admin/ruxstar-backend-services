@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addDays, dayOf } from "../src/modules/coaching/rules.js";
+import { addDays, atTime, dayOf } from "../src/modules/coaching/rules.js";
 import { overlapping, pickBeds, stayWindow } from "../src/modules/stays/orders.js";
 import { DEFAULT_STAYS_RULES, fullRefundNow, refundDaysOf, refundText, startOf, straightKm } from "../src/modules/stays/rules.js";
+import { nextRentReminder, paidUntil, sendRentReminders } from "../src/modules/stays/rent.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
 import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
@@ -16,6 +17,25 @@ const DAY = 24 * 60 * MINUTE;
 const TELANGANA_GSTIN = "36AABCU9603R1ZM";
 
 const day = (n: number) => addDays(dayOf(new Date()), n);
+
+describe("rent dates", () => {
+  it("covers calendar months from move-in, without drifting at the end of short months", () => {
+    expect(paidUntil({ moveIn: "2027-01-05", units: 1 })).toBe("2027-02-04");
+    expect(paidUntil({ moveIn: "2027-01-31", units: 1 })).toBe("2027-02-27");
+    expect(paidUntil({ moveIn: "2027-01-31", units: 1, rent: { months: 1 } })).toBe("2027-03-30");
+    expect(paidUntil({ moveIn: "2027-01-05", units: 1, rent: { months: 1 } }, 1)).toBe("2027-04-04");
+  });
+
+  it("reminds at 9 am on each of the last 7 days, then stops", () => {
+    const r = { moveIn: "2027-01-05", units: 1 };
+    const sent: string[] = [];
+    for (let at = nextRentReminder(r, atTime("2027-01-05", "10:00")); at; at = nextRentReminder(r, at)) sent.push(at.toISOString());
+    expect(sent).toHaveLength(7);
+    expect(sent[0]).toBe(atTime("2027-01-29", "09:00").toISOString());
+    expect(sent[6]).toBe(atTime("2027-02-04", "09:00").toISOString());
+    expect(nextRentReminder(r, atTime("2027-06-01", "08:00"))).toBeNull();
+  });
+});
 
 describe("stay dates and refunds", () => {
   it("measures a straight line to one decimal, and nothing when a place isn't on the map", () => {
@@ -690,6 +710,97 @@ describe("stays", () => {
     expect((await call("GET", "/stays/orders?view=past", b.token)).json().data).toMatchObject([{ id: rb.id, status: "moved_out" }]);
     expect((await call("PATCH", `/vendor/rooms/${room.id}`, owner.token, { beds: 1 })).json().error.message).toContain("is reserved");
     expect((await call("DELETE", `/vendor/rooms/${room.id}`, owner.token)).json().error.code).toBe("CONFLICT");
+  });
+
+  it("reminds a tenant once a day in the last 7 days of paid rent, with the owner's note, until rent is received", async () => {
+    const owner = await vendor();
+    const { rooms } = await setup(owner);
+    const customer = await person();
+    const r = await movedIn(owner, customer, rooms[0]!.id, rooms[0]!.bedList[0]!.id);
+    const last = paidUntil({ moveIn: day(0), units: 1 });
+    const run = (on: string, clock: string) => sendRentReminders(stack.app, stack.db, atTime(on, clock));
+    const reminders = async () => (await notesFor(customer.userId)).filter((x) => x.title.startsWith("Rent reminder"));
+    expect((await call("GET", `/stays/orders/${r.id}`, customer.token)).json().data.rent).toMatchObject({ paidUntil: last, note: null, remindedOn: null });
+
+    expect((await sweep()).json().staysRentReminders).toBe(0);
+    expect(await run(addDays(last, -7), "12:00")).toBe(0);
+    expect(await run(addDays(last, -6), "08:59")).toBe(0);
+    // The longest note still fits whole in the notification.
+    const note = "Please pay at the front desk before 8 pm; ask for Suresh or Lakshmi..".padEnd(70, "!");
+    expect((await call("POST", `/stays/desk/orders/${r.id}/rent-note`, owner.token, { note: `${note}!` })).statusCode).toBe(400);
+    const noted = await call("POST", `/stays/desk/orders/${r.id}/rent-note`, owner.token, { note });
+    expect(noted.json().data.rent.note).toBe(note);
+    // Two jobs at once, and the next run, send it once.
+    const both = await Promise.all([run(addDays(last, -6), "09:00"), run(addDays(last, -6), "09:00")]);
+    expect(both[0]! + both[1]!).toBe(1);
+    expect(await run(addDays(last, -6), "09:10")).toBe(0);
+    expect((await reminders())[0]!.body).toMatch(/^Rent is paid until .*, 6 days from now\. Owner's note: /);
+    expect((await reminders())[0]!.body!.endsWith(note)).toBe(true);
+    for (let left = 5; left >= 0; left--) expect(await run(addDays(last, -left), "09:05")).toBe(1);
+    expect((await reminders()).at(-1)!.body).toContain(", today.");
+    expect(await reminders()).toHaveLength(7);
+    expect(await run(addDays(last, 1), "09:05")).toBe(0);
+
+    // Received: the date moves one month, once, and reminders start again near the new date.
+    const received = await call("POST", `/stays/desk/orders/${r.id}/rent-received`, owner.token, { paidUntil: last });
+    const next = paidUntil({ moveIn: day(0), units: 1 }, 1);
+    expect(received.json().data.rent.paidUntil).toBe(next);
+    expect((await call("POST", `/stays/desk/orders/${r.id}/rent-received`, owner.token, { paidUntil: last })).json().error.code).toBe("CONFLICT");
+    expect((await call("GET", `/stays/orders/${r.id}`, customer.token)).json().data.rent.paidUntil).toBe(next);
+    expect((await notesFor(customer.userId)).at(-1)!.title).toBe("Rent received: Sunrise Boys PG");
+    expect(await run(addDays(next, -6), "09:00")).toBe(1);
+
+    // Marking rent received moves no money.
+    expect(await stack.db.ledgerEntries.countDocuments({ kind: { $ne: "payment" } })).toBe(0);
+  });
+
+  it("moves the rent date once when two people mark it at the same time", async () => {
+    const owner = await vendor();
+    const { rooms } = await setup(owner);
+    const r = await movedIn(owner, await person(), rooms[0]!.id, rooms[0]!.bedList[0]!.id);
+    const body = { paidUntil: paidUntil({ moveIn: day(0), units: 1 }) };
+    const both = await Promise.all([1, 2].map(() => call("POST", `/stays/desk/orders/${r.id}/rent-received`, owner.token, body)));
+    expect(both.map((x) => x.statusCode).sort()).toEqual([200, 409]);
+    expect((await stack.db.staysReservations.findOne({ _id: new ObjectId(r.id) }))!.rent!.months).toBe(1);
+  });
+
+  it("lets the owner send one reminder a day, and sends none to old, leaving, moved-out or nightly stays", async () => {
+    const owner = await vendor();
+    const { bizId, rooms } = await setup(owner);
+    const [first, second] = rooms[0]!.bedList;
+    const customer = await person();
+    const r = await movedIn(owner, customer, rooms[0]!.id, first!.id);
+    const send = (id: string, token = owner.token) => call("POST", `/stays/desk/orders/${id}/rent-reminder`, token);
+    expect((await send(r.id)).json().data.rent.remindedOn).toBe(day(0));
+    expect((await send(r.id)).json().error.message).toContain("another tomorrow");
+    expect((await notesFor(customer.userId)).filter((x) => x.title.startsWith("Rent reminder"))).toHaveLength(1);
+    expect((await send(r.id, customer.token)).statusCode).toBeGreaterThanOrEqual(403);
+    const viewer = await teamMember(owner, bizId, ["stays.reservations"]);
+    expect((await send(r.id, viewer.token)).statusCode).toBe(403);
+
+    // A tenant from before reminders, whose paid month ended long ago, hears nothing on its own.
+    await stack.db.staysReservations.updateOne({ _id: new ObjectId(r.id) }, { $set: { moveIn: day(-100) }, $unset: { rentRemindAt: "" } });
+    expect((await sweep()).json().staysRentReminders).toBe(0);
+    expect((await stack.db.staysReservations.findOne({ _id: new ObjectId(r.id) }))!.rentRemindAt).toBeNull();
+
+    // Leaving by the last paid day: no reminder is due.
+    const other = await person();
+    const leaving = await movedIn(owner, other, rooms[0]!.id, second!.id);
+    const last = paidUntil({ moveIn: day(0), units: 1 });
+    await sweep();
+    await stack.db.staysReservations.updateOne({ _id: new ObjectId(leaving.id) }, { $set: { until: atTime(last, "00:00") } });
+    expect(await sendRentReminders(stack.app, stack.db, atTime(addDays(last, -3), "09:00"))).toBe(0);
+    await call("POST", `/stays/desk/orders/${leaving.id}/move-out`, owner.token, {});
+    expect((await send(leaving.id)).json().error.code).toBe("ORDER_STATE");
+    expect((await call("GET", `/stays/orders/${leaving.id}`, other.token)).json().data.rent).toBeNull();
+
+    const host = await vendor();
+    const hostel = await setup(host, { type: "hostel", body: hostelBody(), rooms: [privateRoom()] });
+    const guest = await person();
+    const night = await reservePaid(guest, hostel.rooms[0]!.id, { moveIn: day(0), stay: "night", nights: 2 });
+    const moved = await call("POST", `/stays/desk/orders/${night.id}/moved-in`, host.token);
+    expect(moved.json().data.rent).toBeNull();
+    expect((await send(night.id, host.token)).json().error.code).toBe("ORDER_STATE");
   });
 
   it("checks team permissions and verification at the desk", async () => {

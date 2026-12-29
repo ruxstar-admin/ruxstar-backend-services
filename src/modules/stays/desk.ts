@@ -24,6 +24,8 @@ import {
   IdParams,
   MoveOutBody,
   OwnerCancelBody,
+  RentNoteBody,
+  RentReceivedBody,
   RoomPricesBody,
   RoomStatusBody,
   UpdatePropertyBody,
@@ -31,6 +33,7 @@ import {
 } from "./contracts.js";
 import { editProperty, setRoomPrices } from "./manage.js";
 import { cancelStay, endStay, freshStays, markMovedIn, overlapping, ownerCanCancel, refreshProperty, type By } from "./orders.js";
+import { receiveRent, remindRent, setRentNote } from "./rent.js";
 import { staysSettings, startOf, today } from "./rules.js";
 import { deskReservationViews, vendorPropertyView } from "./views.js";
 
@@ -321,6 +324,65 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const r = await reservationAccess(request, request.params.id, "stays.movein");
       return ok(request, await one(await endStay(app, db(), r, byOf(request), { on: request.body.on, reason: request.body.reason?.trim() || undefined })));
+    },
+  );
+
+  app.post(
+    "/orders/:id/rent-note",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["stays"],
+        summary: "Your rent note for the tenant",
+        description: "Shown on their stay and added to every rent reminder. Monthly tenants living there now. Team members need stays.movein.",
+        params: IdParams,
+        body: RentNoteBody,
+        response: { 200: DeskReservationOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const r = await reservationAccess(request, request.params.id, "stays.movein");
+      return ok(request, await one(await setRentNote(db(), r, byOf(request), request.body.note?.trim() || null)));
+    },
+  );
+
+  app.post(
+    "/orders/:id/rent-reminder",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["stays"],
+        summary: "Remind the tenant about rent now",
+        description: "Once a day for each tenant. They are also reminded at 9 am on each of the last 7 days their rent covers. Team members need stays.movein.",
+        params: IdParams,
+        response: { 200: DeskReservationOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const r = await reservationAccess(request, request.params.id, "stays.movein");
+      return ok(request, await one(await remindRent(app, db(), r, byOf(request))));
+    },
+  );
+
+  app.post(
+    "/orders/:id/rent-received",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["stays"],
+        summary: "Mark the next month's rent received",
+        description: "Moves `rent.paidUntil` on a month and tells the tenant. It only keeps track: that rent is paid to you directly and no money moves here. Team members need stays.movein.",
+        params: IdParams,
+        body: RentReceivedBody,
+        response: { 200: DeskReservationOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const r = await reservationAccess(request, request.params.id, "stays.movein");
+      return ok(request, await one(await receiveRent(app, db(), r, byOf(request), request.body.paidUntil)));
     },
   );
 

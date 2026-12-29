@@ -8,6 +8,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { ConsoleReservation, DeskReservation, PropertyCard, PropertyDetail, RoomView, StayReservation, VendorProperty } from "./contracts.js";
 import { canGiveNotice, canMoveIn, canObject, customerCanCancel, ownerCanCancel, refundIfCancelled } from "./orders.js";
+import { paidUntil, paysRent } from "./rent.js";
 import { DEFAULT_FACILITIES, facilitiesOf, refundDaysOf, refundText, refundUntil, straightKm, today, vendorShareOf, type MapPoint, type StaysSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
 
@@ -213,6 +214,7 @@ function reservationFields(r: StayReservationDoc, property: Property | undefined
       : null,
     moveOut: r.moveOut ? { on: r.moveOut.on, kind: r.moveOut.kind, by: movedOutBy(r.moveOut.by) } : null,
     staying: isStaying(r, now),
+    rent: paysRent(r, now) ? { paidUntil: paidUntil(r), next: paidUntil(r, 1), note: r.rent?.note ?? null, remindedOn: r.rent?.remindedOn ?? null } : null,
     reason: r.reason,
     payBy: r.status === "awaiting_payment" ? iso(r.holdUntil) : null,
     paymentPending: r.status === "awaiting_payment" && paymentPending(r.payment),

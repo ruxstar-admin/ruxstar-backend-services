@@ -3227,6 +3227,13 @@ export interface StayReservationDoc extends Stamped {
   /** When the owner's share moves to withdrawable; null while it waits for "Moved in" or an objection. */
   releaseAt: Date | null;
   releasedAt: Date | null;
+  /**
+   * A monthly stay's rent after the months paid here, which goes to the owner directly: `months` they've marked received, their
+   * note for the tenant, and the day (India) they last sent a reminder themselves. Missing: none of it yet.
+   */
+  rent?: { months?: number; note?: string | null; remindedOn?: string };
+  /** When the next daily rent reminder goes out; null for none. Missing until the sweep first works it out. */
+  rentRemindAt?: Date | null;
   invoices?: InvoiceRefDoc[];
 }
 

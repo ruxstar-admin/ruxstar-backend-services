@@ -233743,6 +233743,7 @@
                           "objection",
                           "moveOut",
                           "staying",
+                          "rent",
                           "reason",
                           "payBy",
                           "paymentPending",
@@ -234450,6 +234451,56 @@
                           "staying": {
                             "type": "boolean",
                             "description": "Moved in and not moved out yet"
+                          },
+                          "rent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "paidUntil",
+                                  "next",
+                                  "note",
+                                  "remindedOn"
+                                ],
+                                "properties": {
+                                  "paidUntil": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                  },
+                                  "next": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                  },
+                                  "note": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The owner's note for the tenant"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "remindedOn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                           },
                           "reason": {
                             "anyOf": [
@@ -234697,6 +234748,7 @@
                           "objection",
                           "moveOut",
                           "staying",
+                          "rent",
                           "reason",
                           "payBy",
                           "paymentPending",
@@ -235405,6 +235457,56 @@
                             "type": "boolean",
                             "description": "Moved in and not moved out yet"
                           },
+                          "rent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "paidUntil",
+                                  "next",
+                                  "note",
+                                  "remindedOn"
+                                ],
+                                "properties": {
+                                  "paidUntil": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                  },
+                                  "next": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                  },
+                                  "note": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The owner's note for the tenant"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "remindedOn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
+                          },
                           "reason": {
                             "anyOf": [
                               {
@@ -235649,6 +235751,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -236356,6 +236459,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -236589,6 +236742,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -237296,6 +237450,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -237552,6 +237756,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -238259,6 +238464,3079 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "payBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "tenant": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "phone",
+                            "verified"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "phone": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "verified": {
+                              "type": "boolean",
+                              "description": "Base KYC approved"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "vendorShare": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise"
+                        },
+                        "payout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "none"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "waiting"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "objection"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "released"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "refunded"
+                              ]
+                            }
+                          ],
+                          "description": "Your share. waiting: until \"Moved in\" and the objection window. objection: the tenant objected; Ruxstar decides"
+                        },
+                        "releaseAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canMoveIn": {
+                          "type": "boolean"
+                        },
+                        "canMoveOut": {
+                          "type": "boolean"
+                        },
+                        "canCancel": {
+                          "type": "boolean",
+                          "description": "Paid and the money not released yet; always a full refund"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stays/desk/orders/{id}/rent-note": {
+      "post": {
+        "summary": "Your rent note for the tenant",
+        "tags": [
+          "stays"
+        ],
+        "description": "Shown on their stay and added to every rent reminder. Monthly tenants living there now. Team members need stays.movein.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "note"
+                ],
+                "properties": {
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 70
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Up to 70 characters, so it fits in a notification. Null or empty removes it"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "orderNo",
+                        "status",
+                        "property",
+                        "room",
+                        "beds",
+                        "whole",
+                        "business",
+                        "stay",
+                        "units",
+                        "moveIn",
+                        "from",
+                        "until",
+                        "price",
+                        "coupon",
+                        "deposit",
+                        "extras",
+                        "noticeDays",
+                        "refundRule",
+                        "refundUntil",
+                        "refund",
+                        "cancellation",
+                        "movedInAt",
+                        "objectionUntil",
+                        "objection",
+                        "moveOut",
+                        "staying",
+                        "rent",
+                        "reason",
+                        "payBy",
+                        "paymentPending",
+                        "createdAt",
+                        "tenant",
+                        "vendorShare",
+                        "payout",
+                        "releaseAt",
+                        "canMoveIn",
+                        "canMoveOut",
+                        "canCancel"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "orderNo": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "awaiting_payment"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "confirmed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "moved_in"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "moved_out"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cancelled"
+                              ]
+                            }
+                          ],
+                          "description": "confirmed: paid, waiting for move-in. moved_in: the owner marked it; the stay may have an end date (`until`)"
+                        },
+                        "property": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "kind",
+                            "address",
+                            "city",
+                            "point",
+                            "photo",
+                            "removed"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pg"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "hostel"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "coliving"
+                                  ]
+                                }
+                              ],
+                              "description": "pg and coliving rooms are usually priced per month, hostel beds per night; any room can offer both"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "point": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "lat",
+                                    "lng"
+                                  ],
+                                  "properties": {
+                                    "lat": {
+                                      "type": "number",
+                                      "minimum": -90,
+                                      "maximum": 90
+                                    },
+                                    "lng": {
+                                      "type": "number",
+                                      "minimum": -180,
+                                      "maximum": 180
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "photo": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "url",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer"
+                                    },
+                                    "height": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "removed": {
+                              "type": "boolean",
+                              "description": "Taken down by Ruxstar"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "room": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "kind"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "private"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "shared"
+                                  ]
+                                }
+                              ],
+                              "description": "private: reserved whole, priced per room. shared: priced per bed; beds reserved one by one, or all together when `wholeRoom`"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "beds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "A, B, C… in the room"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "whole": {
+                          "type": "boolean"
+                        },
+                        "business": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "stay": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "month"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "night"
+                              ]
+                            }
+                          ]
+                        },
+                        "units": {
+                          "type": "integer",
+                          "description": "Months or nights paid"
+                        },
+                        "moveIn": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "description": "YYYY-MM-DD, in India"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "When the beds are free again; null while a monthly stay has no end date"
+                        },
+                        "price": {
+                          "type": "object",
+                          "required": [
+                            "unitPrice",
+                            "quantity",
+                            "items",
+                            "discount",
+                            "platformFee",
+                            "total"
+                          ],
+                          "properties": {
+                            "unitPrice": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "description": "Beds charged"
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "discount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "platformFee": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "coupon": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "fundedBy",
+                                "label"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "fundedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "vendor"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "Who pays for the discount: Ruxstar, or the vendor out of their share"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "\"Ruxstar offer\" or \"Shop offer\""
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "deposit": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "note"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "note": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
+                        },
+                        "noticeDays": {
+                          "type": "integer"
+                        },
+                        "refundRule": {
+                          "type": "string"
+                        },
+                        "refundUntil": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "refund": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "status",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "done"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancellation": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "by",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "customer"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "property"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "system"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "movedInAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "objectionUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "After \"Moved in\": the tenant can object until then"
+                        },
+                        "objection": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "at",
+                                "status",
+                                "note",
+                                "resolvedAt"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "withdrawn"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "released"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "refunded"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "released: Ruxstar paid the owner. refunded: Ruxstar refunded the tenant"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Ruxstar's note when it decided"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "resolvedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "moveOut": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "on",
+                                "kind",
+                                "by"
+                              ],
+                              "properties": {
+                                "on": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "description": "YYYY-MM-DD, in India"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "notice"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "move_out"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "tenant"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "property"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "staying": {
+                          "type": "boolean",
+                          "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "payBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "tenant": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "phone",
+                            "verified"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "phone": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "verified": {
+                              "type": "boolean",
+                              "description": "Base KYC approved"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "vendorShare": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise"
+                        },
+                        "payout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "none"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "waiting"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "objection"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "released"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "refunded"
+                              ]
+                            }
+                          ],
+                          "description": "Your share. waiting: until \"Moved in\" and the objection window. objection: the tenant objected; Ruxstar decides"
+                        },
+                        "releaseAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canMoveIn": {
+                          "type": "boolean"
+                        },
+                        "canMoveOut": {
+                          "type": "boolean"
+                        },
+                        "canCancel": {
+                          "type": "boolean",
+                          "description": "Paid and the money not released yet; always a full refund"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stays/desk/orders/{id}/rent-reminder": {
+      "post": {
+        "summary": "Remind the tenant about rent now",
+        "tags": [
+          "stays"
+        ],
+        "description": "Once a day for each tenant. They are also reminded at 9 am on each of the last 7 days their rent covers. Team members need stays.movein.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "orderNo",
+                        "status",
+                        "property",
+                        "room",
+                        "beds",
+                        "whole",
+                        "business",
+                        "stay",
+                        "units",
+                        "moveIn",
+                        "from",
+                        "until",
+                        "price",
+                        "coupon",
+                        "deposit",
+                        "extras",
+                        "noticeDays",
+                        "refundRule",
+                        "refundUntil",
+                        "refund",
+                        "cancellation",
+                        "movedInAt",
+                        "objectionUntil",
+                        "objection",
+                        "moveOut",
+                        "staying",
+                        "rent",
+                        "reason",
+                        "payBy",
+                        "paymentPending",
+                        "createdAt",
+                        "tenant",
+                        "vendorShare",
+                        "payout",
+                        "releaseAt",
+                        "canMoveIn",
+                        "canMoveOut",
+                        "canCancel"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "orderNo": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "awaiting_payment"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "confirmed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "moved_in"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "moved_out"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cancelled"
+                              ]
+                            }
+                          ],
+                          "description": "confirmed: paid, waiting for move-in. moved_in: the owner marked it; the stay may have an end date (`until`)"
+                        },
+                        "property": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "kind",
+                            "address",
+                            "city",
+                            "point",
+                            "photo",
+                            "removed"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pg"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "hostel"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "coliving"
+                                  ]
+                                }
+                              ],
+                              "description": "pg and coliving rooms are usually priced per month, hostel beds per night; any room can offer both"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "point": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "lat",
+                                    "lng"
+                                  ],
+                                  "properties": {
+                                    "lat": {
+                                      "type": "number",
+                                      "minimum": -90,
+                                      "maximum": 90
+                                    },
+                                    "lng": {
+                                      "type": "number",
+                                      "minimum": -180,
+                                      "maximum": 180
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "photo": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "url",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer"
+                                    },
+                                    "height": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "removed": {
+                              "type": "boolean",
+                              "description": "Taken down by Ruxstar"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "room": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "kind"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "private"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "shared"
+                                  ]
+                                }
+                              ],
+                              "description": "private: reserved whole, priced per room. shared: priced per bed; beds reserved one by one, or all together when `wholeRoom`"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "beds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "A, B, C… in the room"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "whole": {
+                          "type": "boolean"
+                        },
+                        "business": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "stay": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "month"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "night"
+                              ]
+                            }
+                          ]
+                        },
+                        "units": {
+                          "type": "integer",
+                          "description": "Months or nights paid"
+                        },
+                        "moveIn": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "description": "YYYY-MM-DD, in India"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "When the beds are free again; null while a monthly stay has no end date"
+                        },
+                        "price": {
+                          "type": "object",
+                          "required": [
+                            "unitPrice",
+                            "quantity",
+                            "items",
+                            "discount",
+                            "platformFee",
+                            "total"
+                          ],
+                          "properties": {
+                            "unitPrice": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "description": "Beds charged"
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "discount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "platformFee": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "coupon": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "fundedBy",
+                                "label"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "fundedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "vendor"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "Who pays for the discount: Ruxstar, or the vendor out of their share"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "\"Ruxstar offer\" or \"Shop offer\""
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "deposit": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "note"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "note": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
+                        },
+                        "noticeDays": {
+                          "type": "integer"
+                        },
+                        "refundRule": {
+                          "type": "string"
+                        },
+                        "refundUntil": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "refund": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "status",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "done"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancellation": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "by",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "customer"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "property"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "system"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "movedInAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "objectionUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "After \"Moved in\": the tenant can object until then"
+                        },
+                        "objection": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "at",
+                                "status",
+                                "note",
+                                "resolvedAt"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "withdrawn"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "released"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "refunded"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "released: Ruxstar paid the owner. refunded: Ruxstar refunded the tenant"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Ruxstar's note when it decided"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "resolvedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "moveOut": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "on",
+                                "kind",
+                                "by"
+                              ],
+                              "properties": {
+                                "on": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "description": "YYYY-MM-DD, in India"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "notice"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "move_out"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "tenant"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "property"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "staying": {
+                          "type": "boolean",
+                          "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "payBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Unpaid, the beds go back after this"
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "tenant": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "phone",
+                            "verified"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "phone": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "verified": {
+                              "type": "boolean",
+                              "description": "Base KYC approved"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "vendorShare": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise"
+                        },
+                        "payout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "none"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "waiting"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "objection"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "released"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "refunded"
+                              ]
+                            }
+                          ],
+                          "description": "Your share. waiting: until \"Moved in\" and the objection window. objection: the tenant objected; Ruxstar decides"
+                        },
+                        "releaseAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canMoveIn": {
+                          "type": "boolean"
+                        },
+                        "canMoveOut": {
+                          "type": "boolean"
+                        },
+                        "canCancel": {
+                          "type": "boolean",
+                          "description": "Paid and the money not released yet; always a full refund"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stays/desk/orders/{id}/rent-received": {
+      "post": {
+        "summary": "Mark the next month's rent received",
+        "tags": [
+          "stays"
+        ],
+        "description": "Moves `rent.paidUntil` on a month and tells the tenant. It only keeps track: that rent is paid to you directly and no money moves here. Team members need stays.movein.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "paidUntil"
+                ],
+                "properties": {
+                  "paidUntil": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "The `rent.paidUntil` you're moving on, so it can't move twice"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "orderNo",
+                        "status",
+                        "property",
+                        "room",
+                        "beds",
+                        "whole",
+                        "business",
+                        "stay",
+                        "units",
+                        "moveIn",
+                        "from",
+                        "until",
+                        "price",
+                        "coupon",
+                        "deposit",
+                        "extras",
+                        "noticeDays",
+                        "refundRule",
+                        "refundUntil",
+                        "refund",
+                        "cancellation",
+                        "movedInAt",
+                        "objectionUntil",
+                        "objection",
+                        "moveOut",
+                        "staying",
+                        "rent",
+                        "reason",
+                        "payBy",
+                        "paymentPending",
+                        "createdAt",
+                        "tenant",
+                        "vendorShare",
+                        "payout",
+                        "releaseAt",
+                        "canMoveIn",
+                        "canMoveOut",
+                        "canCancel"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "orderNo": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "awaiting_payment"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "confirmed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "moved_in"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "moved_out"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cancelled"
+                              ]
+                            }
+                          ],
+                          "description": "confirmed: paid, waiting for move-in. moved_in: the owner marked it; the stay may have an end date (`until`)"
+                        },
+                        "property": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "kind",
+                            "address",
+                            "city",
+                            "point",
+                            "photo",
+                            "removed"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pg"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "hostel"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "coliving"
+                                  ]
+                                }
+                              ],
+                              "description": "pg and coliving rooms are usually priced per month, hostel beds per night; any room can offer both"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "point": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "lat",
+                                    "lng"
+                                  ],
+                                  "properties": {
+                                    "lat": {
+                                      "type": "number",
+                                      "minimum": -90,
+                                      "maximum": 90
+                                    },
+                                    "lng": {
+                                      "type": "number",
+                                      "minimum": -180,
+                                      "maximum": 180
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "photo": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "url",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer"
+                                    },
+                                    "height": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "removed": {
+                              "type": "boolean",
+                              "description": "Taken down by Ruxstar"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "room": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "kind"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "private"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "shared"
+                                  ]
+                                }
+                              ],
+                              "description": "private: reserved whole, priced per room. shared: priced per bed; beds reserved one by one, or all together when `wholeRoom`"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "beds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "A, B, C… in the room"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "whole": {
+                          "type": "boolean"
+                        },
+                        "business": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "stay": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "month"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "night"
+                              ]
+                            }
+                          ]
+                        },
+                        "units": {
+                          "type": "integer",
+                          "description": "Months or nights paid"
+                        },
+                        "moveIn": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "description": "YYYY-MM-DD, in India"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "When the beds are free again; null while a monthly stay has no end date"
+                        },
+                        "price": {
+                          "type": "object",
+                          "required": [
+                            "unitPrice",
+                            "quantity",
+                            "items",
+                            "discount",
+                            "platformFee",
+                            "total"
+                          ],
+                          "properties": {
+                            "unitPrice": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "description": "Beds charged"
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "discount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "platformFee": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "coupon": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "fundedBy",
+                                "label"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "fundedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "vendor"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "Who pays for the discount: Ruxstar, or the vendor out of their share"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "\"Ruxstar offer\" or \"Shop offer\""
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "deposit": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "note"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "note": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
+                        },
+                        "noticeDays": {
+                          "type": "integer"
+                        },
+                        "refundRule": {
+                          "type": "string"
+                        },
+                        "refundUntil": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "refund": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "status",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "done"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancellation": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "by",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "customer"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "property"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "system"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "movedInAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "objectionUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "After \"Moved in\": the tenant can object until then"
+                        },
+                        "objection": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "at",
+                                "status",
+                                "note",
+                                "resolvedAt"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "withdrawn"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "released"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "refunded"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "released: Ruxstar paid the owner. refunded: Ruxstar refunded the tenant"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Ruxstar's note when it decided"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "resolvedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "moveOut": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "on",
+                                "kind",
+                                "by"
+                              ],
+                              "properties": {
+                                "on": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "description": "YYYY-MM-DD, in India"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "notice"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "move_out"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "tenant"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "property"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ruxstar"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "staying": {
+                          "type": "boolean",
+                          "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -238514,6 +241792,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -239221,6 +242500,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -245703,6 +249032,7 @@
                           "objection",
                           "moveOut",
                           "staying",
+                          "rent",
                           "reason",
                           "payBy",
                           "paymentPending",
@@ -246409,6 +249739,56 @@
                             "type": "boolean",
                             "description": "Moved in and not moved out yet"
                           },
+                          "rent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "paidUntil",
+                                  "next",
+                                  "note",
+                                  "remindedOn"
+                                ],
+                                "properties": {
+                                  "paidUntil": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                  },
+                                  "next": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                  },
+                                  "note": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The owner's note for the tenant"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "remindedOn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
+                          },
                           "reason": {
                             "anyOf": [
                               {
@@ -246725,6 +250105,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -247430,6 +250811,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -247865,6 +251296,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -248570,6 +252002,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -248897,6 +252379,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -249602,6 +253085,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -249905,6 +253438,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -250610,6 +254144,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -250934,6 +254518,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -251639,6 +255224,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [
@@ -252625,6 +256260,7 @@
                             "objection",
                             "moveOut",
                             "staying",
+                            "rent",
                             "reason",
                             "payBy",
                             "paymentPending",
@@ -253330,6 +256966,56 @@
                             "staying": {
                               "type": "boolean",
                               "description": "Moved in and not moved out yet"
+                            },
+                            "rent": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "paidUntil",
+                                    "next",
+                                    "note",
+                                    "remindedOn"
+                                  ],
+                                  "properties": {
+                                    "paidUntil": {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                    },
+                                    "next": {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                    },
+                                    "note": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "The owner's note for the tenant"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "remindedOn": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                             },
                             "reason": {
                               "anyOf": [
@@ -465969,6 +469655,7 @@
                           "objection",
                           "moveOut",
                           "staying",
+                          "rent",
                           "reason",
                           "payBy",
                           "paymentPending",
@@ -466674,6 +470361,56 @@
                             "type": "boolean",
                             "description": "Moved in and not moved out yet"
                           },
+                          "rent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "paidUntil",
+                                  "next",
+                                  "note",
+                                  "remindedOn"
+                                ],
+                                "properties": {
+                                  "paidUntil": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                  },
+                                  "next": {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                  },
+                                  "note": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The owner's note for the tenant"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "remindedOn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
+                          },
                           "reason": {
                             "anyOf": [
                               {
@@ -466914,6 +470651,7 @@
                         "objection",
                         "moveOut",
                         "staying",
+                        "rent",
                         "reason",
                         "payBy",
                         "paymentPending",
@@ -467618,6 +471356,56 @@
                         "staying": {
                           "type": "boolean",
                           "description": "Moved in and not moved out yet"
+                        },
+                        "rent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "paidUntil",
+                                "next",
+                                "note",
+                                "remindedOn"
+                              ],
+                              "properties": {
+                                "paidUntil": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, the last day covered by the months paid here and the rent the owner marked received"
+                                },
+                                "next": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, `paidUntil` once the next month's rent is received"
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The owner's note for the tenant"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remindedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD, when the owner last sent a reminder. One a day"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Tenants living there by the month; later rent is paid to the owner directly. Null otherwise"
                         },
                         "reason": {
                           "anyOf": [

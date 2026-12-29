@@ -347,6 +347,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.staysReservations.createIndex({ propertyId: 1, status: 1, from: 1 }),
     db.staysReservations.createIndex({ status: 1, holdUntil: 1 }),
     db.staysReservations.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.staysReservations.createIndex({ rentRemindAt: 1 }, { partialFilterExpression: { rentRemindAt: { $type: "date" } } }),
     db.staysReservations.createIndex({ "refund.status": 1 }, { partialFilterExpression: { "refund.status": "pending" } }),
     db.staysReservations.createIndex({ "objection.status": 1, "objection.at": -1 }, { partialFilterExpression: { "objection.status": "open" } }),
     // Local shops: live products of a city (newest first, or a shop's), a business's products, the console's list; orders by
