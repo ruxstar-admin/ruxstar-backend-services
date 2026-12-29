@@ -1703,6 +1703,8 @@ export interface PodOrderDoc extends Stamped {
   method?: "pickup";
   /** Who is taking it to the customer, when not the shop itself (decision 57). Kept after a job is cancelled, until the next one. */
   delivery?: OrderDelivery | null;
+  courier?: OrderCourier | null;
+  handler?: OrderHandler | null;
   note: string | null;
   status: PodOrderStatus;
   timeline: { status: PodOrderStatus; at: Date; by: "customer" | "vendor" | "system" | "staff" }[];
@@ -1733,6 +1735,23 @@ export interface PodOrderDoc extends Stamped {
 }
 
 export type DeliveryJobStatus = "offered" | "accepted" | "picked_up" | "delivered" | "cancelled";
+
+/** A courier company the Ruxstar team booked for an order, entered by hand. The order is then out for delivery with no rider's trip. */
+export interface OrderCourier {
+  name: string;
+  /** The tracking (AWB) number. */
+  reference: string;
+  url: string | null;
+  at: Date;
+  by: ObjectId;
+}
+
+/** Who on the Ruxstar team is looking after an order's delivery. */
+export interface OrderHandler {
+  id: ObjectId;
+  name: string;
+  at: Date;
+}
 
 export interface OrderDelivery {
   jobId: ObjectId;
@@ -3428,6 +3447,8 @@ export interface ShopOrderDoc extends Stamped {
   acceptBy: Date | null;
   /** A Ruxstar partner's or team member's trip, when the shop doesn't deliver it itself. */
   delivery?: OrderDelivery | null;
+  courier?: OrderCourier | null;
+  handler?: OrderHandler | null;
   /**
    * Grocery deliveries only: the window picked, or ASAP. `held` while it takes one of the slot's places in `grocery_slots`;
    * the place is given back when the order is cancelled unpaid or refunded before delivery.

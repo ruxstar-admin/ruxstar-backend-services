@@ -2,7 +2,7 @@ import { Type, type Static, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Strict } from "../../contracts/common.js";
 import { AppliedCoupon, Offer } from "../coupons/contracts.js";
 import { InvoiceRefs } from "../invoices/contracts.js";
-import { DeliveryStatus, OrderAddress, Vehicle } from "../pod/contracts.js";
+import { CourierView, DeliveryStatus, OrderAddress, Vehicle } from "../pod/contracts.js";
 import { Rating, ReviewEligibility } from "../reviews/contracts.js";
 import { ShopRules } from "../ruxstar/contracts.js";
 import { DeliveryFeeView, Point } from "../vendor/contracts.js";
@@ -326,6 +326,7 @@ const orderFields = {
   paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   paidAt: Nullable(DateTime),
   acceptBy: Nullable(DateTime, { description: "Paid: refunded if the shop hasn't accepted by then" }),
+  courier: Type.Optional(Nullable(CourierView, { description: "Set when a courier company has it, booked by the Ruxstar team" })),
   deliveredAt: Nullable(DateTime),
   returnRule: Type.String(),
   returnUntil: Nullable(DateTime, { description: "The last moment to ask for a return" }),

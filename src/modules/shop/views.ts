@@ -6,6 +6,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, ratingOf, type Reviewable } from "../reviews/reviews.js";
 import type { ConsoleOrder, DeskOrder, ProductCard, ProductDetail, ShopOrder, StoreCard, VendorProduct } from "./contracts.js";
 import { cancelProblem, moveProblem, returnProblem, unavailableProblem } from "./orders.js";
+import { courierView } from "../pod/orders.js";
 import { moduleOfDoc, packLabel, refundedOf, returnText, vendorLeftOf, type ShopSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
 
@@ -169,6 +170,7 @@ function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | u
     paymentPending: o.status === "awaiting_payment" && paymentPending(o.payment),
     paidAt: iso(o.payment.paidAt),
     acceptBy: o.status === "paid" ? iso(o.acceptBy) : null,
+    ...courierView(o),
     deliveredAt: iso(o.deliveredAt),
     returnRule: returnText(o.returnRule, moduleOfDoc(o)),
     returnUntil: iso(o.returnUntil),

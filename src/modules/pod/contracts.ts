@@ -285,6 +285,13 @@ export const Quote = Strict({
 });
 export const QuoteOne = Envelope(Quote);
 
+export const CourierView = Strict({
+  name: Type.String(),
+  reference: Type.String({ description: "The tracking (AWB) number" }),
+  trackingUrl: Nullable(Type.String()),
+  at: DateTime,
+});
+
 const OrderCore = {
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -310,6 +317,7 @@ const OrderCore = {
   acceptBy: Nullable(DateTime, { description: "While placed: cancelled and refunded if the shop hasn't accepted by then" }),
   readyBy: Nullable(DateTime, { description: "When the shop promised it ready: accepted plus the ready-in days" }),
   deliveredAt: Nullable(DateTime),
+  courier: Type.Optional(Nullable(CourierView, { description: "Set when a courier company has it, booked by the Ruxstar team" })),
   canReport: Type.Boolean({ description: "The customer can report a problem now" }),
   reportUntil: Nullable(DateTime, { description: "The last moment to report a problem after delivery" }),
   reviewUntil: Nullable(DateTime, {

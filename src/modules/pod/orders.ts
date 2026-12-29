@@ -8,6 +8,7 @@ import type {
   BusinessDoc,
   Database,
   LedgerEntryDoc,
+  OrderCourier,
   OrderDelivery,
   PodOrderDoc,
   PodOrderStatus,
@@ -883,6 +884,10 @@ function problemView(doc: PodOrderDoc, links: PhotoLinks) {
   };
 }
 
+/** The courier company's details for the order's own views; left out while there is none. */
+export const courierView = (o: { courier?: OrderCourier | null }) =>
+  o.courier ? { courier: { name: o.courier.name, reference: o.courier.reference, trackingUrl: o.courier.url, at: o.courier.at.toISOString() } } : {};
+
 const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   id: doc._id.toHexString(),
   orderNo: doc.orderNo,
@@ -908,6 +913,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   acceptBy: doc.status === "placed" ? iso(doc.acceptBy) : null,
   readyBy: iso(doc.readyBy),
   deliveredAt: iso(doc.deliveredAt),
+  ...courierView(doc),
   canReport: canReport(doc),
   reportUntil: doc.status === "delivered" && doc.deliveredAt && !doc.problem ? new Date(doc.deliveredAt.getTime() + HOLD_MS).toISOString() : null,
   reviewUntil: iso(reviewUntil(doc)),

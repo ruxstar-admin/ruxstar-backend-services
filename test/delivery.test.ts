@@ -636,6 +636,66 @@ describe("delivery", () => {
     expect((await stack.db.auditLogs.find({ action: { $in: ["delivery.cancel", "delivery.ask_shop"] }, "target.id": new ObjectId(order.id) }).toArray()).length).toBe(3);
   }, 90_000);
 
+  it("sends an order by courier once, shows its tracking, takes it back, and delivers it without a second rider", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const order = await paid(customer, shopId);
+    const path = `/ruxstar/deliveries/print/${order.id}`;
+    const ids = async (query: string) => (await call("GET", `/ruxstar/deliveries?${query}`, admin.token)).json().data.map((d: { id: string }) => d.id);
+    const mine = async () => (await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data;
+    const slip = { name: "Blue Dart", reference: "AWB12345", trackingUrl: "https://track.test/AWB12345" };
+    const book = (body: object = slip, who = admin) => call("POST", `${path}/courier`, who.token, body);
+
+    // Not accepted yet: listed as new, late after an hour, and too early for a courier.
+    expect(await ids("status=new")).toEqual([order.id]);
+    expect((await call("GET", path, admin.token)).json().data.late).toBe(false);
+    await stack.db.podOrders.updateOne({ _id: new ObjectId(order.id) }, { $set: { "payment.paidAt": new Date(Date.now() - 2 * 3600_000) } });
+    expect((await call("GET", path, admin.token)).json().data.late).toBe(true);
+    expect((await book()).json().error.code).toBe("ORDER_STATE");
+    await ready(owner, order.id);
+    expect(await ids("status=new")).toEqual([]);
+
+    expect(await ids("status=waiting&kind=print&q=hyderabad")).toEqual([order.id]);
+    expect(await ids(`status=waiting&q=%23${order.orderNo}`)).toEqual([order.id]);
+    expect(await ids("status=waiting&q=nowhere.*")).toEqual([]);
+    expect(await ids("status=waiting&kind=shop")).toEqual([]);
+    expect((await call("POST", `${path}/handle`, admin.token, { on: true })).json().data.handler.id).toBe(admin.userId.toHexString());
+    expect((await call("POST", `${path}/handle`, admin.token, { on: false })).json().data.handler).toBeNull();
+
+    expect((await book(slip, customer)).statusCode).toBe(403);
+    expect((await book({ ...slip, trackingUrl: "javascript:alert(1)" })).statusCode).toBe(400);
+    expect("courier" in (await mine())).toBe(false);
+
+    // A rider and a courier asked for at once: only one gets it.
+    const both = await Promise.all([book(), call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" })]);
+    expect(both.filter((r) => r.statusCode === 200)).toHaveLength(1);
+    if (both[0].statusCode !== 200) {
+      await call("POST", `${path}/stop`, admin.token, { reason: "Going by courier" });
+      expect((await book()).statusCode).toBe(200);
+    }
+    expect(await mine()).toMatchObject({ status: "out_for_delivery", courier: slip });
+    expect((await call("GET", `/vendor/orders/${order.id}`, owner.token)).json().data.courier).toMatchObject(slip);
+    expect(await ids("status=moving")).toEqual([order.id]);
+    expect((await call("POST", `${path}/assign`, admin.token, { carrier: "partner" })).json().error.code).toBe("ORDER_STATE");
+
+    expect((await book({ ...slip, reference: "AWB99999" })).json().data.courier.reference).toBe("AWB99999");
+    expect(await sent(customer, "order.updated")).toContain(`Tracking changed: #${order.orderNo}`);
+
+    expect((await call("POST", `${path}/courier-back`, admin.token, { reason: "Address not found" })).json().data).toMatchObject({ orderStatus: "ready", courier: null });
+    expect((await call("POST", `${path}/courier-delivered`, admin.token)).json().error.code).toBe("ORDER_STATE");
+    expect((await book()).statusCode).toBe(200);
+    const done = await Promise.all([call("POST", `${path}/courier-delivered`, admin.token), call("POST", `${path}/courier-delivered`, admin.token)]);
+    expect(done.some((r) => r.statusCode === 200)).toBe(true);
+    const after = (await stack.db.podOrders.findOne({ _id: new ObjectId(order.id) }))!;
+    expect(after.status).toBe("delivered");
+    expect(after.timeline.filter((t) => t.status === "delivered")).toHaveLength(1);
+    expect(after.releaseAt).toBeInstanceOf(Date);
+    expect(await sent(customer, "order.updated")).toContain(`Delivered: #${order.orderNo}`);
+    expect(await stack.db.ledgerEntries.countDocuments({ txnId: `rider_pay:${order.id}` })).toBe(0);
+    expect((await mine()).price.total).toBe(order.price.total);
+  }, 90_000);
+
   it("refuses the wrong package, filters past trips, and keeps a rider's emergency contact to themselves", async () => {
     const owner = await person({ vendor: true, verified: true });
     const shop = await teeShop(owner);

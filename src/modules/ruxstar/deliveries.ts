@@ -1,20 +1,23 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { ObjectId } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
 import { Type, type Static } from "typebox";
 import { DateTime, Envelope, Errors, ListEnvelope, ObjectIdString, Strict } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { DeliveryJobDoc, PodOrderDoc, ShopOrderDoc } from "../../platform/db.js";
+import type { DeliveryJobDoc, OrderCourier, PodOrderDoc, ShopOrderDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
-import { OPEN_TRIP } from "../delivery/stop.js";
+import { OPEN_TRIP, tripActive } from "../delivery/stop.js";
 import { assignTrip, cancelTrip, deliveryOptions, tellShop } from "../delivery/trips.js";
 import { notifyOrder, notifyShop } from "../notifications/notify.js";
 import { eventOf, moduleOfDoc } from "../shop/rules.js";
-import { itemsText, orderLink } from "../shop/orders.js";
+import { moveOrder } from "../pod/orders.js";
+import { escapeRegex } from "../pod/shops.js";
+import { CourierView } from "../pod/contracts.js";
+import { itemsText, moveShopOrder, orderLink } from "../shop/orders.js";
 import { assignShopTrip, cancelShopTrip, shopDeliveryOptions } from "../shop/trips.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -23,6 +26,8 @@ const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T,
 /** Ruxstar partners the team can send for one order before it has to go another way. */
 const MAX_PARTNER_TRIES = 3;
 const LIMIT = 100;
+/** Waiting longer than this for the next step marks an order late. */
+const LATE_MS = 60 * 60_000;
 
 const Kind = Type.Union([Type.Literal("print"), Type.Literal("shop"), Type.Literal("grocery")]);
 const Carrier = Type.Union([Type.Literal("team"), Type.Literal("partner")], { description: "`team`: the shop's own people. `partner`: a Ruxstar partner" });
@@ -52,6 +57,9 @@ const rowFields = {
   to: Type.String({ description: "City and pincode" }),
   trip: Nullable(Trip, { description: "The latest trip, or null when nobody has been sent yet" }),
   since: DateTime,
+  late: Type.Boolean({ description: "Waiting over an hour to be accepted or sent" }),
+  courier: Nullable(CourierView, { description: "The courier company that has it, when one was booked by hand" }),
+  handler: Nullable(Strict({ id: ObjectIdString, name: Type.String(), at: DateTime }), { description: "Who on the Ruxstar team is looking after it" }),
 };
 const Row = Strict(rowFields);
 const Detail = Strict({
@@ -86,6 +94,9 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     return orders.map(({ kind, o }) => {
       const job = o.delivery && jobs.find((j) => j._id.equals(o.delivery!.jobId));
       const print = kind === "print";
+      const asked = o.status === "placed" || o.status === "paid";
+      const since = asked ? (o.payment.paidAt ?? o.updatedAt) : (job?.cancel?.at ?? o.updatedAt);
+      const waiting = asked || ((o.status === "ready" || o.status === "packed") && !tripActive(o));
       return {
         id: o._id.toHexString(),
         kind,
@@ -96,7 +107,10 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         customer: o.address?.name ?? "Customer",
         to: o.address ? `${o.address.city} ${o.address.pincode}` : "",
         trip: job ? tripView(job, names) : null,
-        since: (job?.cancel?.at ?? o.updatedAt).toISOString(),
+        since: since.toISOString(),
+        late: waiting && Date.now() - since.getTime() > LATE_MS,
+        courier: o.courier ? { name: o.courier.name, reference: o.courier.reference, trackingUrl: o.courier.url, at: o.courier.at.toISOString() } : null,
+        handler: o.handler ? { id: o.handler.id.toHexString(), name: o.handler.name, at: o.handler.at.toISOString() } : null,
       };
     });
   }
@@ -132,7 +146,12 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     const left = Math.max(0, MAX_PARTNER_TRIES - tried);
     const partner = left ? options.partner : { ...options.partner, available: false, reason: `${MAX_PARTNER_TRIES} Ruxstar partner trips were already cancelled.` };
     const team = options.team.some((t) => t.ready);
-    const next = !options.canAssign
+    const withCourier = order.o.courier && order.o.status === "out_for_delivery";
+    const next = withCourier
+      ? "Follow the courier’s tracking. Mark it delivered when it arrives, or take it back if the courier returns it."
+      : order.o.status === "placed" || order.o.status === "paid"
+      ? "The shop hasn’t accepted it yet. Call the shop."
+      : !options.canAssign
       ? (options.reason ?? "Nothing to do.")
       : partner.available
         ? "Send a Ruxstar partner, someone on the shop's team, or ask the shop to deliver it."
@@ -161,9 +180,11 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["ruxstar"],
         summary: "Orders to deliver across print, shops and groceries, longest waiting first",
         description:
-          "Up to 100 at a time. `stopped`: ready, but the last trip was cancelled. `waiting`: ready and nobody sent yet. `moving`: a rider was asked, or has it. Pickup and cancelled orders are never here.",
+          "Up to 100 at a time. `stopped`: ready, but the last trip was cancelled. `waiting`: ready and nobody sent yet. `moving`: a rider was asked, or a rider or courier has it. `new`: paid, and the shop hasn't accepted it yet. Pickup and cancelled orders are never here.",
         querystring: Strict({
-          status: Type.Optional(Type.Union([Type.Literal("stopped"), Type.Literal("waiting"), Type.Literal("moving")], { default: "stopped" })),
+          status: Type.Optional(Type.Union([Type.Literal("stopped"), Type.Literal("waiting"), Type.Literal("moving"), Type.Literal("new")], { default: "stopped" })),
+          kind: Type.Optional(Kind),
+          q: Type.Optional(Type.String({ maxLength: 60, description: "A shop's name, the customer's city, or an order number" })),
         }),
         response: { 200: ListEnvelope(Row), ...Errors },
         security,
@@ -171,19 +192,40 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const status = request.query.status ?? "stopped";
+      const { kind } = request.query;
+      const q = request.query.q?.trim().replace(/^#/, "");
+      const match = (shopName: string) => {
+        if (!q) return {};
+        const words = { $regex: escapeRegex(q), $options: "i" };
+        return { $and: [{ $or: [{ [shopName]: words }, { "address.city": words }, ...(/^\d{1,15}$/.test(q) ? [{ orderNo: Number(q) }] : [])] }] };
+      };
       const trip =
-        status === "moving" ? { "delivery.status": { $in: OPEN_TRIP } } : status === "stopped" ? { "delivery.status": "cancelled" as const } : { delivery: null };
+        status === "new"
+          ? {}
+          : status === "moving"
+            ? { $or: [{ "delivery.status": { $in: OPEN_TRIP } }, { status: "out_for_delivery", courier: { $ne: null } }] }
+            : status === "stopped" ? { "delivery.status": "cancelled" as const } : { delivery: null };
       const [print, shop] = await Promise.all([
-        db()
-          .podOrders.find({ status: status === "moving" ? { $in: ["ready", "out_for_delivery"] } : "ready", method: { $ne: "pickup" }, ...trip } as never)
-          .sort({ updatedAt: 1 })
-          .limit(LIMIT)
-          .toArray(),
-        db()
-          .shopOrders.find({ status: status === "moving" ? { $in: ["packed", "out_for_delivery"] } : "packed", method: "delivery", ...trip } as never)
-          .sort({ updatedAt: 1 })
-          .limit(LIMIT)
-          .toArray(),
+        kind && kind !== "print"
+          ? []
+          : db()
+              .podOrders.find({ status: status === "new" ? "placed" : status === "moving" ? { $in: ["ready", "out_for_delivery"] } : "ready", method: { $ne: "pickup" }, ...trip, ...match("shopName") } as never)
+              .sort({ updatedAt: 1 })
+              .limit(LIMIT)
+              .toArray(),
+        kind === "print"
+          ? []
+          : db()
+              .shopOrders.find({
+                status: status === "new" ? "paid" : status === "moving" ? { $in: ["packed", "out_for_delivery"] } : "packed",
+                method: "delivery",
+                ...(kind ? { module: kind === "grocery" ? "grocery" : { $ne: "grocery" } } : {}),
+                ...trip,
+                ...match("businessName"),
+              } as never)
+              .sort({ updatedAt: 1 })
+              .limit(LIMIT)
+              .toArray(),
       ]);
       const list = await rows([...print.map((o): Order => ({ kind: "print", o })), ...shop.map((o): Order => ({ kind: moduleOfDoc(o), o }))]);
       return page(request, list.sort((a, b) => a.since.localeCompare(b.since)).slice(0, LIMIT), null);
@@ -287,6 +329,168 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       });
       await tell(order, request.auth!.userId, [`Please deliver order #${order.o.orderNo}`, "No rider is available. Deliver it yourself, then mark it out for delivery and delivered."]);
       return ok(request, now);
+    },
+  );
+
+  /** Moves an order for the team, in one transaction with its record. Refused when a rider was given the order meanwhile. */
+  async function move(order: Order, to: "out_for_delivery" | "delivered" | "back", request: Parameters<typeof actorOf>[0], action: string, set: Record<string, unknown>, news: [string, string], note?: string) {
+    const by = { kind: "rider" as const, actor: actorOf(request), ip: request.ip };
+    const inside = async (session: ClientSession, after: Pick<PodOrderDoc, "delivery" | "_id">) => {
+      if (tripActive(after)) throw new AppError("ORDER_STATE", "A rider has this order. Stop that trip first.");
+      await writeAudit(
+        db(),
+        {
+          actor: by.actor,
+          scope: { module: "delivery", businessId: order.kind === "print" ? order.o.shopId : order.o.businessId },
+          action,
+          target: { type: order.kind === "print" ? "pod_order" : "shop_order", id: after._id },
+          ...(note ? { diff: { courier: { from: null, to: note } } } : {}),
+          ip: request.ip,
+        },
+        session,
+      );
+    };
+    if (order.kind === "print") await moveOrder(app, db(), order.o, to === "back" ? "ready" : to, by, { set, inside, news });
+    else await moveShopOrder(app, db(), order.o, to === "back" ? "packed" : to, by, { set, inside, news });
+  }
+
+  const courierHasIt = (order: Order) => {
+    if (!order.o.courier || order.o.status !== "out_for_delivery") throw new AppError("ORDER_STATE", "No courier has this order.");
+    return order.o.courier;
+  };
+
+  app.post(
+    "/deliveries/:kind/:id/courier",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Record the courier company taking a ready order, or correct its details",
+        description:
+          "For a courier the team booked itself: nothing is booked or paid from here. The order goes out for delivery, and the customer and the shop see the tracking number. Refused while a rider has it. Audited.",
+        params: Params,
+        body: Strict({
+          name: Type.String({ minLength: 2, maxLength: 60 }),
+          reference: Type.String({ minLength: 4, maxLength: 40, pattern: "^[A-Za-z0-9-]+$", description: "The tracking (AWB) number" }),
+          trackingUrl: Type.Optional(Nullable(Type.String({ maxLength: 500, pattern: "^https://\\S+$" }))),
+        }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const { reference, trackingUrl } = request.body;
+      const name = request.body.name.trim();
+      if (name.length < 2) throw new AppError("VALIDATION_FAILED", "Give the courier's name.", [{ path: "body/name", message: "Too short" }]);
+      const courier: OrderCourier = { name, reference, url: trackingUrl ?? null, at: order.o.courier?.at ?? new Date(), by: request.auth!.userId };
+      const no = `#${order.o.orderNo}`;
+      const line = `${name} has it. Tracking number: ${reference}.`;
+      if (order.o.courier && order.o.status === "out_for_delivery") {
+        const now = new Date();
+        const filter = { _id: order.o._id, status: "out_for_delivery" as const, "courier.reference": order.o.courier.reference };
+        const set = { $set: { courier, updatedAt: now } };
+        const done = await db().transaction(async (session) => {
+          const res = order.kind === "print" ? await db().podOrders.updateOne(filter, set, { session }) : await db().shopOrders.updateOne(filter, set, { session });
+          if (!res.matchedCount) return false;
+          await writeAudit(
+            db(),
+            {
+              actor: actorOf(request),
+              scope: { module: "delivery", businessId: order.kind === "print" ? order.o.shopId : order.o.businessId },
+              action: "delivery.courier",
+              target: { type: order.kind === "print" ? "pod_order" : "shop_order", id: order.o._id },
+              diff: { courier: { from: `${order.o.courier!.name} ${order.o.courier!.reference}`, to: `${name} ${reference}` } },
+              ip: request.ip,
+            },
+            session,
+          );
+          return true;
+        });
+        if (!done) throw new AppError("ORDER_STATE");
+        await tell(order, request.auth!.userId, [`Tracking changed: ${no}`, line], [`Tracking changed: ${no}`, line]);
+      } else {
+        const { options } = await detail(order);
+        if (!options.canAssign) throw new AppError("ORDER_STATE", options.reason ?? undefined);
+        await move(order, "out_for_delivery", request, "delivery.courier", { courier }, ["On the way", line], `${name} ${reference}`);
+        await tell(order, request.auth!.userId, [`${no} is going by courier`, `${line} Hand the parcel to them.`]);
+      }
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/courier-delivered",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Mark a courier's parcel delivered",
+        description: "The customer's report or return time and the shop's hold start now, as with any delivery. Audited.",
+        params: Params,
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const courier = courierHasIt(order);
+      await move(order, "delivered", request, "delivery.courier_delivered", {}, ["Delivered", `${courier.name} delivered your order. If it didn't arrive, tell us from the order.`]);
+      await tell(order, request.auth!.userId, [`#${order.o.orderNo} was delivered`, `${courier.name} delivered it.`]);
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/courier-back",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Take an order back from its courier, so it can be sent another way",
+        description: "When the courier didn't collect it or brought it back. The booking itself is cancelled with the courier. Audited.",
+        params: Params,
+        body: Strict({ reason: Type.String({ minLength: 5, maxLength: 300 }) }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const courier = courierHasIt(order);
+      const reason = request.body.reason.trim();
+      await move(order, "back", request, "delivery.courier_back", { courier: null }, ["Delivery is being arranged again", "The courier couldn't deliver it. You pay nothing more."], `${courier.name} ${courier.reference}: ${reason}`);
+      await tell(order, request.auth!.userId, [`Courier stopped: #${order.o.orderNo}`, `Ruxstar took it back from ${courier.name}: ${reason}`]);
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/handle",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Take an order's delivery on yourself, or let it go",
+        description: "Shown to the rest of the team, so two people don't work on one order. It stops nobody else from acting.",
+        params: Params,
+        body: Strict({ on: Type.Boolean() }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const me = request.auth!.userId;
+      const user = await db().users.findOne({ _id: me }, { projection: { name: 1, username: 1 } });
+      const handler = request.body.on ? { id: me, name: user?.name || (user?.username ? `@${user.username}` : "Someone"), at: new Date() } : null;
+      if (order.kind === "print") await db().podOrders.updateOne({ _id: order.o._id }, { $set: { handler } });
+      else await db().shopOrders.updateOne({ _id: order.o._id }, { $set: { handler } });
+      return ok(request, await detail(await load(kind, id)));
     },
   );
 };

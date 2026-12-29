@@ -623,6 +623,28 @@ describe("shop", () => {
     expect(await list("moving")).toEqual([]);
   }, 90_000);
 
+  it("sends a packed shop order by courier, and starts the return time when the team marks it delivered", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner);
+    const p = await tee(owner, bizId);
+    const customer = await person();
+    const order = await paid(customer, bizId, { lines: [{ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 }] });
+    const path = `/ruxstar/deliveries/shop/${order.id}`;
+    const ids = async (query: string) => (await call("GET", `/ruxstar/deliveries?${query}`, admin.token)).json().data.map((d: { id: string }) => d.id);
+    const slip = { name: "Delhivery", reference: "DL-556677" };
+    expect(await ids("status=new&kind=shop")).toContain(order.id);
+    expect(await ids("status=new&kind=grocery")).not.toContain(order.id);
+    expect((await call("POST", `${path}/courier`, admin.token, slip)).statusCode).toBe(409);
+    await moveAll(owner, order.id, ["accepted", "packed"]);
+    expect((await call("POST", `${path}/courier`, admin.token, slip)).json().data).toMatchObject({ orderStatus: "out_for_delivery", courier: { ...slip, trackingUrl: null } });
+    expect(await ids("status=moving&kind=shop")).toContain(order.id);
+    expect((await call("GET", `/shop/desk/orders/${order.id}`, owner.token)).json().data.courier).toMatchObject(slip);
+    expect((await call("POST", `${path}/courier-delivered`, admin.token)).json().data.orderStatus).toBe("delivered");
+    const seen = (await call("GET", `/shop/orders/${order.id}`, customer.token)).json().data;
+    expect(seen).toMatchObject({ status: "delivered", canReturn: true, courier: slip, price: { total: order.price.total } });
+    expect(seen.timeline.filter((t: { status: string }) => t.status === "delivered")).toHaveLength(1);
+  }, 90_000);
+
   it("lets each product be reviewed after delivery, not before, and rates the product", async () => {
     const owner = await vendor();
     const bizId = await store(owner);
