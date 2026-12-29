@@ -134,7 +134,7 @@ export async function assignTrip(
     });
     if (!place) throw new AppError("VALIDATION_FAILED", 'Pick someone on the team with "Deliver orders".', [{ path: "body/placeId", message: "Not on the team" }]);
     if (!(await riderProfile(db, place.userId))) {
-      throw new AppError("VALIDATION_FAILED", "They need delivery verification first, from the delivery icon on their profile.", [
+      throw new AppError("VALIDATION_FAILED", "They need delivery verification first, from their account settings.", [
         { path: "body/placeId", message: "Not delivery verified" },
       ]);
     }

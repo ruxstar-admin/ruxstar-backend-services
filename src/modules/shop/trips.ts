@@ -95,7 +95,7 @@ export async function assignShopTrip(app: FastifyInstance, db: Database, o: Shop
     const place = await db.employments.findOne({ _id: new ObjectId(choice.placeId), businessId: o.businessId, status: "active", current: true, permissions: "orders.deliver" });
     if (!place) throw new AppError("VALIDATION_FAILED", 'Pick someone on the team with "Deliver orders".', [{ path: "body/placeId", message: "Not on the team" }]);
     if (!(await riderProfile(db, place.userId))) {
-      throw new AppError("VALIDATION_FAILED", "They need delivery verification first, from the delivery icon on their profile.", [{ path: "body/placeId", message: "Not delivery verified" }]);
+      throw new AppError("VALIDATION_FAILED", "They need delivery verification first, from their account settings.", [{ path: "body/placeId", message: "Not delivery verified" }]);
     }
     riderId = place.userId;
     placeId = place._id;
