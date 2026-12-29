@@ -100,7 +100,10 @@ export async function startStack(
   };
   const emails = new Map<string, string>();
   const email: EmailSender = { sendCode: async (to, code) => void emails.set(to, code) };
-  const places = new Map<string, { lat: number; lng: number }>();
+  const places = new Map<string, { lat: number; lng: number }>([
+    // Where the tests that type an address without a pin have it delivered.
+    ["Flat 302, Green Towers, Madhapur, Hyderabad, 500081", { lat: 17.4483, lng: 78.3915 }],
+  ]);
   const geocoder: Geocoder = { cityAt: async () => "Hyderabad", locate: async (query) => places.get(query) ?? null };
   const fakeBucket = (host: string) => {
     const objects = new Map<string, Buffer>();

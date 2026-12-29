@@ -166,8 +166,11 @@ const OrderChoice = {
 };
 
 const Pincode = Type.String({ pattern: "^[1-9][0-9]{5}$" });
+const Landmark = Type.Optional(
+  Nullable(Type.String({ maxLength: 120 }), { description: "A gate, block or landmark, so the rider can find the door. Null when there isn't one." }),
+);
 const DropPoint = Type.Optional(
-  Nullable(Point, { description: "From the phone's location. Without it the address is looked up on the map, which is less exact." }),
+  Nullable(Point, { description: "A pin from the phone. Without it the address is looked up on the map." }),
 );
 
 export const QuoteBody = Strict({
@@ -180,6 +183,7 @@ export const QuoteBody = Strict({
         line: Type.Optional(Type.String({ maxLength: 300 })),
         city: Type.Optional(Type.String({ maxLength: 60 })),
         pincode: Type.Optional(Pincode),
+        landmark: Landmark,
         point: DropPoint,
       },
       { description: "Where it goes, as far as the customer has filled it in, to price delivery by distance" },
@@ -191,6 +195,7 @@ export const OrderAddress = Strict({
   name: Type.String({ minLength: 2, maxLength: 80 }),
   phone: Type.String({ pattern: "^[6-9][0-9]{9}$", description: "10 digits" }),
   line: Type.String({ minLength: 5, maxLength: 300, description: "House, street and area" }),
+  landmark: Landmark,
   city: Type.String({ minLength: 2, maxLength: 60 }),
   pincode: Pincode,
   point: DropPoint,

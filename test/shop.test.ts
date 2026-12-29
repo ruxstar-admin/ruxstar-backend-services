@@ -759,4 +759,33 @@ describe("shop", () => {
     expect(await paysLate(stack, "shop", order.id)).toEqual({ expired: "cancelled", status: "paid", refunds: 0, txns: 1 });
     expect(await stockOf(p, "M", "Red")).toBe(before! - 1);
   });
+
+  it("requires a delivery location, refreshes the quote for a gate, and still takes an older app's address when it geocodes", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner, { radiusKm: 1 });
+    const customer = await person();
+    const p = await tee(owner, bizId);
+    const lines = [{ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 }];
+    const typed = { name: ADDRESS.name, phone: ADDRESS.phone, line: "Hostel block C", city: "Hyderabad", pincode: "500084" };
+    const { name: _name, phone: _phone, ...where } = typed;
+    const missing = await place(customer, bizId, { lines, address: typed });
+    expect(missing.json().error.message).toBe("We couldn't find this address on the map. Add a pin so a rider can reach you.");
+
+    stack.places.set("Hostel block C, Hyderabad, 500084", { lat: 17.9, lng: 78.9 });
+    const far = await call("POST", `/shop/${bizId}/quote`, customer.token, { method: "delivery", lines, address: where });
+    expect(far.json().error.message).toContain("delivers up to 1 km");
+
+    stack.places.set("Hostel block C, North gate, Hyderabad, 500084", SHOP_POINT);
+    const near = await call("POST", `/shop/${bizId}/quote`, customer.token, { method: "delivery", lines, address: { ...where, landmark: "North gate" } });
+    expect(near.json().data.deliveryKm).toBe(1);
+
+    const placed = await place(customer, bizId, { lines, address: { ...typed, landmark: "North gate" } });
+    expect(placed.statusCode).toBe(201);
+    const id = placed.json().data.order.id as string;
+    expect((await call("GET", `/shop/orders/${id}`, customer.token)).json().data.address.landmark).toBe("North gate");
+
+    const { point: _point, ...legacy } = ADDRESS;
+    stack.places.set(`${legacy.line}, ${legacy.city}, ${legacy.pincode}`, SHOP_POINT);
+    expect((await place(customer, bizId, { lines, address: legacy })).statusCode).toBe(201);
+  }, 60_000);
 });

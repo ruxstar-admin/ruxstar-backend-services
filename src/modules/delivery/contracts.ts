@@ -53,6 +53,7 @@ const Place = Strict({
   name: Type.String(),
   phone: Nullable(Type.String({ description: "Shown once the job is yours" })),
   line: Nullable(Type.String({ description: "The full address once the job is yours; before that, null" })),
+  landmark: Nullable(Type.String({ maxLength: 120, description: "Gate or landmark, once the job is yours; null before that and when there isn't one" })),
   area: Type.String({ description: "City, and the pincode for drops" }),
   point: Nullable(Point),
 });

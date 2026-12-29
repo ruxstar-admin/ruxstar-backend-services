@@ -176,15 +176,47 @@ export function collectAt(shop: BusinessDoc) {
   return place;
 }
 
-/** Where the customer is: their phone's location, or the typed address looked up on the map. Null when neither works. */
-export async function dropPoint(
-  app: FastifyInstance,
-  address: { line?: string | undefined; city?: string | undefined; pincode?: string | undefined; point?: { lat: number; lng: number } | null | undefined } | undefined,
-): Promise<{ lat: number; lng: number } | null> {
+/** Shown when a delivery address has neither a pin nor a map match. */
+export const LOCATION_NEEDED = "We couldn't find this address on the map. Add a pin so a rider can reach you.";
+
+type DropAddress = {
+  line?: string | undefined;
+  city?: string | undefined;
+  pincode?: string | undefined;
+  landmark?: string | null | undefined;
+  point?: { lat: number; lng: number } | null | undefined;
+};
+
+/** Enough of an address was sent that delivery has to be placed on the map. */
+export const addressAsksLocation = (address: DropAddress | undefined) =>
+  Boolean(address?.point || (address?.line?.trim() && address?.city?.trim()));
+
+/** A gate or landmark worth keeping, or nothing. */
+export const keptLandmark = (value: string | null | undefined) => {
+  const text = value?.trim();
+  return text ? text : undefined;
+};
+
+/** Where the customer is: their pin, or the typed address (and gate) looked up on the map. Null when neither works. */
+export async function dropPoint(app: FastifyInstance, address: DropAddress | undefined): Promise<{ lat: number; lng: number } | null> {
   if (!address) return null;
   if (address.point) return { lat: address.point.lat, lng: address.point.lng };
-  if (!address.line?.trim() || !address.city?.trim()) return null;
-  return app.geocoder.locate([address.line, address.city, address.pincode].filter(Boolean).join(", "));
+  const line = address.line?.trim();
+  const city = address.city?.trim();
+  if (!line || !city) return null;
+  const landmark = keptLandmark(address.landmark);
+  const base = [line, city, address.pincode].filter(Boolean).join(", ");
+  if (landmark) {
+    const atGate = await app.geocoder.locate([line, landmark, city, address.pincode].filter(Boolean).join(", "));
+    if (atGate) return atGate;
+  }
+  return app.geocoder.locate(base);
+}
+
+/** Delivery cannot be priced or dispatched without a point. */
+export function requireDrop(point: { lat: number; lng: number } | null): { lat: number; lng: number } {
+  if (!point) throw invalid("body/address", LOCATION_NEEDED);
+  return point;
 }
 
 export interface Choice {

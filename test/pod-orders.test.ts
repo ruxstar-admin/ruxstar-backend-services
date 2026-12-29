@@ -893,6 +893,24 @@ describe("print orders", () => {
     expect(await stack.db.printFiles.findOne({ _id: fresh! })).not.toBeNull();
   });
 
+  it("needs a place on the map to deliver to, and keeps the gate for the shop", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const file = (await upload(customer.token, pdf3, "application/pdf")).json().data;
+    const order = (address: object) =>
+      call("POST", "/pod/orders", customer.token, { shopId, product: "tshirts", options: { size: "M" }, quantity: 1, fileIds: [file.id], address, returnTo: BACK });
+    const lost = { ...ADDRESS, line: "Hostel block Z", landmark: "South gate" };
+    const refused = await order(lost);
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json().error.message).toBe("We couldn't find this address on the map. Add a pin so a rider can reach you.");
+    expect(await stack.db.podOrders.countDocuments({ shopId: new ObjectId(shopId) })).toBe(0);
+
+    const made = await order({ ...lost, point: { lat: 17.45, lng: 78.39 } });
+    expect(made.statusCode).toBe(201);
+    expect((await call("GET", `/pod/orders/${made.json().data.order.id}`, customer.token)).json().data.address).toMatchObject({ landmark: "South gate", point: { lat: 17.45, lng: 78.39 } });
+  });
+
   it("lets customers collect from shops that offer pickup: no address or delivery charge, and only then the shop's street", async () => {
     const owner = await vendor();
     const shopId = await teeShop(owner);

@@ -166,6 +166,7 @@ export const QuoteBody = Strict({
         line: Type.Optional(Type.String({ maxLength: 300 })),
         city: Type.Optional(Type.String({ maxLength: 60 })),
         pincode: Type.Optional(Type.String({ pattern: "^[1-9][0-9]{5}$" })),
+        landmark: Type.Optional(Type.String({ maxLength: 120, description: "A gate, block or landmark. Changing it prices delivery again." })),
         point: Type.Optional(Nullable(Point)),
       },
       { description: "Where it goes, as far as filled in, to price delivery by distance" },

@@ -37,8 +37,11 @@ import {
   cleanName,
   collectAt,
   deliversTo,
+  addressAsksLocation,
   dropPoint,
   fileKey,
+  keptLandmark,
+  requireDrop,
   fileLink,
   filesGone,
   filesFor,
@@ -182,6 +185,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       if (body.method === "pickup") collectAt(shop);
       const byDistance = body.method !== "pickup" && shopFeeOf(shop).perKm > 0;
       const drop = byDistance ? await dropPoint(app, body.address) : null;
+      if (byDistance && addressAsksLocation(body.address)) requireDrop(drop);
       const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
       const ctx = userId && couponContext(shop, userId, priced.price.items);
       const [check, offers] = ctx ? await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]) : [null, []];
@@ -248,10 +252,12 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
             { path: "body/address/city", message: "Not delivered here" },
           ]);
         }
-        address = { ...body.address, name: body.address.name.trim(), line: body.address.line.trim(), city: body.address.city.trim() };
+        const { landmark: typed, ...rest } = body.address;
+        const landmark = keptLandmark(typed);
+        address = { ...rest, name: rest.name.trim(), line: rest.line.trim(), city: rest.city.trim(), ...(landmark ? { landmark } : {}) };
       }
       const files = withRanges(body.product, await filesFor(database, userId, body.fileIds), body.pageRanges);
-      const drop = pickup ? (address.point ?? null) : await dropPoint(app, body.address);
+      const drop = pickup ? (address.point ?? null) : requireDrop(await dropPoint(app, body.address));
       const priced = priceOf(shop, body, files.reduce((sum, f) => sum + f.pages, 0), await chargesOf(database), drop);
       const check = body.couponCode ? await checkCode(database, body.couponCode, couponContext(shop, userId, priced.price.items)) : null;
       if (check?.problem) throw new AppError("COUPON_INVALID", check.problem, [{ path: "body/couponCode", message: check.problem }]);

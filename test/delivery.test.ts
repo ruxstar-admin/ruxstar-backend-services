@@ -276,7 +276,7 @@ describe("delivery", () => {
       .id as string;
     expect((await call("POST", `/employment/${placeId}/accept`, kiran.token)).json().data.permissions).toEqual(["orders.view", "orders.deliver"]);
     const customer = await signIn(stack);
-    const order = await paid(customer, shopId);
+    const order = await paid(customer, shopId, { ...ADDRESS, point: DROP_POINT, landmark: "  North gate " });
 
     const early = (await call("GET", `/vendor/orders/${order.id}/delivery`, owner.token)).json().data;
     expect(early).toMatchObject({ canAssign: false, reason: "Mark the order ready first.", team: [{ placeId, name: "Kiran Das", ready: false }] });
@@ -294,10 +294,11 @@ describe("delivery", () => {
 
     const offers = (await call("GET", "/delivery/offers", kiran.token)).json().data;
     expect(offers).toHaveLength(1);
-    expect(offers[0]).toMatchObject({ carrier: "team", status: "offered", drop: { name: "Customer", phone: null, line: null } });
+    expect(offers[0]).toMatchObject({ carrier: "team", status: "offered", drop: { name: "Customer", phone: null, line: null, landmark: null } });
     const jobId = offers[0].id as string;
 
     const accepted = await step(kiran, jobId, "accept");
+    expect(accepted.json().data.drop.landmark).toBe("North gate");
     expect(accepted.json().data).toMatchObject({ status: "accepted", drop: { name: "Ravi Kumar", phone: "9876501234" } });
     expect(await sent(owner, "order.updated")).toContain(`Rider for order #${order.orderNo}`);
     const seen = (await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.delivery;

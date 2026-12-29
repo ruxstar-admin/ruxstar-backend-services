@@ -1689,8 +1689,8 @@ export interface PodOrderDoc extends Stamped {
     /** On `items`, or on `items` less the discount when the vendor pays for the coupon. */
     commission: number;
   };
-  /** `point` from "Use my location", or found from the typed address; null when neither worked. */
-  address: { name: string; phone: string; line: string; city: string; pincode: string; point?: { lat: number; lng: number } | null };
+  /** `point` from a pin or from looking the address up. `landmark` is a gate or block. Older orders may have no point. */
+  address: { name: string; phone: string; line: string; landmark?: string | null; city: string; pincode: string; point?: { lat: number; lng: number } | null };
   /** Missing on delivered-to-the-door orders. On a pickup, `address` is who collects it and where the shop is. */
   method?: "pickup";
   /** Who is taking it to the customer, when not the shop itself (decision 57). Kept after a job is cancelled, until the next one. */
@@ -1769,7 +1769,7 @@ export interface DeliveryJobDoc extends Stamped {
   /** A partner offer nobody accepts by then is cancelled and the shop told. */
   offerUntil: Date | null;
   pickup: { name: string; phone: string; line: string; city: string; point: { lat: number; lng: number } | null };
-  drop: { name: string; phone: string; line: string; city: string; pincode: string; point: { lat: number; lng: number } | null };
+  drop: { name: string; phone: string; line: string; landmark?: string | null; city: string; pincode: string; point: { lat: number; lng: number } | null };
   item: string;
   /** Pieces to carry: a print order's quantity, or every unit across a shop order's lines. Missing on jobs from before 15 Nov 2026. */
   itemCount?: number;
@@ -3383,7 +3383,7 @@ export interface ShopOrderDoc extends Stamped {
   lines: ShopOrderLineDoc[];
   method: "delivery" | "pickup";
   /** Where it goes; null for pickup. */
-  address: { name: string; phone: string; line: string; city: string; pincode: string; point: { lat: number; lng: number } | null } | null;
+  address: { name: string; phone: string; line: string; landmark?: string | null; city: string; pincode: string; point: { lat: number; lng: number } | null } | null;
   price: {
     items: number;
     delivery: number;

@@ -28,7 +28,7 @@ import { rateFor, roadKm } from "../delivery/rates.js";
 import { stopTrip, tripActive } from "../delivery/stop.js";
 import { creditOrder, invoiceShopOrder } from "../invoices/issue.js";
 import { notifyRider, notifyShop } from "../notifications/notify.js";
-import { dropPoint, rupees } from "../pod/orders.js";
+import { addressAsksLocation, dropPoint, keptLandmark, LOCATION_NEEDED, rupees } from "../pod/orders.js";
 import { holdSlot, releaseSlot, type SlotPick } from "../grocery/slots.js";
 import {
   DAY_MS,
@@ -103,6 +103,7 @@ export interface DropInput {
   line?: string | undefined;
   city?: string | undefined;
   pincode?: string | undefined;
+  landmark?: string | null | undefined;
   point?: { lat: number; lng: number } | null | undefined;
 }
 export interface CartInput {
@@ -175,6 +176,7 @@ export async function priceCart(app: FastifyInstance, db: Database, shop: WithId
       throw invalid("body/address/city", `${shop.name} delivers in ${city} only.`);
     }
     point = await dropPoint(app, input.address);
+    if (addressAsksLocation(input.address) && !point) throw invalid("body/address", LOCATION_NEEDED);
     deliveryKm = roadKm(shop.location?.point, point);
     if (setup.radiusKm !== null && deliveryKm !== null && deliveryKm > setup.radiusKm) {
       throw invalid("body/address", `${shop.name} delivers up to ${setup.radiusKm} km away. This address is about ${deliveryKm} km.`);
@@ -259,7 +261,17 @@ export async function placeShopOrder(app: FastifyInstance, db: Database, shop: W
     businessName: shop.name,
     lines: cart.lines,
     method: input.method,
-    address: a ? { name: a.name.trim(), phone: a.phone, line: a.line.trim(), city: a.city.trim(), pincode: a.pincode, point: cart.point } : null,
+    address: a
+      ? {
+          name: a.name.trim(),
+          phone: a.phone,
+          line: a.line.trim(),
+          ...(keptLandmark(a.landmark) ? { landmark: keptLandmark(a.landmark)! } : {}),
+          city: a.city.trim(),
+          pincode: a.pincode,
+          point: cart.point,
+        }
+      : null,
     price: { items: cart.items, delivery: cart.delivery, deliveryKm: cart.deliveryKm, platformFee, discount, coupon, total, commissionBps: settings.commissionBps, commission },
     returnRule: shop.shop!.returns ? { days: settings.returnDays } : null,
     note: input.note?.trim() || null,
