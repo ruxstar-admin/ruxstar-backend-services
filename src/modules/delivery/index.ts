@@ -18,12 +18,14 @@ import { payoutView, setPayoutMethod } from "../vendor/payments.js";
 import { payeeFilter, payoutRules, settleDue, withdraw } from "../vendor/payouts.js";
 import {
   DeliverBody,
+  EmergencyContactBody,
   Earnings,
   JobList,
   JobOne,
   JobParams,
   JobsQuery,
   OnlineBody,
+  PickupQuery,
   Rider,
   RiderCancelBody,
   RiderStatement,
@@ -43,6 +45,8 @@ const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const limit = (perMinutes: number, max: number) => ({ rateLimit: { max, timeWindow: perMinutes * 60_000 } });
 const ACTIVE: DeliveryJobDoc["status"][] = ["accepted", "picked_up"];
 const PAST: DeliveryJobDoc["status"][] = ["delivered", "cancelled"];
+/** The Ruxstar support team's number for riders, for the emergency button in the Ruxstar Delivery app. */
+const RIDER_SUPPORT_PHONE = "9550044918";
 const IST_MS = 5.5 * 60 * 60_000;
 
 /** Midnight in India, as a moment, `daysBack` days ago. */
@@ -72,7 +76,7 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
   };
 
   async function me(riderId: ObjectId) {
-    const [profile, state, active, rules, trips, earned, places] = await Promise.all([
+    const [profile, state, active, rules, trips, earned, places, user] = await Promise.all([
       riderProfile(db(), riderId),
       db().riderStates.findOne({ _id: riderId }),
       db().deliveryJobs.findOne({ riderId, busy: true }),
@@ -80,6 +84,7 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
       db().deliveryJobs.countDocuments({ riderId, status: "delivered", updatedAt: { $gte: startOfDay() } }),
       earnedSince(riderId, startOfDay()),
       db().employments.find({ userId: riderId, status: "active", current: true, permissions: "orders.deliver" }).toArray(),
+      db().users.findOne({ _id: riderId }, { projection: { emergencyContact: 1 } }),
     ]);
     if (!profile) throw new AppError("KYC_REQUIRED");
     const businesses = await db()
@@ -98,6 +103,8 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
         placeId: p._id.toHexString(),
         business: businesses.find((b) => b._id.equals(p.businessId))?.name ?? "A shop",
       })),
+      supportPhone: RIDER_SUPPORT_PHONE,
+      emergencyContact: user?.emergencyContact ?? null,
     };
   }
 
@@ -141,6 +148,29 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
         );
       }
       return ok(request, await me(riderId));
+    },
+  );
+
+  app.put(
+    "/emergency-contact",
+    {
+      preHandler: requireDeliveryKyc,
+      config: limit(10, 20),
+      schema: {
+        tags: ["delivery"],
+        summary: "Save or remove who you call in an emergency",
+        body: EmergencyContactBody,
+        response: { 200: Rider, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const _id = request.auth!.userId;
+      const { contact } = request.body;
+      const emergencyContact = contact && { name: contact.name.trim(), phone: contact.phone };
+      if (emergencyContact && emergencyContact.name.length < 2) throw new AppError("VALIDATION_FAILED", "Type their name.", [{ path: "body/contact/name", message: "Type their name" }]);
+      await db().users.updateOne({ _id }, emergencyContact ? { $set: { emergencyContact } } : { $unset: { emergencyContact: "" } });
+      return ok(request, await me(_id));
     },
   );
 
@@ -199,9 +229,9 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const riderId = request.auth!.userId;
-      const { view = "active", cursor, limit: size } = request.query;
+      const { view = "active", status, cursor, limit: size } = request.query;
       const { items, nextCursor } = await findPage(db().deliveryJobs, {
-        filter: { riderId, status: { $in: view === "active" ? ACTIVE : PAST } },
+        filter: { riderId, status: view === "active" ? { $in: ACTIVE } : (status ?? { $in: PAST }) },
         sortField: "updatedAt",
         cursor,
         limit: size,
@@ -287,11 +317,30 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
     "A Ruxstar partner offer stops showing to you. One from a shop you deliver for goes back to the shop to pick someone else.",
     (job, riderId) => passJob(app, db(), job, riderId),
   );
-  step(
-    "pickup",
-    "Picked up from the shop",
-    "The order is out for delivery, and the customer is sent the code to give you at the door.",
-    (job, riderId) => pickUp(app, db(), job, riderId),
+  app.post(
+    "/jobs/:id/pickup",
+    {
+      preHandler: [requireDeliveryKyc, idempotent],
+      config: limit(1, 30),
+      schema: {
+        tags: ["delivery"],
+        summary: "Picked up from the shop",
+        description: "The order is out for delivery, and the customer is sent the code to give you at the door.",
+        params: JobParams,
+        querystring: PickupQuery,
+        response: { 200: JobOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const riderId = request.auth!.userId;
+      const job = await jobFor(db(), request.params.id, riderId);
+      const typed = request.query.package;
+      if (typed && typed !== String(job.orderNo).slice(-4)) {
+        throw new AppError("VALIDATION_FAILED", `That isn't this package. Ask the shop for order #${job.orderNo}.`, [{ path: "querystring/package", message: "Doesn't match the order" }]);
+      }
+      return ok(request, jobView(await pickUp(app, db(), job, riderId), riderId));
+    },
   );
 
   app.put(

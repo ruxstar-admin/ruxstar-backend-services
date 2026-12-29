@@ -81,9 +81,19 @@ export type Job = Static<typeof Job>;
 export const JobOne = Envelope(Job);
 export const JobList = ListEnvelope(Job);
 export const JobParams = Strict({ id: ObjectIdString });
+/** The end of the order number written on the package, so the wrong parcel can't be taken. */
+export const PickupQuery = Strict({
+  package: Type.Optional(Type.String({ pattern: "^[0-9]{4}$", description: "The last 4 digits of the order number on the package. Refused when they don't match" })),
+});
 export const JobsQuery = Strict({
   ...PageQuery,
+  status: Type.Optional(Type.Union([Type.Literal("delivered"), Type.Literal("cancelled")], { description: "Past deliveries only: just the delivered or the cancelled ones" })),
   view: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("past")], { description: "`active` (the default) is under way" })),
+});
+
+export const EmergencyContact = Strict({
+  name: Type.String({ minLength: 2, maxLength: 60 }),
+  phone: Type.String({ pattern: "^[6-9][0-9]{9}$", description: "10 digits" }),
 });
 
 export const Rider = Envelope(
@@ -97,8 +107,12 @@ export const Rider = Envelope(
     active: Nullable(Job, { description: "The job under way; one at a time" }),
     today: Strict({ trips: Type.Integer({ minimum: 0 }), earned: Paise }),
     teams: Type.Array(Strict({ placeId: ObjectIdString, business: Type.String() }), { description: 'Shops where you have "Deliver orders"' }),
+    supportPhone: Type.String({ description: "The Ruxstar support team's number for riders, for the emergency button" }),
+    emergencyContact: Nullable(EmergencyContact, { description: "Who you chose to call in an emergency. Only you see it" }),
   }),
 );
+
+export const EmergencyContactBody = Strict({ contact: Nullable(EmergencyContact, { description: "null removes it" }) });
 
 export const OnlineBody = Strict({
   online: Type.Boolean(),

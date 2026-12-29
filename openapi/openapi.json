@@ -424750,7 +424750,9 @@
                         "partnerOffers",
                         "active",
                         "today",
-                        "teams"
+                        "teams",
+                        "supportPhone",
+                        "emergencyContact"
                       ],
                       "properties": {
                         "name": {
@@ -425284,6 +425286,38 @@
                             "additionalProperties": false
                           },
                           "description": "Shops where you have \"Deliver orders\""
+                        },
+                        "supportPhone": {
+                          "type": "string",
+                          "description": "The Ruxstar support team's number for riders, for the emergency button"
+                        },
+                        "emergencyContact": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Who you chose to call in an emergency. Only you see it"
                         }
                       },
                       "additionalProperties": false
@@ -425412,7 +425446,9 @@
                         "partnerOffers",
                         "active",
                         "today",
-                        "teams"
+                        "teams",
+                        "supportPhone",
+                        "emergencyContact"
                       ],
                       "properties": {
                         "name": {
@@ -425946,6 +425982,732 @@
                             "additionalProperties": false
                           },
                           "description": "Shops where you have \"Deliver orders\""
+                        },
+                        "supportPhone": {
+                          "type": "string",
+                          "description": "The Ruxstar support team's number for riders, for the emergency button"
+                        },
+                        "emergencyContact": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Who you chose to call in an emergency. Only you see it"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/delivery/emergency-contact": {
+      "put": {
+        "summary": "Save or remove who you call in an emergency",
+        "tags": [
+          "delivery"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "contact"
+                ],
+                "properties": {
+                  "contact": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "phone"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 2,
+                            "maxLength": 60
+                          },
+                          "phone": {
+                            "type": "string",
+                            "pattern": "^[6-9][0-9]{9}$",
+                            "description": "10 digits"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null removes it"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "avatarUrl",
+                        "vehicle",
+                        "online",
+                        "city",
+                        "partnerOffers",
+                        "active",
+                        "today",
+                        "teams",
+                        "supportPhone",
+                        "emergencyContact"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "avatarUrl": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "vehicle": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "type",
+                                "number"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "bike"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "scooter"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "number": {
+                                  "type": "string",
+                                  "description": "The number plate"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "online": {
+                          "type": "boolean"
+                        },
+                        "city": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "partnerOffers": {
+                          "type": "boolean",
+                          "description": "Ruxstar partner offers are on. Offers from shops you deliver for come either way"
+                        },
+                        "active": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "orderNo",
+                                "carrier",
+                                "status",
+                                "shop",
+                                "drop",
+                                "item",
+                                "distanceKm",
+                                "dropNear",
+                                "pay",
+                                "offerUntil",
+                                "proof",
+                                "cancel",
+                                "timeline",
+                                "createdAt"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "orderNo": {
+                                  "type": "integer"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "print"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "shop"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "`print` is a print order; `shop` is a local shop's order"
+                                },
+                                "carrier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "team"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "partner"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "`team` is someone on the shop's team; `partner` is a Ruxstar delivery partner, paid out of the shop's share"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "offered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "accepted"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "picked_up"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "delivered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cancelled"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "`offered` waits for a rider to accept; `cancelled` sent it back to the shop"
+                                },
+                                "shop": {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "phone",
+                                    "line",
+                                    "landmark",
+                                    "area",
+                                    "point"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "phone": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "Shown once the job is yours"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "line": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "The full address once the job is yours; before that, null"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "landmark": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 120,
+                                          "description": "Gate or landmark, once the job is yours; null before that and when there isn't one"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "area": {
+                                      "type": "string",
+                                      "description": "City, and the pincode for drops"
+                                    },
+                                    "point": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "lat",
+                                            "lng"
+                                          ],
+                                          "properties": {
+                                            "lat": {
+                                              "type": "number",
+                                              "minimum": -90,
+                                              "maximum": 90
+                                            },
+                                            "lng": {
+                                              "type": "number",
+                                              "minimum": -180,
+                                              "maximum": 180
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "drop": {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "phone",
+                                    "line",
+                                    "landmark",
+                                    "area",
+                                    "point"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "phone": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "Shown once the job is yours"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "line": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "The full address once the job is yours; before that, null"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "landmark": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 120,
+                                          "description": "Gate or landmark, once the job is yours; null before that and when there isn't one"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "area": {
+                                      "type": "string",
+                                      "description": "City, and the pincode for drops"
+                                    },
+                                    "point": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "lat",
+                                            "lng"
+                                          ],
+                                          "properties": {
+                                            "lat": {
+                                              "type": "number",
+                                              "minimum": -90,
+                                              "maximum": 90
+                                            },
+                                            "lng": {
+                                              "type": "number",
+                                              "minimum": -180,
+                                              "maximum": 180
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "item": {
+                                  "type": "string",
+                                  "description": "What is being carried, for example Business cards × 200"
+                                },
+                                "itemCount": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "Pieces to carry: a print order's quantity, or every unit across a shop order's lines. Missing when not known"
+                                },
+                                "distanceKm": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "description": "Road km from the shop to the drop"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "dropNear": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Roughly where the drop is, to about 1 km, for the map before the job is yours"
+                                },
+                                "pay": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                "offerUntil": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "proof": {
+                                  "type": "boolean",
+                                  "description": "A photo at the door was added"
+                                },
+                                "cancel": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "by",
+                                        "reason",
+                                        "at"
+                                      ],
+                                      "properties": {
+                                        "by": {
+                                          "type": "string"
+                                        },
+                                        "reason": {
+                                          "type": "string"
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "timeline": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "status",
+                                      "at"
+                                    ],
+                                    "properties": {
+                                      "status": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "offered"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "accepted"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "picked_up"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "delivered"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "cancelled"
+                                            ]
+                                          }
+                                        ],
+                                        "description": "`offered` waits for a rider to accept; `cancelled` sent it back to the shop"
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "createdAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The job under way; one at a time"
+                        },
+                        "today": {
+                          "type": "object",
+                          "required": [
+                            "trips",
+                            "earned"
+                          ],
+                          "properties": {
+                            "trips": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "earned": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "teams": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "placeId",
+                              "business"
+                            ],
+                            "properties": {
+                              "placeId": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "business": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Shops where you have \"Deliver orders\""
+                        },
+                        "supportPhone": {
+                          "type": "string",
+                          "description": "The Ruxstar support team's number for riders, for the emergency button"
+                        },
+                        "emergencyContact": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Who you chose to call in an emergency. Only you see it"
                         }
                       },
                       "additionalProperties": false
@@ -426634,6 +427396,28 @@
             "in": "query",
             "name": "limit",
             "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "delivered"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "cancelled"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "description": "Past deliveries only: just the delivered or the cancelled ones"
           },
           {
             "schema": {
@@ -428872,6 +429656,16 @@
         ],
         "description": "The order is out for delivery, and the customer is sent the code to give you at the door.",
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}$"
+            },
+            "in": "query",
+            "name": "package",
+            "required": false,
+            "description": "The last 4 digits of the order number on the package. Refused when they don't match"
+          },
           {
             "schema": {
               "type": "string",

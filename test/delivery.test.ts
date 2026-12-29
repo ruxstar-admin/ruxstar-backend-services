@@ -636,6 +636,39 @@ describe("delivery", () => {
     expect((await stack.db.auditLogs.find({ action: { $in: ["delivery.cancel", "delivery.ask_shop"] }, "target.id": new ObjectId(order.id) }).toArray()).length).toBe(3);
   }, 90_000);
 
+  it("refuses the wrong package, filters past trips, and keeps a rider's emergency contact to themselves", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const shop = await teeShop(owner);
+    const customer = await person();
+    const kiran = await partner("Kiran");
+    const order = await paid(customer, shop);
+    await ready(owner, order.id);
+    await call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" });
+    const [job] = (await call("GET", "/delivery/offers", kiran.token)).json().data;
+    expect((await step(kiran, job.id, "accept")).statusCode).toBe(200);
+    const right = String(order.orderNo).slice(-4);
+    const wrong = await step(kiran, job.id, `pickup?package=${right === "0000" ? "1111" : "0000"}`);
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().error.message).toContain(`#${order.orderNo}`);
+    expect((await call("GET", `/delivery/jobs/${job.id}`, kiran.token)).json().data.status).toBe("accepted");
+    expect((await step(kiran, job.id, `pickup?package=${right}`)).json().data.status).toBe("picked_up");
+    await putPhoto(`/delivery/jobs/${job.id}/photo`, kiran.token);
+    expect((await step(kiran, job.id, "deliver", { code: await codeOf(order.id) })).statusCode).toBe(200);
+
+    const past = async (q: string) => (await call("GET", `/delivery/jobs?view=past${q}`, kiran.token)).json().data.length;
+    expect([await past(""), await past("&status=delivered"), await past("&status=cancelled")]).toEqual([1, 1, 0]);
+
+    const save = (contact: object | null) => stack.app.inject({ method: "PUT", url: "/v1/delivery/emergency-contact", headers: web(kiran.token), payload: { contact } });
+    expect((await save({ name: "Asha", phone: "12345" })).statusCode).toBe(400);
+    const saved = (await save({ name: "Asha", phone: "9876512345" })).json().data;
+    expect(saved).toMatchObject({ online: true, emergencyContact: { name: "Asha", phone: "9876512345" } });
+    expect(saved.supportPhone).toMatch(/^[6-9]\d{9}$/);
+    expect((await call("POST", "/delivery/online", kiran.token, { online: false })).json().data.emergencyContact.name).toBe("Asha");
+    expect((await save(null)).json().data.emergencyContact).toBeNull();
+    const stranger = await person();
+    expect((await stack.app.inject({ method: "PUT", url: "/v1/delivery/emergency-contact", headers: web(stranger.token), payload: { contact: null } })).json().error.code).toBe("KYC_REQUIRED");
+  });
+
   it("offers to the five nearest free riders first, then to everyone, and rings their Ruxstar Delivery app", async () => {
     const owner = await person({ vendor: true, verified: true });
     const shopId = await teeShop(owner);

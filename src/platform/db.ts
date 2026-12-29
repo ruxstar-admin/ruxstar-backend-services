@@ -48,6 +48,8 @@ export interface UserDoc extends Stamped {
    */
   deletion?: { at: Date; phone: string; username: string | null; email: string | null };
   purgeAt?: Date;
+  /** Who a delivery partner calls in an emergency, shown only to them. Goes with the account. */
+  emergencyContact?: { name: string; phone: string };
   roles: UserRoles;
   kyc: { base?: KycState; vendor?: KycState; delivery?: KycState };
   lock?: { failedCount: number; lockedUntil: Date | null };
@@ -1812,7 +1814,6 @@ export interface DeliveryRouteDoc {
   expiresAt: Date;
 }
 
-/** A delivery partner's working state; one per partner, made the first time they go online. */
 /** Someone who asked to be told when Ruxstar partners start delivering where they are. `_id` is the user. Removed once they are told. */
 export interface DeliveryWaitDoc {
   _id: ObjectId;
@@ -1821,6 +1822,7 @@ export interface DeliveryWaitDoc {
   at: Date;
 }
 
+/** A delivery partner's working state; one per partner, made the first time they go online. */
 export interface RiderStateDoc {
   _id: ObjectId;
   online: boolean;
