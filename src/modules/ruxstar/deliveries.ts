@@ -163,7 +163,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const job = o.delivery && jobs.find((j) => j._id.equals(o.delivery!.jobId));
       const print = kind === "print";
       const asked = o.status === "placed" || o.status === "paid";
-      const since = asked ? (o.payment.paidAt ?? o.updatedAt) : (job?.cancel?.at ?? o.updatedAt);
+      const since = o.status === "delivered" ? (o.deliveredAt ?? o.updatedAt) : asked ? (o.payment.paidAt ?? o.updatedAt) : (job?.cancel?.at ?? o.updatedAt);
       const waiting = asked || ((o.status === "ready" || o.status === "packed") && !tripActive(o) && !courierBusy(o));
       return {
         id: o._id.toHexString(),
@@ -290,9 +290,9 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["ruxstar"],
         summary: "Orders to deliver across print, shops and groceries, longest waiting first",
         description:
-          "Up to 100 at a time. `stopped`: ready, but the last trip was cancelled. `waiting`: ready and nobody sent yet. `moving`: a rider was asked, or a rider or courier has it. `new`: paid, and the shop hasn't accepted it yet. Pickup and cancelled orders are never here.",
+          "Up to 100 at a time. `stopped`: ready, but the last trip was cancelled. `waiting`: ready and nobody sent yet. `moving`: a rider was asked, or a rider or courier has it. `new`: paid, and the shop hasn't accepted it yet. `delivered`: in the last 90 days, newest first. Pickup and cancelled orders are never here.",
         querystring: Strict({
-          status: Type.Optional(Type.Union([Type.Literal("stopped"), Type.Literal("waiting"), Type.Literal("moving"), Type.Literal("new")], { default: "stopped" })),
+          status: Type.Optional(Type.Union([Type.Literal("stopped"), Type.Literal("waiting"), Type.Literal("moving"), Type.Literal("new"), Type.Literal("delivered")], { default: "stopped" })),
           kind: Type.Optional(Kind),
           q: Type.Optional(Type.String({ maxLength: 60, description: "A shop's name, the customer's city, or an order number" })),
         }),
@@ -310,9 +310,12 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         return { $and: [{ $or: [{ [shopName]: words }, { "address.city": words }, ...(/^\d{1,15}$/.test(q) ? [{ orderNo: Number(q) }] : [])] }] };
       };
       const booked = ["booking", "booked", "returning"];
+      const past = status === "delivered";
       const trip =
         status === "new"
           ? {}
+          : past
+          ? { deliveredAt: { $gte: new Date(Date.now() - 90 * 86_400_000) } }
           : status === "moving"
             ? { $or: [{ "delivery.status": { $in: OPEN_TRIP } }, { "shipment.state": { $in: booked } }, { status: "out_for_delivery", courier: { $ne: null } }] }
             : { "shipment.state": { $nin: booked }, ...(status === "stopped" ? { "delivery.status": "cancelled" as const } : { delivery: null }) };
@@ -320,26 +323,26 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         kind && kind !== "print"
           ? []
           : db()
-              .podOrders.find({ status: status === "new" ? "placed" : status === "moving" ? { $in: ["ready", "out_for_delivery"] } : "ready", method: { $ne: "pickup" }, ...trip, ...match("shopName") } as never)
-              .sort({ updatedAt: 1 })
+              .podOrders.find({ status: status === "new" ? "placed" : past ? "delivered" : status === "moving" ? { $in: ["ready", "out_for_delivery"] } : "ready", method: { $ne: "pickup" }, ...trip, ...match("shopName") } as never)
+              .sort(past ? { deliveredAt: -1 } : { updatedAt: 1 })
               .limit(LIMIT)
               .toArray(),
         kind === "print"
           ? []
           : db()
               .shopOrders.find({
-                status: status === "new" ? "paid" : status === "moving" ? { $in: ["packed", "out_for_delivery"] } : "packed",
+                status: status === "new" ? "paid" : past ? "delivered" : status === "moving" ? { $in: ["packed", "out_for_delivery"] } : "packed",
                 method: "delivery",
                 ...(kind ? { module: kind === "grocery" ? "grocery" : { $ne: "grocery" } } : {}),
                 ...trip,
                 ...match("businessName"),
               } as never)
-              .sort({ updatedAt: 1 })
+              .sort(past ? { deliveredAt: -1 } : { updatedAt: 1 })
               .limit(LIMIT)
               .toArray(),
       ]);
       const list = await rows([...print.map((o): Order => ({ kind: "print", o })), ...shop.map((o): Order => ({ kind: moduleOfDoc(o), o }))]);
-      return page(request, list.sort((a, b) => a.since.localeCompare(b.since)).slice(0, LIMIT), null);
+      return page(request, list.sort((a, b) => a.since.localeCompare(b.since) * (past ? -1 : 1)).slice(0, LIMIT), null);
     },
   );
 

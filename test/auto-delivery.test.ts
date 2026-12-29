@@ -494,6 +494,9 @@ describe("automatic delivery", () => {
     await update((await doc(order.id)).shipment!.awb!);
     expect((await doc(order.id)).status).toBe("delivered");
     expect(await proof()).toEqual({ how: "none", url: null });
+    // Staff find it again after it was delivered, and not among the moving ones.
+    const listed = async (status: string) => (await call("GET", `/ruxstar/deliveries?status=${status}&q=${order.orderNo}`, admin.token)).json().data.map((o: { id: string }) => o.id);
+    expect([await listed("delivered"), await listed("moving")]).toEqual([[order.id], []]);
     expect(await list()).toMatchObject([{ orderId: order.id, noProof: true }]);
 
     desk.proof = { how: "photo", url: "https://courier.test/1.png" };
