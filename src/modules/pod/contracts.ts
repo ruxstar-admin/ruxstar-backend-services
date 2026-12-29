@@ -46,6 +46,7 @@ export type ShopCard = Static<typeof ShopCard>;
 
 const ShopProduct = Strict({
   id: PodProductId,
+  group: Type.String({ description: "The heading customers see it under: Documents & cards, Posters, banners & photos, or Merchandise" }),
   label: Type.String(),
   description: Type.String(),
   pricing: Type.Union([Type.Literal("per_unit"), Type.Literal("per_page")]),
@@ -61,7 +62,7 @@ const ShopProduct = Strict({
   }),
 });
 
-/** The public page of a print shop: what customers can order and how much it costs. The street address and phone are not shown. */
+/** The public page of a print shop: what customers can order and how much it costs. The phone is not shown, and the street address only when it offers pickup. */
 export const Shop = Strict({
   ...ShopCard.properties,
   description: Nullable(Type.String()),
@@ -72,6 +73,9 @@ export const Shop = Strict({
   notes: Nullable(Type.String()),
   catalog: Type.Array(ShopProduct, { description: "Products with a price, in catalog order" }),
   deliveryFee: DeliveryFeeView,
+  pickup: Nullable(Strict({ line: Type.String(), city: Type.String(), pincode: Type.String(), point: Nullable(Point) }), {
+    description: "Where customers can collect an order; null when the shop only delivers",
+  }),
   yours: Type.Boolean({ description: "True when the signed-in person owns this shop. False when they are signed out or it is someone else's." }),
 });
 export type Shop = Static<typeof Shop>;
@@ -132,8 +136,10 @@ export const OrderStatus = Type.Union(
   },
 );
 
+const Method = Type.Union([Type.Literal("delivery"), Type.Literal("pickup")]);
 const OrderChoice = {
   shopId: ObjectIdString,
+  method: Type.Optional(Type.Union(Method.anyOf, { description: "`delivery` when left out. `pickup` has no delivery charge, and only works at shops with `pickup`" })),
   product: PodProductId,
   options: Type.Record(Type.String({ maxLength: 40 }), Type.String({ maxLength: 60 }), {
     description: "Option to value, from the shop's catalog. `size` (or `paperSize` for documents) is required.",
@@ -199,7 +205,10 @@ const ReturnTo = Type.String({
 export const CreateOrderBody = Strict({
   ...OrderChoice,
   fileIds: Type.Array(ObjectIdString, { minItems: 1, maxItems: MAX_ORDER_FILES, uniqueItems: true }),
-  address: OrderAddress,
+  address: Type.Optional(OrderAddress),
+  contact: Type.Optional(
+    Strict({ name: OrderAddress.properties.name, phone: OrderAddress.properties.phone }, { description: "Who collects it. Needed for pickup, instead of `address`" }),
+  ),
   note: Type.Optional(Type.String({ maxLength: 500, description: "For the shop" })),
   returnTo: ReturnTo,
 });
@@ -282,7 +291,8 @@ const OrderCore = {
   colour: Nullable(Type.Union([Type.Literal("bw"), Type.Literal("color")])),
   quantity: Type.Integer(),
   files: Type.Array(PrintFile),
-  address: OrderAddressView,
+  method: Method,
+  address: Type.Union([OrderAddressView], { description: "Where it goes. On a pickup, who collects it and where the shop is" }),
   note: Nullable(Type.String()),
   status: OrderStatus,
   timeline: Type.Array(Strict({ status: OrderStatus, at: DateTime })),

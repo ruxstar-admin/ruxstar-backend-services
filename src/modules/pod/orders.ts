@@ -26,7 +26,7 @@ import { notifyOrder } from "../notifications/notify.js";
 import { askRefunds } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, paymentPending, revive } from "../payments/track.js";
 import { reviewUntil } from "../reviews/reviews.js";
-import { unpricedOf } from "../vendor/businesses.js";
+import { pickupPlace, unpricedOf } from "../vendor/businesses.js";
 import { customSizeProblem, isCustomSize, offeredOf, productOf, type PodProduct, type SizeUnit } from "../vendor/catalog.js";
 import type { Order, ShopOrder } from "./contracts.js";
 import { visibleShops } from "./shops.js";
@@ -169,6 +169,13 @@ export function deliversTo(shop: BusinessDoc, city: string): boolean {
   return !!shop.pod && (shop.pod.serveAll || shop.pod.cities.includes(name) || shop.location?.city.toLowerCase() === name);
 }
 
+/** Where a pickup order is collected. */
+export function collectAt(shop: BusinessDoc) {
+  const place = shop.pod?.pickup ? pickupPlace(shop) : null;
+  if (!place) throw invalid("body/method", `${shop.name} doesn't do pickup. Choose delivery.`);
+  return place;
+}
+
 /** Where the customer is: their phone's location, or the typed address looked up on the map. Null when neither works. */
 export async function dropPoint(
   app: FastifyInstance,
@@ -181,6 +188,7 @@ export async function dropPoint(
 }
 
 export interface Choice {
+  method?: "delivery" | "pickup" | undefined;
   product: PodProduct;
   options: Record<string, string>;
   colour?: "bw" | "color" | undefined;
@@ -253,8 +261,9 @@ export function priceOf(
   const extrasPerUnit = extras.reduce((sum, e) => sum + e.price, 0);
   const items = units * (unitPrice + extrasPerUnit);
   if (items < pod.minOrder) throw invalid("body/quantity", `${shop.name}'s smallest order is ${rupees(pod.minOrder)}.`);
-  const deliveryKm = roadKm(shop.location?.point, drop);
-  const delivery = rateFor(shopFeeOf(shop), deliveryKm);
+  const pickup = choice.method === "pickup";
+  const deliveryKm = pickup ? null : roadKm(shop.location?.point, drop);
+  const delivery = pickup ? 0 : rateFor(shopFeeOf(shop), deliveryKm);
   const total = items + delivery + charges.platformFee;
   if (total > MAX_ORDER_TOTAL) throw invalid("body/quantity", "Orders over ₹5,00,000 can't be paid online. Split it into smaller orders.");
 
@@ -352,7 +361,8 @@ export function canReport(order: PodOrderDoc, now = Date.now()): boolean {
 
 /** What a shop can move an order to from each step. Later steps can be skipped to; turning down is only before accepting. */
 const SHOP_STEPS: PodOrderStatus[] = ["accepted", "printing", "ready", "out_for_delivery", "delivered"];
-export function shopCanMove(from: PodOrderStatus, to: PodOrderStatus): boolean {
+export function shopCanMove(from: PodOrderStatus, to: PodOrderStatus, method?: PodOrderDoc["method"]): boolean {
+  if (method === "pickup" && to === "out_for_delivery") return false;
   if (to === "rejected") return from === "placed";
   if (from === "placed") return to === "accepted";
   const at = SHOP_STEPS.indexOf(from);
@@ -445,6 +455,17 @@ const CUSTOMER_NEWS: Partial<Record<PodOrderStatus, [string, string]>> = {
   out_for_delivery: ["On the way", "The shop is delivering your order."],
   delivered: ["Delivered", "Your order was delivered. Rate the shop, or report a problem within 48 hours if something's wrong."],
 };
+
+const PICKUP_NEWS: typeof CUSTOMER_NEWS = {
+  ...CUSTOMER_NEWS,
+  delivered: ["Collected", "You collected your order. Rate the shop, or report a problem within 48 hours if something's wrong."],
+};
+const newsFor = (order: PodOrderDoc) =>
+  order.method !== "pickup"
+    ? CUSTOMER_NEWS[order.status]
+    : order.status === "ready"
+      ? (["Ready to collect", `Collect it from ${order.shopName}, ${order.address.line}, ${order.address.city}. Show order number #${order.orderNo}.`] as [string, string])
+      : PICKUP_NEWS[order.status];
 
 /**
  * Moves an order on, once: the move only happens from the step it was read at. Money moves in the same
@@ -541,6 +562,7 @@ export async function moveOrder(
 
   const actor = by.actor.id ?? moved.customerId;
   const no = `#${moved.orderNo}`;
+  const goesTo = moved.method === "pickup" ? "to be collected" : `for ${moved.address.city}`;
   if (to === "placed") {
     await notifyOrder(db, app.log, {
       to: moved.vendorId,
@@ -549,7 +571,7 @@ export async function moveOrder(
       type: "order.placed",
       forShop: true,
       title: `New order ${no}`,
-      body: `${moved.productLabel} × ${moved.quantity} for ${moved.address.city}. ${rupees(shopShare(moved))} to you.`,
+      body: `${moved.productLabel} × ${moved.quantity} ${goesTo}. ${rupees(shopShare(moved))} to you.`,
     });
     await notifyOrder(db, app.log, {
       to: moved.customerId,
@@ -568,7 +590,7 @@ export async function moveOrder(
         type: "order.placed",
         forShop: "team",
         title: `New order ${no} at ${moved.shopName}`,
-        body: `${moved.productLabel} × ${moved.quantity} for ${moved.address.city}.${place.permissions.includes("earnings.view") ? ` ${rupees(shopShare(moved))} to the shop.` : ""}`,
+        body: `${moved.productLabel} × ${moved.quantity} ${goesTo}.${place.permissions.includes("earnings.view") ? ` ${rupees(shopShare(moved))} to the shop.` : ""}`,
       });
     }
   } else if (to === "cancelled" && order.status === "awaiting_payment" && by.kind === "system") {
@@ -611,7 +633,7 @@ export async function moveOrder(
       type: "order.updated",
       forShop: false,
       title: `Marked delivered: ${no}`,
-      body: "It's a week past its ready date. If it didn't arrive, report a problem within 48 hours; if it did, rate the shop.",
+      body: moved.method === "pickup" ? "It's a week past its ready date. If you couldn't collect it, report a problem within 48 hours; if you did, rate the shop." : "It's a week past its ready date. If it didn't arrive, report a problem within 48 hours; if it did, rate the shop.",
     });
     await notifyOrder(db, app.log, {
       to: moved.vendorId,
@@ -637,8 +659,8 @@ export async function moveOrder(
       const [title, body] = extra.news;
       await notifyOrder(db, app.log, { to: moved.customerId, actor, orderId: moved._id, type: "order.updated", forShop: false, title: `${title}: ${no}`, body });
     }
-  } else if (CUSTOMER_NEWS[to]) {
-    const [title, body] = CUSTOMER_NEWS[to]!;
+  } else if (newsFor(moved)) {
+    const [title, body] = newsFor(moved)!;
     await notifyOrder(db, app.log, { to: moved.customerId, actor, orderId: moved._id, type: "order.updated", forShop: false, title: `${title}: ${no}`, body });
   }
   return result;
@@ -840,6 +862,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   colour: doc.colour,
   quantity: doc.quantity,
   files: doc.files.map((f) => ({ id: f.id.toHexString(), name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
+  method: doc.method ?? ("delivery" as const),
   address: { ...doc.address, point: doc.address.point ?? null },
   note: doc.note,
   status: doc.status,

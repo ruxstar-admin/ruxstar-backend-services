@@ -66,7 +66,7 @@ function partnerQuote(order: PodOrderDoc, shop: Awaited<ReturnType<typeof shopOf
 }
 
 const assignProblem = (order: PodOrderDoc) =>
-  tripActive(order) ? "A rider has this order. Cancel that delivery first." : order.status !== "ready" ? "Mark the order ready first." : null;
+  order.method === "pickup" ? "The customer collects this order, so it needs no rider." : tripActive(order) ? "A rider has this order. Cancel that delivery first." : order.status !== "ready" ? "Mark the order ready first." : null;
 
 /** Who can take an order to the customer: someone on the team with "Deliver orders", or a Ruxstar partner. The shop can always do it itself. */
 export async function deliveryOptions(db: Database, order: PodOrderDoc) {

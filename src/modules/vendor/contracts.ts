@@ -125,12 +125,14 @@ const PodSetupView = Strict({
   prices: Type.Array(PodPriceView),
   unpriced: Type.Array(PodProductId, { description: "Chosen products still without a price" }),
   deliveryFee: DeliveryFeeView,
+  pickup: Type.Boolean({ description: "Customers can collect from the shop, and see its street address" }),
 });
 
 export const PodSetupBody = Strict(
   {
     products: Type.Optional(Type.Array(PodProductId, { maxItems: POD_PRODUCTS.length, uniqueItems: true })),
     serveAll: Type.Optional(Type.Boolean()),
+    pickup: Type.Optional(Type.Boolean({ description: "Let customers collect from the shop. Needs its street address and pincode, which they then see" })),
     cities: Type.Optional(Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: MAX_POD_CITIES })),
     turnaroundDays: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_TURNAROUND_DAYS })),
     minOrder: Type.Optional(Price),
@@ -269,6 +271,7 @@ export const Catalog = Envelope(
     podProducts: Type.Array(
       Strict({
         id: PodProductId,
+        group: Type.String({ description: "The heading customers see it under: Documents & cards, Posters, banners & photos, or Merchandise" }),
         label: Type.String(),
         description: Type.String(),
         pricing: Type.Union([Type.Literal("per_unit"), Type.Literal("per_page")]),

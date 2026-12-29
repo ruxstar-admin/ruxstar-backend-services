@@ -86843,6 +86843,7 @@
                           "colour",
                           "quantity",
                           "files",
+                          "method",
                           "address",
                           "note",
                           "status",
@@ -87021,71 +87022,92 @@
                               "additionalProperties": false
                             }
                           },
-                          "address": {
-                            "type": "object",
-                            "required": [
-                              "name",
-                              "phone",
-                              "line",
-                              "city",
-                              "pincode",
-                              "point"
-                            ],
-                            "properties": {
-                              "name": {
+                          "method": {
+                            "anyOf": [
+                              {
                                 "type": "string",
-                                "minLength": 2,
-                                "maxLength": 80
+                                "enum": [
+                                  "delivery"
+                                ]
                               },
-                              "phone": {
+                              {
                                 "type": "string",
-                                "pattern": "^[6-9][0-9]{9}$",
-                                "description": "10 digits"
-                              },
-                              "line": {
-                                "type": "string",
-                                "minLength": 5,
-                                "maxLength": 300,
-                                "description": "House, street and area"
-                              },
-                              "city": {
-                                "type": "string",
-                                "minLength": 2,
-                                "maxLength": 60
-                              },
-                              "pincode": {
-                                "type": "string",
-                                "pattern": "^[1-9][0-9]{5}$"
-                              },
-                              "point": {
-                                "anyOf": [
-                                  {
-                                    "type": "object",
-                                    "required": [
-                                      "lat",
-                                      "lng"
-                                    ],
-                                    "properties": {
-                                      "lat": {
-                                        "type": "number",
-                                        "minimum": -90,
-                                        "maximum": 90
-                                      },
-                                      "lng": {
-                                        "type": "number",
-                                        "minimum": -180,
-                                        "maximum": 180
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
+                                "enum": [
+                                  "pickup"
                                 ]
                               }
-                            },
-                            "additionalProperties": false
+                            ]
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "phone",
+                                  "line",
+                                  "city",
+                                  "pincode",
+                                  "point"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 80
+                                  },
+                                  "phone": {
+                                    "type": "string",
+                                    "pattern": "^[6-9][0-9]{9}$",
+                                    "description": "10 digits"
+                                  },
+                                  "line": {
+                                    "type": "string",
+                                    "minLength": 5,
+                                    "maxLength": 300,
+                                    "description": "House, street and area"
+                                  },
+                                  "city": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "pincode": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{5}$"
+                                  },
+                                  "point": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "lat",
+                                          "lng"
+                                        ],
+                                        "properties": {
+                                          "lat": {
+                                            "type": "number",
+                                            "minimum": -90,
+                                            "maximum": 90
+                                          },
+                                          "lng": {
+                                            "type": "number",
+                                            "minimum": -180,
+                                            "maximum": 180
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ],
+                            "description": "Where it goes. On a pickup, who collects it and where the shop is"
                           },
                           "note": {
                             "anyOf": [
@@ -88143,6 +88165,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -88321,71 +88344,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -89494,6 +89538,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -89672,71 +89717,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -90811,6 +90877,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -90989,71 +91056,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -92379,6 +92467,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -92557,71 +92646,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -93665,6 +93775,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -93843,71 +93954,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -189084,6 +189216,7 @@
                             "type": "object",
                             "required": [
                               "id",
+                              "group",
                               "label",
                               "description",
                               "pricing",
@@ -189104,6 +189237,10 @@
                                   "photo_prints",
                                   "documents"
                                 ]
+                              },
+                              "group": {
+                                "type": "string",
+                                "description": "The heading customers see it under: Documents & cards, Posters, banners & photos, or Merchandise"
                               },
                               "label": {
                                 "type": "string"
@@ -189647,7 +189784,8 @@
                                   "notes",
                                   "prices",
                                   "unpriced",
-                                  "deliveryFee"
+                                  "deliveryFee",
+                                  "pickup"
                                 ],
                                 "properties": {
                                   "products": {
@@ -189921,6 +190059,10 @@
                                     },
                                     "additionalProperties": false,
                                     "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                  },
+                                  "pickup": {
+                                    "type": "boolean",
+                                    "description": "Customers can collect from the shop, and see its street address"
                                   }
                                 },
                                 "additionalProperties": false
@@ -190778,7 +190920,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -191052,6 +191195,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -191647,7 +191794,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -191921,6 +192069,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -192680,7 +192832,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -192954,6 +193107,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -193281,6 +193438,10 @@
                   },
                   "serveAll": {
                     "type": "boolean"
+                  },
+                  "pickup": {
+                    "type": "boolean",
+                    "description": "Let customers collect from the shop. Needs its street address and pincode, which they then see"
                   },
                   "cities": {
                     "type": "array",
@@ -193908,7 +194069,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -194182,6 +194344,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -194778,7 +194944,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -195052,6 +195219,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -195657,7 +195828,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -195931,6 +196103,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -196527,7 +196703,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -196801,6 +196978,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -197397,7 +197578,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -197671,6 +197853,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -198267,7 +198453,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -198541,6 +198728,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -199012,6 +199203,23 @@
                     "type": "string",
                     "pattern": "^[a-f0-9]{24}$",
                     "description": "MongoDB ObjectId as hex"
+                  },
+                  "method": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "delivery"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pickup"
+                        ]
+                      }
+                    ],
+                    "description": "`delivery` when left out. `pickup` has no delivery charge, and only works at shops with `pickup`"
                   },
                   "product": {
                     "enum": [
@@ -199523,7 +199731,6 @@
                   "options",
                   "quantity",
                   "fileIds",
-                  "address",
                   "returnTo"
                 ],
                 "properties": {
@@ -199531,6 +199738,23 @@
                     "type": "string",
                     "pattern": "^[a-f0-9]{24}$",
                     "description": "MongoDB ObjectId as hex"
+                  },
+                  "method": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "delivery"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pickup"
+                        ]
+                      }
+                    ],
+                    "description": "`delivery` when left out. `pickup` has no delivery charge, and only works at shops with `pickup`"
                   },
                   "product": {
                     "enum": [
@@ -199730,6 +199954,27 @@
                     },
                     "additionalProperties": false
                   },
+                  "contact": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "phone"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 80
+                      },
+                      "phone": {
+                        "type": "string",
+                        "pattern": "^[6-9][0-9]{9}$",
+                        "description": "10 digits"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Who collects it. Needed for pickup, instead of `address`"
+                  },
                   "note": {
                     "type": "string",
                     "maxLength": 500,
@@ -199786,6 +200031,7 @@
                             "colour",
                             "quantity",
                             "files",
+                            "method",
                             "address",
                             "note",
                             "status",
@@ -199961,71 +200207,92 @@
                                 "additionalProperties": false
                               }
                             },
-                            "address": {
-                              "type": "object",
-                              "required": [
-                                "name",
-                                "phone",
-                                "line",
-                                "city",
-                                "pincode",
-                                "point"
-                              ],
-                              "properties": {
-                                "name": {
+                            "method": {
+                              "anyOf": [
+                                {
                                   "type": "string",
-                                  "minLength": 2,
-                                  "maxLength": 80
+                                  "enum": [
+                                    "delivery"
+                                  ]
                                 },
-                                "phone": {
+                                {
                                   "type": "string",
-                                  "pattern": "^[6-9][0-9]{9}$",
-                                  "description": "10 digits"
-                                },
-                                "line": {
-                                  "type": "string",
-                                  "minLength": 5,
-                                  "maxLength": 300,
-                                  "description": "House, street and area"
-                                },
-                                "city": {
-                                  "type": "string",
-                                  "minLength": 2,
-                                  "maxLength": 60
-                                },
-                                "pincode": {
-                                  "type": "string",
-                                  "pattern": "^[1-9][0-9]{5}$"
-                                },
-                                "point": {
-                                  "anyOf": [
-                                    {
-                                      "type": "object",
-                                      "required": [
-                                        "lat",
-                                        "lng"
-                                      ],
-                                      "properties": {
-                                        "lat": {
-                                          "type": "number",
-                                          "minimum": -90,
-                                          "maximum": 90
-                                        },
-                                        "lng": {
-                                          "type": "number",
-                                          "minimum": -180,
-                                          "maximum": 180
-                                        }
-                                      },
-                                      "additionalProperties": false
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
+                                  "enum": [
+                                    "pickup"
                                   ]
                                 }
-                              },
-                              "additionalProperties": false
+                              ]
+                            },
+                            "address": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "phone",
+                                    "line",
+                                    "city",
+                                    "pincode",
+                                    "point"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 2,
+                                      "maxLength": 80
+                                    },
+                                    "phone": {
+                                      "type": "string",
+                                      "pattern": "^[6-9][0-9]{9}$",
+                                      "description": "10 digits"
+                                    },
+                                    "line": {
+                                      "type": "string",
+                                      "minLength": 5,
+                                      "maxLength": 300,
+                                      "description": "House, street and area"
+                                    },
+                                    "city": {
+                                      "type": "string",
+                                      "minLength": 2,
+                                      "maxLength": 60
+                                    },
+                                    "pincode": {
+                                      "type": "string",
+                                      "pattern": "^[1-9][0-9]{5}$"
+                                    },
+                                    "point": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "lat",
+                                            "lng"
+                                          ],
+                                          "properties": {
+                                            "lat": {
+                                              "type": "number",
+                                              "minimum": -90,
+                                              "maximum": 90
+                                            },
+                                            "lng": {
+                                              "type": "number",
+                                              "minimum": -180,
+                                              "maximum": 180
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ],
+                              "description": "Where it goes. On a pickup, who collects it and where the shop is"
                             },
                             "note": {
                               "anyOf": [
@@ -201025,6 +201292,7 @@
                           "colour",
                           "quantity",
                           "files",
+                          "method",
                           "address",
                           "note",
                           "status",
@@ -201200,71 +201468,92 @@
                               "additionalProperties": false
                             }
                           },
-                          "address": {
-                            "type": "object",
-                            "required": [
-                              "name",
-                              "phone",
-                              "line",
-                              "city",
-                              "pincode",
-                              "point"
-                            ],
-                            "properties": {
-                              "name": {
+                          "method": {
+                            "anyOf": [
+                              {
                                 "type": "string",
-                                "minLength": 2,
-                                "maxLength": 80
+                                "enum": [
+                                  "delivery"
+                                ]
                               },
-                              "phone": {
+                              {
                                 "type": "string",
-                                "pattern": "^[6-9][0-9]{9}$",
-                                "description": "10 digits"
-                              },
-                              "line": {
-                                "type": "string",
-                                "minLength": 5,
-                                "maxLength": 300,
-                                "description": "House, street and area"
-                              },
-                              "city": {
-                                "type": "string",
-                                "minLength": 2,
-                                "maxLength": 60
-                              },
-                              "pincode": {
-                                "type": "string",
-                                "pattern": "^[1-9][0-9]{5}$"
-                              },
-                              "point": {
-                                "anyOf": [
-                                  {
-                                    "type": "object",
-                                    "required": [
-                                      "lat",
-                                      "lng"
-                                    ],
-                                    "properties": {
-                                      "lat": {
-                                        "type": "number",
-                                        "minimum": -90,
-                                        "maximum": 90
-                                      },
-                                      "lng": {
-                                        "type": "number",
-                                        "minimum": -180,
-                                        "maximum": 180
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
+                                "enum": [
+                                  "pickup"
                                 ]
                               }
-                            },
-                            "additionalProperties": false
+                            ]
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "phone",
+                                  "line",
+                                  "city",
+                                  "pincode",
+                                  "point"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 80
+                                  },
+                                  "phone": {
+                                    "type": "string",
+                                    "pattern": "^[6-9][0-9]{9}$",
+                                    "description": "10 digits"
+                                  },
+                                  "line": {
+                                    "type": "string",
+                                    "minLength": 5,
+                                    "maxLength": 300,
+                                    "description": "House, street and area"
+                                  },
+                                  "city": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "pincode": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{5}$"
+                                  },
+                                  "point": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "lat",
+                                          "lng"
+                                        ],
+                                        "properties": {
+                                          "lat": {
+                                            "type": "number",
+                                            "minimum": -90,
+                                            "maximum": 90
+                                          },
+                                          "lng": {
+                                            "type": "number",
+                                            "minimum": -180,
+                                            "maximum": 180
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ],
+                            "description": "Where it goes. On a pickup, who collects it and where the shop is"
                           },
                           "note": {
                             "anyOf": [
@@ -202372,6 +202661,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -202547,71 +202837,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -203595,6 +203906,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -203770,71 +204082,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -204982,6 +205315,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -205157,71 +205491,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -206205,6 +206560,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -206380,71 +206736,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -209339,6 +209716,7 @@
                         "notes",
                         "catalog",
                         "deliveryFee",
+                        "pickup",
                         "yours"
                       ],
                       "properties": {
@@ -209650,6 +210028,7 @@
                             "type": "object",
                             "required": [
                               "id",
+                              "group",
                               "label",
                               "description",
                               "pricing",
@@ -209676,6 +210055,10 @@
                                   "photo_prints",
                                   "documents"
                                 ]
+                              },
+                              "group": {
+                                "type": "string",
+                                "description": "The heading customers see it under: Documents & cards, Posters, banners & photos, or Merchandise"
                               },
                               "label": {
                                 "type": "string"
@@ -209843,6 +210226,62 @@
                           },
                           "additionalProperties": false,
                           "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                        },
+                        "pickup": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "line": {
+                                  "type": "string"
+                                },
+                                "city": {
+                                  "type": "string"
+                                },
+                                "pincode": {
+                                  "type": "string"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Where customers can collect an order; null when the shop only delivers"
                         },
                         "yours": {
                           "type": "boolean",
@@ -395736,6 +396175,7 @@
                           "colour",
                           "quantity",
                           "files",
+                          "method",
                           "address",
                           "note",
                           "status",
@@ -395916,71 +396356,92 @@
                               "additionalProperties": false
                             }
                           },
-                          "address": {
-                            "type": "object",
-                            "required": [
-                              "name",
-                              "phone",
-                              "line",
-                              "city",
-                              "pincode",
-                              "point"
-                            ],
-                            "properties": {
-                              "name": {
+                          "method": {
+                            "anyOf": [
+                              {
                                 "type": "string",
-                                "minLength": 2,
-                                "maxLength": 80
+                                "enum": [
+                                  "delivery"
+                                ]
                               },
-                              "phone": {
+                              {
                                 "type": "string",
-                                "pattern": "^[6-9][0-9]{9}$",
-                                "description": "10 digits"
-                              },
-                              "line": {
-                                "type": "string",
-                                "minLength": 5,
-                                "maxLength": 300,
-                                "description": "House, street and area"
-                              },
-                              "city": {
-                                "type": "string",
-                                "minLength": 2,
-                                "maxLength": 60
-                              },
-                              "pincode": {
-                                "type": "string",
-                                "pattern": "^[1-9][0-9]{5}$"
-                              },
-                              "point": {
-                                "anyOf": [
-                                  {
-                                    "type": "object",
-                                    "required": [
-                                      "lat",
-                                      "lng"
-                                    ],
-                                    "properties": {
-                                      "lat": {
-                                        "type": "number",
-                                        "minimum": -90,
-                                        "maximum": 90
-                                      },
-                                      "lng": {
-                                        "type": "number",
-                                        "minimum": -180,
-                                        "maximum": 180
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
+                                "enum": [
+                                  "pickup"
                                 ]
                               }
-                            },
-                            "additionalProperties": false
+                            ]
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "phone",
+                                  "line",
+                                  "city",
+                                  "pincode",
+                                  "point"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 80
+                                  },
+                                  "phone": {
+                                    "type": "string",
+                                    "pattern": "^[6-9][0-9]{9}$",
+                                    "description": "10 digits"
+                                  },
+                                  "line": {
+                                    "type": "string",
+                                    "minLength": 5,
+                                    "maxLength": 300,
+                                    "description": "House, street and area"
+                                  },
+                                  "city": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "pincode": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{5}$"
+                                  },
+                                  "point": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "lat",
+                                          "lng"
+                                        ],
+                                        "properties": {
+                                          "lat": {
+                                            "type": "number",
+                                            "minimum": -90,
+                                            "maximum": 90
+                                          },
+                                          "lng": {
+                                            "type": "number",
+                                            "minimum": -180,
+                                            "maximum": 180
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ],
+                            "description": "Where it goes. On a pickup, who collects it and where the shop is"
                           },
                           "note": {
                             "anyOf": [
@@ -397415,6 +397876,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -397595,71 +398057,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -399145,6 +399628,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -399325,71 +399809,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -400841,6 +401346,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -401021,71 +401527,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -402788,6 +403315,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -402968,71 +403496,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -404454,6 +405003,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -404634,71 +405184,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -406574,7 +407145,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -406848,6 +407420,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -407595,7 +408171,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -407869,6 +408446,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -408103,6 +408684,10 @@
                   },
                   "serveAll": {
                     "type": "boolean"
+                  },
+                  "pickup": {
+                    "type": "boolean",
+                    "description": "Let customers collect from the shop. Needs its street address and pincode, which they then see"
                   },
                   "cities": {
                     "type": "array",
@@ -408730,7 +409315,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -409004,6 +409590,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -409600,7 +410190,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -409874,6 +410465,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -410479,7 +411074,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -410753,6 +411349,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -411349,7 +411949,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -411623,6 +412224,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -412219,7 +412824,8 @@
                                 "notes",
                                 "prices",
                                 "unpriced",
-                                "deliveryFee"
+                                "deliveryFee",
+                                "pickup"
                               ],
                               "properties": {
                                 "products": {
@@ -412493,6 +413099,10 @@
                                   },
                                   "additionalProperties": false,
                                   "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                },
+                                "pickup": {
+                                  "type": "boolean",
+                                  "description": "Customers can collect from the shop, and see its street address"
                                 }
                               },
                               "additionalProperties": false
@@ -435282,6 +435892,7 @@
                           "colour",
                           "quantity",
                           "files",
+                          "method",
                           "address",
                           "note",
                           "status",
@@ -435462,71 +436073,92 @@
                               "additionalProperties": false
                             }
                           },
-                          "address": {
-                            "type": "object",
-                            "required": [
-                              "name",
-                              "phone",
-                              "line",
-                              "city",
-                              "pincode",
-                              "point"
-                            ],
-                            "properties": {
-                              "name": {
+                          "method": {
+                            "anyOf": [
+                              {
                                 "type": "string",
-                                "minLength": 2,
-                                "maxLength": 80
+                                "enum": [
+                                  "delivery"
+                                ]
                               },
-                              "phone": {
+                              {
                                 "type": "string",
-                                "pattern": "^[6-9][0-9]{9}$",
-                                "description": "10 digits"
-                              },
-                              "line": {
-                                "type": "string",
-                                "minLength": 5,
-                                "maxLength": 300,
-                                "description": "House, street and area"
-                              },
-                              "city": {
-                                "type": "string",
-                                "minLength": 2,
-                                "maxLength": 60
-                              },
-                              "pincode": {
-                                "type": "string",
-                                "pattern": "^[1-9][0-9]{5}$"
-                              },
-                              "point": {
-                                "anyOf": [
-                                  {
-                                    "type": "object",
-                                    "required": [
-                                      "lat",
-                                      "lng"
-                                    ],
-                                    "properties": {
-                                      "lat": {
-                                        "type": "number",
-                                        "minimum": -90,
-                                        "maximum": 90
-                                      },
-                                      "lng": {
-                                        "type": "number",
-                                        "minimum": -180,
-                                        "maximum": 180
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
+                                "enum": [
+                                  "pickup"
                                 ]
                               }
-                            },
-                            "additionalProperties": false
+                            ]
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "phone",
+                                  "line",
+                                  "city",
+                                  "pincode",
+                                  "point"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 80
+                                  },
+                                  "phone": {
+                                    "type": "string",
+                                    "pattern": "^[6-9][0-9]{9}$",
+                                    "description": "10 digits"
+                                  },
+                                  "line": {
+                                    "type": "string",
+                                    "minLength": 5,
+                                    "maxLength": 300,
+                                    "description": "House, street and area"
+                                  },
+                                  "city": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "pincode": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{5}$"
+                                  },
+                                  "point": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "lat",
+                                          "lng"
+                                        ],
+                                        "properties": {
+                                          "lat": {
+                                            "type": "number",
+                                            "minimum": -90,
+                                            "maximum": 90
+                                          },
+                                          "lng": {
+                                            "type": "number",
+                                            "minimum": -180,
+                                            "maximum": 180
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ],
+                            "description": "Where it goes. On a pickup, who collects it and where the shop is"
                           },
                           "note": {
                             "anyOf": [
@@ -436631,6 +437263,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -436811,71 +437444,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -438020,6 +438674,7 @@
                         "colour",
                         "quantity",
                         "files",
+                        "method",
                         "address",
                         "note",
                         "status",
@@ -438200,71 +438855,92 @@
                             "additionalProperties": false
                           }
                         },
-                        "address": {
-                          "type": "object",
-                          "required": [
-                            "name",
-                            "phone",
-                            "line",
-                            "city",
-                            "pincode",
-                            "point"
-                          ],
-                          "properties": {
-                            "name": {
+                        "method": {
+                          "anyOf": [
+                            {
                               "type": "string",
-                              "minLength": 2,
-                              "maxLength": 80
+                              "enum": [
+                                "delivery"
+                              ]
                             },
-                            "phone": {
+                            {
                               "type": "string",
-                              "pattern": "^[6-9][0-9]{9}$",
-                              "description": "10 digits"
-                            },
-                            "line": {
-                              "type": "string",
-                              "minLength": 5,
-                              "maxLength": 300,
-                              "description": "House, street and area"
-                            },
-                            "city": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "pincode": {
-                              "type": "string",
-                              "pattern": "^[1-9][0-9]{5}$"
-                            },
-                            "point": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "required": [
-                                    "lat",
-                                    "lng"
-                                  ],
-                                  "properties": {
-                                    "lat": {
-                                      "type": "number",
-                                      "minimum": -90,
-                                      "maximum": 90
-                                    },
-                                    "lng": {
-                                      "type": "number",
-                                      "minimum": -180,
-                                      "maximum": 180
-                                    }
-                                  },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
+                              "enum": [
+                                "pickup"
                               ]
                             }
-                          },
-                          "additionalProperties": false
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
                         },
                         "note": {
                           "anyOf": [
@@ -446567,7 +447243,8 @@
                                       "notes",
                                       "prices",
                                       "unpriced",
-                                      "deliveryFee"
+                                      "deliveryFee",
+                                      "pickup"
                                     ],
                                     "properties": {
                                       "products": {
@@ -446841,6 +447518,10 @@
                                         },
                                         "additionalProperties": false,
                                         "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                      },
+                                      "pickup": {
+                                        "type": "boolean",
+                                        "description": "Customers can collect from the shop, and see its street address"
                                       }
                                     },
                                     "additionalProperties": false
@@ -447528,7 +448209,8 @@
                                     "notes",
                                     "prices",
                                     "unpriced",
-                                    "deliveryFee"
+                                    "deliveryFee",
+                                    "pickup"
                                   ],
                                   "properties": {
                                     "products": {
@@ -447802,6 +448484,10 @@
                                       },
                                       "additionalProperties": false,
                                       "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                    },
+                                    "pickup": {
+                                      "type": "boolean",
+                                      "description": "Customers can collect from the shop, and see its street address"
                                     }
                                   },
                                   "additionalProperties": false
@@ -448589,7 +449275,8 @@
                                     "notes",
                                     "prices",
                                     "unpriced",
-                                    "deliveryFee"
+                                    "deliveryFee",
+                                    "pickup"
                                   ],
                                   "properties": {
                                     "products": {
@@ -448863,6 +449550,10 @@
                                       },
                                       "additionalProperties": false,
                                       "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                    },
+                                    "pickup": {
+                                      "type": "boolean",
+                                      "description": "Customers can collect from the shop, and see its street address"
                                     }
                                   },
                                   "additionalProperties": false
@@ -449628,7 +450319,8 @@
                                     "notes",
                                     "prices",
                                     "unpriced",
-                                    "deliveryFee"
+                                    "deliveryFee",
+                                    "pickup"
                                   ],
                                   "properties": {
                                     "products": {
@@ -449902,6 +450594,10 @@
                                       },
                                       "additionalProperties": false,
                                       "description": "What the shop charges customers to deliver: the base, then per km after includedKm. All 0 is free."
+                                    },
+                                    "pickup": {
+                                      "type": "boolean",
+                                      "description": "Customers can collect from the shop, and see its street address"
                                     }
                                   },
                                   "additionalProperties": false

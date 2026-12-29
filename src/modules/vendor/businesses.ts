@@ -65,7 +65,7 @@ export function businessView(doc: BusinessDoc, moduleLive: boolean, gstinRequire
     location: doc.location,
     gstin: doc.gstin,
     photos: doc.photos.map(({ id, url, width, height }) => ({ id, url, width, height })),
-    pod: pod ? { ...pod, deliveryFee: pod.deliveryFee ?? FREE_DELIVERY, unpriced: unpricedOf(pod) } : null,
+    pod: pod ? { ...pod, deliveryFee: pod.deliveryFee ?? FREE_DELIVERY, pickup: pod.pickup ?? false, unpriced: unpricedOf(pod) } : null,
     status: doc.status,
     open: doc.open,
     moduleLive,
@@ -76,6 +76,13 @@ export function businessView(doc: BusinessDoc, moduleLive: boolean, gstinRequire
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
+}
+
+/** Where customers collect from: the street address and pincode, or null until the shop has both. */
+export function pickupPlace(doc: Pick<BusinessDoc, "location">) {
+  const at = doc.location;
+  const line = [at?.doorNo, at?.building, at?.street, at?.area].filter(Boolean).join(", ");
+  return at?.pincode && line.length >= 5 ? { line, city: at.city, pincode: at.pincode, point: at.point ?? null } : null;
 }
 
 const clean = (value: string | null | undefined) => value?.trim().replace(/\s+/g, " ") || null;
@@ -139,6 +146,7 @@ export function nextPod(current: PodSetup | null, body: Static<typeof PodSetupBo
   const pod = { ...(current ?? emptyPod()) };
   if (body.products !== undefined) pod.products = [...new Set(body.products)];
   if (body.serveAll !== undefined) pod.serveAll = body.serveAll;
+  if (body.pickup !== undefined) pod.pickup = body.pickup;
   if (body.cities !== undefined) pod.cities = [...new Set(body.cities.map((c) => c.trim().toLowerCase()).filter(Boolean))];
   if (body.turnaroundDays !== undefined) pod.turnaroundDays = body.turnaroundDays;
   if (body.minOrder !== undefined) pod.minOrder = body.minOrder;

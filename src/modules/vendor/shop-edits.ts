@@ -8,7 +8,7 @@ import { AppError } from "../../platform/errors.js";
 import { deliveryRules } from "../delivery/rates.js";
 import { rupees } from "../pod/orders.js";
 import { toPostPhoto } from "../social/photos.js";
-import { emptyPod, missingOf, nextPod, photoKeys, toLocation, unpricedOf } from "./businesses.js";
+import { emptyPod, missingOf, nextPod, pickupPlace, photoKeys, toLocation, unpricedOf } from "./businesses.js";
 import { MAX_BUSINESS_PHOTOS, type Business, type PodSetupBody, type UpdateBusinessBody } from "./contracts.js";
 
 /** Who made the change: the owner from the vendor portal, or someone on the team from Work. */
@@ -66,6 +66,10 @@ export async function editPod(db: Database, doc: WithId<BusinessDoc>, body: Stat
   if (doc.module !== "pod") throw new AppError("CONFLICT", "Only print on demand businesses have this setup.");
   const before = doc.pod ?? emptyPod();
   const pod = nextPod(doc.pod, body);
+  if (body.pickup && !pickupPlace(doc)) {
+    const message = "Add your shop's street address and pincode in its details first, so customers know where to collect.";
+    throw new AppError("VALIDATION_FAILED", message, [{ path: "body/pickup", message }]);
+  }
   if (body.deliveryFee) {
     const max = (await deliveryRules(db)).shopFeeMax;
     for (const part of ["base", "perKm"] as const) {

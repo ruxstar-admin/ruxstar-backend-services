@@ -27,6 +27,7 @@ const SETUP: Record<string, string> = {
   products: "products",
   serveAll: "delivery area",
   cities: "delivery area",
+  pickup: "pickup",
   prices: "prices",
   turnaroundDays: "turnaround time",
   minOrder: "minimum order",

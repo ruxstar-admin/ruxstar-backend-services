@@ -99,7 +99,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const database = db();
       const order = await theirs(request.auth!.userId, request.params.id);
       const { status, reason } = request.body;
-      if (!shopCanMove(order.status, status)) throw new AppError("ORDER_STATE");
+      if (!shopCanMove(order.status, status, order.method)) throw new AppError("ORDER_STATE");
       riderHasIt(order, status);
       if (status === "rejected" && !reason?.trim()) {
         throw new AppError("VALIDATION_FAILED", "Tell the customer why.", [{ path: "body/reason", message: "Tell the customer why." }]);

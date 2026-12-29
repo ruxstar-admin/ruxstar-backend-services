@@ -2,7 +2,7 @@ import type { Filter } from "mongodb";
 import type { BusinessDoc, PodPrice, PostPhoto } from "../../platform/db.js";
 import { shopFeeOf } from "../delivery/rates.js";
 import { ratingOf } from "../reviews/reviews.js";
-import { unpricedOf } from "../vendor/businesses.js";
+import { pickupPlace, unpricedOf } from "../vendor/businesses.js";
 import { offeredOf, PRODUCTS, typeOf, type PodProduct } from "../vendor/catalog.js";
 import type { Shop, ShopCard } from "./contracts.js";
 
@@ -68,6 +68,7 @@ export function shopView(doc: BusinessDoc): Omit<Shop, "yours"> {
     minOrder: pod.minOrder,
     notes: pod.notes,
     deliveryFee: shopFeeOf(doc),
+    pickup: pod.pickup ? pickupPlace(doc) : null,
     catalog: PRODUCTS.flatMap((info) => {
       const price = priced.get(info.id);
       if (!price) return [];
@@ -75,6 +76,7 @@ export function shopView(doc: BusinessDoc): Omit<Shop, "yours"> {
       return [
         {
           id: info.id,
+          group: info.group,
           label: info.label,
           description: info.description,
           pricing: info.pricing,

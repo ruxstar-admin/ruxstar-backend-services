@@ -291,7 +291,14 @@ export async function invoicePodOrder(db: Database, order: PodOrderDoc, session:
       businessName: business?.name ?? order.shopName,
       vendorId: order.vendorId,
       customerId: order.customerId,
-      buyer: party({ name: order.address.name, legalName: null, gstin: null, address: `${order.address.line}, ${order.address.city} ${order.address.pincode}`, state }),
+      // A pickup is supplied at the shop, and the address on it is the shop's.
+      buyer: party({
+        name: order.address.name,
+        legalName: null,
+        gstin: null,
+        address: order.method === "pickup" ? null : `${order.address.line}, ${order.address.city} ${order.address.pincode}`,
+        state,
+      }),
       supplyState: state,
       feeState: state,
       lines: (rules) => {

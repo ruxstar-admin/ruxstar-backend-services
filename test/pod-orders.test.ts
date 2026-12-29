@@ -892,4 +892,59 @@ describe("print orders", () => {
     expect(stack.printFiles.objects.has(oldKey)).toBe(false);
     expect(await stack.db.printFiles.findOne({ _id: fresh! })).not.toBeNull();
   });
+
+  it("lets customers collect from shops that offer pickup: no address or delivery charge, and only then the shop's street", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const setup = (body: object) => call("PATCH", `/vendor/businesses/${shopId}/pod`, owner.token, body);
+    const shopPage = async () => (await call("GET", `/pod/shops/${shopId}`, customer.token)).json().data;
+    const file = (await upload(customer.token, pdf3, "application/pdf")).json().data.id as string;
+    const choice = { shopId, product: "tshirts", options: { size: "M" }, quantity: 2, fileIds: [file] };
+    const contact = { name: "Ravi Kumar", phone: "9876501234" };
+    await setup({ deliveryFee: { base: 4_000, includedKm: 0, perKm: 0 } });
+
+    expect((await shopPage()).pickup).toBeNull();
+    expect((await call("POST", "/pod/quote", customer.token, { ...choice, method: "pickup" })).json().error.message).toBe("Rao Prints doesn't do pickup. Choose delivery.");
+    expect((await call("POST", "/pod/orders", customer.token, { ...choice, method: "pickup", contact, returnTo: BACK })).statusCode).toBe(422);
+
+    // Turning it on needs an address to send people to.
+    const { location } = (await stack.db.businesses.findOne({ _id: new ObjectId(shopId) }))!;
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "location.pincode": null } });
+    expect((await setup({ pickup: true })).statusCode).toBe(400);
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { location } });
+    expect((await setup({ pickup: true })).json().data.pod.pickup).toBe(true);
+    // An older app saves its settings without it.
+    expect((await setup({ turnaroundDays: 2 })).json().data.pod.pickup).toBe(true);
+
+    const page = await shopPage();
+    expect(page.pickup).toMatchObject({ line: "4-1, Main Road, Madhapur", city: "Hyderabad", pincode: "500081" });
+    expect(page.catalog.map((p: { group: string }) => p.group)).toEqual(["Merchandise", "Documents & cards"]);
+
+    const quote = async (extra: object) => (await call("POST", "/pod/quote", customer.token, { ...choice, ...extra })).json().data;
+    const [delivered, collected] = [await quote({}), await quote({ method: "pickup" })];
+    expect(delivered.delivery).toBe(4_000);
+    expect(collected).toMatchObject({ delivery: 0, deliveryKm: null, deliveryKnown: true, total: delivered.total - 4_000 });
+
+    expect((await call("POST", "/pod/orders", customer.token, { ...choice, returnTo: BACK })).json().error.message).toBe("Enter the delivery address.");
+    expect((await call("POST", "/pod/orders", customer.token, { ...choice, method: "pickup", returnTo: BACK })).statusCode).toBe(400);
+    const { order, checkoutUrl } = (await call("POST", "/pod/orders", customer.token, { ...choice, method: "pickup", contact, returnTo: BACK })).json().data;
+    expect(order).toMatchObject({ method: "pickup", address: { ...contact, line: "4-1, Main Road, Madhapur", pincode: "500081" }, price: { delivery: 0, total: collected.total } });
+    await pay(checkoutUrl);
+    const invoices = await stack.db.invoices.find({ "source.id": new ObjectId(order.id) }).toArray();
+    expect(invoices.length).toBeGreaterThan(0);
+    expect(invoices.every((i) => i.buyer.address === null)).toBe(true);
+
+    const move = (status: string) => call("POST", `/vendor/orders/${order.id}/status`, owner.token, { status });
+    for (const status of ["accepted", "ready"]) expect((await move(status)).statusCode).toBe(200);
+    expect(await stack.db.notifications.findOne({ userId: customer.userId, title: `Ready to collect: #${order.orderNo}` })).toMatchObject({
+      body: `Collect it from Rao Prints, 4-1, Main Road, Madhapur, Hyderabad. Show order number #${order.orderNo}.`,
+    });
+    expect((await move("out_for_delivery")).statusCode).toBe(409);
+    expect((await call("GET", `/vendor/orders/${order.id}/delivery`, owner.token)).json().data).toMatchObject({ canAssign: false });
+    expect((await call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" })).statusCode).toBe(409);
+    expect((await move("delivered")).json().data).toMatchObject({ status: "delivered", method: "pickup" });
+    const pending = await stack.db.ledgerEntries.find({ "source.id": new ObjectId(order.id) }).toArray();
+    expect(pending.reduce((sum, e) => sum + e.signedPaise, 0)).toBe(0);
+  });
 });

@@ -443,8 +443,13 @@ export type PricingModel = "per_unit" | "per_page";
 export type UnitOption = "sides" | "size" | "printType" | "material" | "color" | "Fabric colour";
 export type PageOption = "paperSize" | "binding" | "doubleSided";
 
+/** What customers see products under. */
+export const PRODUCT_GROUPS = ["Documents & cards", "Posters, banners & photos", "Merchandise"] as const;
+export type ProductGroup = (typeof PRODUCT_GROUPS)[number];
+
 export interface PodProductInfo {
   id: PodProduct;
+  group: ProductGroup;
   label: string;
   description: string;
   pricing: PricingModel;
@@ -460,9 +465,10 @@ const product = (
   id: PodProduct,
   label: string,
   description: string,
-  o: { minQuantity?: number; sizes?: string[]; materials?: string[]; printTypes?: string[]; colors?: string[]; sides?: string[] } = {},
+  o: { group: ProductGroup; minQuantity?: number; sizes?: string[]; materials?: string[]; printTypes?: string[]; colors?: string[]; sides?: string[] },
 ): PodProductInfo => ({
   id,
+  group: o.group,
   label,
   description,
   pricing: "per_unit",
@@ -479,37 +485,37 @@ const product = (
 
 /** The v1 print catalog. */
 export const PRODUCTS: readonly PodProductInfo[] = [
-  product("tshirts", "T-Shirts", "Custom printed tees", { sides: APPAREL_SIDES }),
-  product("hoodies", "Hoodies", "Hooded sweatshirts", { sides: APPAREL_SIDES }),
-  product("jerseys", "Jerseys", "Team & sports jerseys", { printTypes: ["Sublimation", "Screen Print", "Heat Transfer", "Embroidery"], sides: APPAREL_SIDES }),
-  product("business_cards", "Business Cards", "Professional visiting cards", {
+  product("tshirts", "T-Shirts", "Custom printed tees", { group: "Merchandise", sides: APPAREL_SIDES }),
+  product("hoodies", "Hoodies", "Hooded sweatshirts", { group: "Merchandise", sides: APPAREL_SIDES }),
+  product("jerseys", "Jerseys", "Team & sports jerseys", { group: "Merchandise", printTypes: ["Sublimation", "Screen Print", "Heat Transfer", "Embroidery"], sides: APPAREL_SIDES }),
+  product("business_cards", "Business Cards", "Professional visiting cards", { group: "Documents & cards",
     minQuantity: 100,
     sizes: ["Standard (90×54 mm)", "Square", "Mini", "Custom"],
     materials: ["300 GSM Art Card", "350 GSM Premium", "Textured", "Kraft"],
     printTypes: ["Single-sided", "Double-sided", "Matte lamination", "Gloss lamination"],
     colors: ["Full Colour", "Black & White", "Single Colour"],
   }),
-  product("posters", "Posters", "Posters & wall prints", { sizes: PAPER_SIZES, materials: ["Art Paper", "Matte", "Glossy", "Canvas"], printTypes: PAPER_PRINT }),
-  product("flex_banners", "Flex Banners", "Outdoor & event banners", {
+  product("posters", "Posters", "Posters & wall prints", { group: "Posters, banners & photos", sizes: PAPER_SIZES, materials: ["Art Paper", "Matte", "Glossy", "Canvas"], printTypes: PAPER_PRINT }),
+  product("flex_banners", "Flex Banners", "Outdoor & event banners", { group: "Posters, banners & photos",
     sizes: ["2×3 ft", "3×5 ft", "4×6 ft", "6×8 ft", "Custom"],
     materials: ["Flex Vinyl", "Star Flex", "Backlit", "Fabric"],
     printTypes: ["Frontlit", "Backlit", "Star flex", "Mesh"],
     colors: ["Full Colour"],
   }),
-  product("stickers", "Stickers", "Labels & sticker sheets", {
+  product("stickers", "Stickers", "Labels & sticker sheets", { group: "Merchandise",
     minQuantity: 25,
     sizes: ["Small (5 cm)", "Medium (8 cm)", "Large (12 cm)", "Custom shape"],
     materials: ["Vinyl", "Paper", "Transparent", "Holographic"],
     printTypes: ["Die-cut", "Kiss-cut", "Sheet stickers"],
     colors: ["Full Colour", "Single Colour", "White ink"],
   }),
-  product("invitations", "Invitations", "Wedding & event invites", {
+  product("invitations", "Invitations", "Wedding & event invites", { group: "Documents & cards",
     minQuantity: 25,
     sizes: PAPER_SIZES,
     materials: ["Textured", "Matte", "Glossy", "Handmade paper"],
     printTypes: ["Flat card", "Folded card", "With envelope"],
   }),
-  product("photo_prints", "Photo Prints", "Photo lab prints", {
+  product("photo_prints", "Photo Prints", "Photo lab prints", { group: "Posters, banners & photos",
     sizes: ["4×6 in", "5×7 in", "8×10 in", "12×18 in", "Custom"],
     materials: ["Glossy", "Matte", "Lustre", "Canvas"],
     printTypes: ["Standard print", "Canvas wrap", "Framed (vendor quote)"],
@@ -517,6 +523,7 @@ export const PRODUCTS: readonly PodProductInfo[] = [
   }),
   {
     id: "documents",
+    group: "Documents & cards",
     label: "Document Printing",
     description: "Documents, reports & xerox",
     pricing: "per_page",

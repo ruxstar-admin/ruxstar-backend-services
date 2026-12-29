@@ -35,6 +35,7 @@ import {
   chargesOf,
   checkoutUrl,
   cleanName,
+  collectAt,
   deliversTo,
   dropPoint,
   fileKey,
@@ -178,7 +179,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const files = withRanges(body.product, userId ? await filesFor(db(), userId, body.fileIds) : [], body.pageRanges);
       const pages = files.length ? files.reduce((sum, f) => sum + f.pages, 0) : (body.pages ?? 0);
       // Only a per-km fee needs the customer on the map before they order.
-      const byDistance = shopFeeOf(shop).perKm > 0;
+      if (body.method === "pickup") collectAt(shop);
+      const byDistance = body.method !== "pickup" && shopFeeOf(shop).perKm > 0;
       const drop = byDistance ? await dropPoint(app, body.address) : null;
       const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
       const ctx = userId && couponContext(shop, userId, priced.price.items);
@@ -233,13 +235,23 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const back = safeReturn(app, body.returnTo);
       const shop = await orderableShop(database, body.shopId, userId);
       if (!shop.open) throw new AppError("SHOP_CLOSED");
-      if (!deliversTo(shop, body.address.city)) {
-        throw new AppError("ORDER_INVALID", `${shop.name} doesn't deliver to ${body.address.city}.`, [
-          { path: "body/address/city", message: "Not delivered here" },
-        ]);
+      const pickup = body.method === "pickup";
+      const missing = (path: string, message: string) => new AppError("VALIDATION_FAILED", message, [{ path, message }]);
+      let address: PodOrderDoc["address"];
+      if (pickup) {
+        if (!body.contact) throw missing("body/contact", "Enter the name and phone of who will collect it.");
+        address = { ...body.contact, name: body.contact.name.trim(), ...collectAt(shop) };
+      } else {
+        if (!body.address) throw missing("body/address", "Enter the delivery address.");
+        if (!deliversTo(shop, body.address.city)) {
+          throw new AppError("ORDER_INVALID", `${shop.name} doesn't deliver to ${body.address.city}.`, [
+            { path: "body/address/city", message: "Not delivered here" },
+          ]);
+        }
+        address = { ...body.address, name: body.address.name.trim(), line: body.address.line.trim(), city: body.address.city.trim() };
       }
       const files = withRanges(body.product, await filesFor(database, userId, body.fileIds), body.pageRanges);
-      const drop = await dropPoint(app, body.address);
+      const drop = pickup ? (address.point ?? null) : await dropPoint(app, body.address);
       const priced = priceOf(shop, body, files.reduce((sum, f) => sum + f.pages, 0), await chargesOf(database), drop);
       const check = body.couponCode ? await checkCode(database, body.couponCode, couponContext(shop, userId, priced.price.items)) : null;
       if (check?.problem) throw new AppError("COUPON_INVALID", check.problem, [{ path: "body/couponCode", message: check.problem }]);
@@ -252,7 +264,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const { sessionId } = await app.payments.createOrder({
         orderId: gatewayOrderId,
         amount: price.total,
-        customer: { id: userId.toHexString(), phone: (user?.phone ?? `+91${body.address.phone}`).slice(-10), name: user?.name ?? body.address.name },
+        customer: { id: userId.toHexString(), phone: (user?.phone ?? `+91${address.phone}`).slice(-10), name: user?.name ?? address.name },
         note: `${priced.label} from ${shop.name}`,
         returnUrl: origin ? `${origin}/pay/${id.toHexString()}/done` : null,
         notifyUrl: origin ? `${origin}/webhooks/cashfree` : null,
@@ -281,7 +293,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
           quantity: body.quantity,
           files: files.map((f) => ({ id: f._id, key: f.key, name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
           price,
-          address: { ...body.address, name: body.address.name.trim(), line: body.address.line.trim(), city: body.address.city.trim(), point: drop },
+          ...(pickup && { method: "pickup" as const }),
+          address: { ...address, point: drop },
           note: body.note?.trim() || null,
           status: "awaiting_payment",
           timeline: [{ status: "awaiting_payment", at: now, by: "customer" }],

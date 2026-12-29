@@ -194,6 +194,8 @@ export interface PodSetup {
   prices: PodPrice[];
   /** Missing on shops from before it: free. */
   deliveryFee?: DeliveryFee;
+  /** Customers can collect from the shop and see its street address. Missing is no. */
+  pickup?: boolean;
 }
 
 /** A local shop's delivery, pickup and returns. Same-city only. */
@@ -1684,6 +1686,8 @@ export interface PodOrderDoc extends Stamped {
   };
   /** `point` from "Use my location", or found from the typed address; null when neither worked. */
   address: { name: string; phone: string; line: string; city: string; pincode: string; point?: { lat: number; lng: number } | null };
+  /** Missing on delivered-to-the-door orders. On a pickup, `address` is who collects it and where the shop is. */
+  method?: "pickup";
   /** Who is taking it to the customer, when not the shop itself (decision 57). Kept after a job is cancelled, until the next one. */
   delivery?: OrderDelivery | null;
   note: string | null;
