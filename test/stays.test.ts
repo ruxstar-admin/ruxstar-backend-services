@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, dayOf } from "../src/modules/coaching/rules.js";
 import { overlapping, pickBeds, stayWindow } from "../src/modules/stays/orders.js";
-import { DEFAULT_STAYS_RULES, fullRefundNow, refundDaysOf, refundText, startOf } from "../src/modules/stays/rules.js";
+import { DEFAULT_STAYS_RULES, fullRefundNow, refundDaysOf, refundText, startOf, straightKm } from "../src/modules/stays/rules.js";
 import { stamp } from "../src/platform/db.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
 import { JOB_TOKEN, signIn, startStack, web, type Stack, paysLate } from "./helpers.js";
@@ -18,6 +18,13 @@ const TELANGANA_GSTIN = "36AABCU9603R1ZM";
 const day = (n: number) => addDays(dayOf(new Date()), n);
 
 describe("stay dates and refunds", () => {
+  it("measures a straight line to one decimal, and nothing when a place isn't on the map", () => {
+    expect(straightKm({ lat: 17.4, lng: 78.4 }, { lat: 17.41, lng: 78.4 })).toBe(1.1);
+    expect(straightKm({ lat: 17.4, lng: 78.4 }, { lat: 17.4, lng: 78.4 })).toBe(0);
+    expect(straightKm(null, { lat: 17.4, lng: 78.4 })).toBeNull();
+    expect(straightKm({ lat: 17.4, lng: 78.4 }, undefined)).toBeNull();
+  });
+
   it("keeps a hostel stay to its nights and a monthly stay open until notice", () => {
     const night = stayWindow("2026-12-01", "night", 2);
     expect(night.from.toISOString()).toBe(startOf("2026-12-01").toISOString());
@@ -294,6 +301,71 @@ describe("stays", () => {
     await stack.db.moduleSettings.updateOne({ module: "stays" }, { $set: { live: false } });
     forgetModuleState();
     expect((await anon("/stays")).json().data).toEqual([]);
+  });
+
+  it("shows what is paid to the owner at move-in, never charging it, and keeps it on the reservation", async () => {
+    const owner = await vendor();
+    const twice = pgBody({ extras: [{ name: "Maintenance", amount: 50_000 }, { name: " maintenance ", amount: 10_000 }] });
+    const bizId = await business(owner);
+    expect((await call("POST", `/vendor/businesses/${bizId}/properties`, owner.token, twice)).json().error.details[0].path).toBe("body/extras/1/name");
+
+    const { propertyId, rooms } = await setup(owner, { body: pgBody({ extras: [{ name: " Maintenance ", amount: 50_000 }] }) });
+    const extras = [{ name: "Maintenance", amount: 50_000 }];
+    expect((await anon(`/stays/${propertyId}`)).json().data).toMatchObject({ extras, depositDetail: { amount: 1_500_000 }, platformFee: 500 });
+
+    const customer = await person();
+    const res = await reserve(customer, rooms[0]!.id, { bedId: rooms[0]!.bedList[0]!.id, moveIn: day(5) });
+    expect(res.json().data.reservation).toMatchObject({ extras, price: { items: 800_000, platformFee: 500, total: 800_500 } });
+
+    // A change, or an edit that leaves extras out, doesn't touch what the tenant was shown.
+    expect((await call("PATCH", `/vendor/properties/${propertyId}`, owner.token, { noticeDays: 15 })).json().data.extras).toEqual(extras);
+    expect((await call("PATCH", `/vendor/properties/${propertyId}`, owner.token, { extras: [] })).json().data.extras).toEqual([]);
+    expect((await call("GET", `/stays/orders/${res.json().data.reservation.id}`, customer.token)).json().data.extras).toEqual(extras);
+
+    // Properties and reservations made before extras have none.
+    await stack.db.staysProperties.updateMany({}, { $unset: { extras: "" } });
+    await stack.db.staysReservations.updateMany({}, { $unset: { extras: "" } });
+    expect((await anon(`/stays/${propertyId}`)).json().data.extras).toEqual([]);
+    expect((await call("GET", `/stays/orders/${res.json().data.reservation.id}`, customer.token)).json().data.extras).toEqual([]);
+  });
+
+  it("says how far a property is from the picked campus, and that it can't tell when either isn't on the map", async () => {
+    const owner = await vendor();
+    const address = { line: "Plot 12, Road 3, Madhapur", area: "Madhapur", city: "Hyderabad", pincode: "500081" };
+    const { propertyId } = await setup(owner, { body: pgBody({ address: { ...address, point: { lat: 17.45, lng: 78.39 } } }) });
+    const { propertyId: unpinned } = await setup(owner);
+    const campus = async (name: string, status = "verified") => {
+      const _id = new ObjectId();
+      await stack.db.institutions.insertOne({ _id, name, nameKey: name.toLowerCase(), type: "college", city: "hyderabad", cityName: "Hyderabad", address: `${name} Road`, status, ...stamp() } as never);
+      return _id.toHexString();
+    };
+    stack.places.set("Near College, Hyderabad", { lat: 17.46, lng: 78.39 });
+    stack.places.set("Far College Road, Hyderabad", { lat: 17.55, lng: 78.39 });
+    const [near, far, lost, waiting] = [await campus("Near College"), await campus("Far College"), await campus("Lost College"), await campus("Waiting College", "pending")];
+    const kms = async (id: string) =>
+      Object.fromEntries(((await anon(`/stays?campus=${id}`)).json().data as { id: string; distanceKm: number | null }[]).map((p) => [p.id, p.distanceKm]));
+
+    expect(await kms(near)).toEqual({ [propertyId]: 1.1, [unpinned]: null });
+    expect(await kms(far)).toEqual({ [propertyId]: 11.1, [unpinned]: null });
+    expect(await kms(lost)).toEqual({ [propertyId]: null, [unpinned]: null });
+    expect(await kms(waiting)).toEqual({ [propertyId]: null, [unpinned]: null });
+    expect((await anon(`/stays/${propertyId}?campus=${near}`)).json().data.distanceKm).toBe(1.1);
+    expect((await anon(`/stays/${propertyId}`)).json().data).not.toHaveProperty("distanceKm");
+
+    // Kept after the first look-up; a changed address is looked up again.
+    stack.places.delete("Near College, Hyderabad");
+    expect((await kms(near))[propertyId]).toBe(1.1);
+    await stack.db.institutions.updateOne({ _id: new ObjectId(near) }, { $set: { address: "Somewhere else" } });
+    expect((await kms(near))[propertyId]).toBeNull();
+
+    // An older app saves the same address without the pin: it stays. A new address drops it.
+    const saved = await call("PATCH", `/vendor/properties/${propertyId}`, owner.token, { address });
+    expect(saved.json().data.addressDetail.point).toEqual({ lat: 17.45, lng: 78.39 });
+    const moved = await call("PATCH", `/vendor/properties/${propertyId}`, owner.token, { address: { ...address, line: "Plot 99, Road 7, Madhapur" } });
+    expect(moved.json().data.addressDetail.point).toBeNull();
+    await call("PATCH", `/vendor/properties/${propertyId}`, owner.token, { address: { ...address, point: { lat: 17.45, lng: 78.39 } } });
+    const removed = await call("PATCH", `/vendor/properties/${propertyId}`, owner.token, { address: { ...address, point: null } });
+    expect(removed.json().data.addressDetail.point).toBeNull();
   });
 
   it("filters by who it's for, food, facilities, how it's let, price, room kind, nearby places, notice and house rules", async () => {

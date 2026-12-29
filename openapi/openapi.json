@@ -123178,6 +123178,7 @@
                           "photos",
                           "rules",
                           "depositDetail",
+                          "extras",
                           "rooms",
                           "refundDays",
                           "refundRule",
@@ -123550,6 +123551,17 @@
                               "additionalProperties": false
                             }
                           },
+                          "distanceKm": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                          },
                           "description": {
                             "anyOf": [
                               {
@@ -123728,6 +123740,28 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "extras": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "amount"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                           },
                           "rooms": {
                             "type": "array",
@@ -124431,6 +124465,32 @@
                     "additionalProperties": false,
                     "description": "Paise, paid to the owner directly at move-in; Ruxstar only shows it"
                   },
+                  "extras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "amount"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 40
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 100000000,
+                          "description": "Paise"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 5,
+                    "description": "Charges every tenant pays you once at move-in, besides the deposit; Ruxstar only shows them"
+                  },
                   "nearby": {
                     "type": "array",
                     "items": {
@@ -124555,6 +124615,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -124927,6 +124988,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -125105,6 +125177,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -125534,6 +125628,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -125906,6 +126001,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -126084,6 +126190,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -126770,6 +126898,32 @@
                     "additionalProperties": false,
                     "description": "Paise, paid to the owner directly at move-in; Ruxstar only shows it"
                   },
+                  "extras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "amount"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 40
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 100000000,
+                          "description": "Paise"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 5,
+                    "description": "Charges every tenant pays you once at move-in, besides the deposit; Ruxstar only shows them"
+                  },
                   "nearby": {
                     "type": "array",
                     "items": {
@@ -126895,6 +127049,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -127267,6 +127422,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -127445,6 +127611,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -127968,6 +128156,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -128340,6 +128529,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -128518,6 +128718,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -128957,6 +129179,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -129329,6 +129552,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -129507,6 +129741,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -129937,6 +130193,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -130309,6 +130566,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -130487,6 +130755,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -131063,6 +131353,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -131435,6 +131726,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -131613,6 +131915,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -132184,6 +132508,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -132556,6 +132881,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -132734,6 +133070,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -133162,6 +133520,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -133534,6 +133893,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -133712,6 +134082,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -233340,6 +233732,7 @@
                           "price",
                           "coupon",
                           "deposit",
+                          "extras",
                           "noticeDays",
                           "refundRule",
                           "refundUntil",
@@ -233751,6 +234144,28 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "extras": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "amount"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                           },
                           "noticeDays": {
                             "type": "integer"
@@ -234271,6 +234686,7 @@
                           "price",
                           "coupon",
                           "deposit",
+                          "extras",
                           "noticeDays",
                           "refundRule",
                           "refundUntil",
@@ -234682,6 +235098,28 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "extras": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "amount"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                           },
                           "noticeDays": {
                             "type": "integer"
@@ -235200,6 +235638,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -235611,6 +236050,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -236117,6 +236578,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -236528,6 +236990,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -237057,6 +237541,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -237468,6 +237953,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -237996,6 +238503,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -238407,6 +238915,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -239101,6 +239631,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -239473,6 +240004,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -239651,6 +240193,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -240339,6 +240903,32 @@
                     "additionalProperties": false,
                     "description": "Paise, paid to the owner directly at move-in; Ruxstar only shows it"
                   },
+                  "extras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "amount"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 40
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 100000000,
+                          "description": "Paise"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 5,
+                    "description": "Charges every tenant pays you once at move-in, besides the deposit; Ruxstar only shows them"
+                  },
                   "nearby": {
                     "type": "array",
                     "items": {
@@ -240464,6 +241054,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -240836,6 +241427,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -241014,6 +241616,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -241499,6 +242123,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -241871,6 +242496,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -242049,6 +242685,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -244460,6 +245118,16 @@
             "name": "allows",
             "required": false,
             "description": "Comma-separated house rules it must allow: guests, smoking, alcohol, pets, late_entry (no curfew)"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "campus",
+            "required": false,
+            "description": "An institution from GET /v1/social/institutions: adds `distanceKm`"
           }
         ],
         "security": [
@@ -244863,6 +245531,17 @@
                               },
                               "additionalProperties": false
                             }
+                          },
+                          "distanceKm": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
                           }
                         },
                         "additionalProperties": false
@@ -245013,6 +245692,7 @@
                           "price",
                           "coupon",
                           "deposit",
+                          "extras",
                           "noticeDays",
                           "refundRule",
                           "refundUntil",
@@ -245422,6 +246102,28 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "extras": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "amount"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                           },
                           "noticeDays": {
                             "type": "integer"
@@ -246012,6 +246714,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -246421,6 +247124,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -247129,6 +247854,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -247538,6 +248264,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -248138,6 +248886,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -248547,6 +249296,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -249123,6 +249894,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -249532,6 +250304,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -250129,6 +250923,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -250538,6 +251333,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"
@@ -251797,6 +252614,7 @@
                             "price",
                             "coupon",
                             "deposit",
+                            "extras",
                             "noticeDays",
                             "refundRule",
                             "refundUntil",
@@ -252206,6 +253024,28 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "amount"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                             },
                             "noticeDays": {
                               "type": "integer"
@@ -252745,6 +253585,16 @@
               "type": "string",
               "pattern": "^[a-f0-9]{24}$"
             },
+            "in": "query",
+            "name": "campus",
+            "required": false,
+            "description": "An institution from GET /v1/social/institutions: adds `distanceKm`"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
             "in": "path",
             "name": "id",
             "required": true,
@@ -252798,6 +253648,7 @@
                         "photos",
                         "rules",
                         "depositDetail",
+                        "extras",
                         "rooms",
                         "refundDays",
                         "refundRule",
@@ -253164,6 +254015,17 @@
                             "additionalProperties": false
                           }
                         },
+                        "distanceKm": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                        },
                         "description": {
                           "anyOf": [
                             {
@@ -253342,6 +254204,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "rooms": {
                           "type": "array",
@@ -462747,6 +463631,17 @@
                               "additionalProperties": false
                             }
                           },
+                          "distanceKm": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                          },
                           "status": {
                             "anyOf": [
                               {
@@ -462929,6 +463824,7 @@
                             "photos",
                             "rules",
                             "depositDetail",
+                            "extras",
                             "rooms",
                             "refundDays",
                             "refundRule",
@@ -463301,6 +464197,17 @@
                                 "additionalProperties": false
                               }
                             },
+                            "distanceKm": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                            },
                             "description": {
                               "anyOf": [
                                 {
@@ -463479,6 +464386,28 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "amount"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                             },
                             "rooms": {
                               "type": "array",
@@ -463969,6 +464898,7 @@
                             "photos",
                             "rules",
                             "depositDetail",
+                            "extras",
                             "rooms",
                             "refundDays",
                             "refundRule",
@@ -464341,6 +465271,17 @@
                                 "additionalProperties": false
                               }
                             },
+                            "distanceKm": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "With `campus`: how far it is from there in a straight line; null when either place isn't on the map"
+                            },
                             "description": {
                               "anyOf": [
                                 {
@@ -464519,6 +465460,28 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "amount"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                             },
                             "rooms": {
                               "type": "array",
@@ -464995,6 +465958,7 @@
                           "price",
                           "coupon",
                           "deposit",
+                          "extras",
                           "noticeDays",
                           "refundRule",
                           "refundUntil",
@@ -465403,6 +466367,28 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "extras": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "amount"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                           },
                           "noticeDays": {
                             "type": "integer"
@@ -465917,6 +466903,7 @@
                         "price",
                         "coupon",
                         "deposit",
+                        "extras",
                         "noticeDays",
                         "refundRule",
                         "refundUntil",
@@ -466325,6 +467312,28 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "amount"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar"
                         },
                         "noticeDays": {
                           "type": "integer"

@@ -5,7 +5,7 @@ import { InvoiceRefs } from "../invoices/contracts.js";
 import { Rating, ReviewEligibility } from "../reviews/contracts.js";
 import { StaysRules } from "../ruxstar/contracts.js";
 import { Point } from "../vendor/contracts.js";
-import { MAX_DEPOSIT, MAX_NEARBY, MAX_NOTICE_DAYS, MAX_PRICE } from "./rules.js";
+import { MAX_DEPOSIT, MAX_EXTRAS, MAX_NEARBY, MAX_NOTICE_DAYS, MAX_PRICE } from "./rules.js";
 
 const Nullable = <T extends TSchema>(schema: T, options?: { description: string }) => Type.Union([schema, Type.Null()], options);
 
@@ -62,6 +62,10 @@ const DepositInput = Strict(
   { description: "Paise, paid to the owner directly at move-in; Ruxstar only shows it" },
 );
 const Deposit = Strict({ amount: Paise, note: Nullable(Type.String()) });
+const ExtraInput = Strict({ name: Type.String({ minLength: 2, maxLength: 40 }), amount: Type.Integer({ minimum: 100, maximum: MAX_DEPOSIT, description: "Paise" }) });
+const Extras = Type.Array(Strict({ name: Type.String(), amount: Paise }), {
+  description: "Charges every tenant pays the owner once at move-in, besides the deposit; not paid on Ruxstar",
+});
 const Nearby = Strict({
   kind: NearbyKind,
   name: Type.String({ minLength: 2, maxLength: 80 }),
@@ -127,11 +131,14 @@ const cardFields = {
   noticeDays: Type.Integer(),
   deposit: Paise,
   nearby: Type.Array(Nearby),
+  distanceKm: Type.Optional(Nullable(Type.Number(), { description: "With `campus`: how far it is from there in a straight line; null when either place isn't on the map" })),
 };
 export const PropertyCard = Strict(cardFields);
 export type PropertyCard = Static<typeof PropertyCard>;
 export const PropertyList = ListEnvelope(PropertyCard);
 
+const Campus = Type.Optional(Type.String({ pattern: "^[a-f0-9]{24}$", description: "An institution from GET /v1/social/institutions: adds `distanceKm`" }));
+export const PropertyQuery = Strict({ campus: Campus });
 const csv = (description: string) => Type.String({ pattern: "^[a-z_]+(,[a-z_]+)*$", maxLength: 300, description });
 export const PropertiesQuery = Strict({
   ...PageQuery,
@@ -150,6 +157,7 @@ export const PropertiesQuery = Strict({
   near: Type.Optional(Type.String({ minLength: 2, maxLength: 60, description: "Words in a nearby college, office or metro station" })),
   noticeMax: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_NOTICE_DAYS, description: "Notice period of at most this many days" })),
   allows: Type.Optional(csv("Comma-separated house rules it must allow: guests, smoking, alcohol, pets, late_entry (no curfew)")),
+  campus: Campus,
 });
 
 export const PropertyDetail = Strict({
@@ -159,6 +167,7 @@ export const PropertyDetail = Strict({
   photos: Type.Array(Photo),
   rules: HouseRules,
   depositDetail: Deposit,
+  extras: Extras,
   rooms: Type.Array(RoomView, { description: "Reservable and full rooms, in the property's order" }),
   refundDays: Type.Integer({ description: "Full refund until this many days before move-in" }),
   refundRule: Type.String({ description: "The refund rule in one sentence, for above the Pay button" }),
@@ -278,6 +287,7 @@ const reservationFields = {
   price: Strict({ unitPrice: Paise, quantity: Type.Integer({ description: "Beds charged" }), items: Paise, discount: Paise, platformFee: Paise, total: Paise }),
   coupon: Nullable(AppliedCoupon),
   deposit: Deposit,
+  extras: Extras,
   noticeDays: Type.Integer(),
   refundRule: Type.String(),
   refundUntil: DateTime,
@@ -331,6 +341,9 @@ export const CreatePropertyBody = Strict({
   rules: Type.Optional(HouseRules),
   noticeDays: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_NOTICE_DAYS, description: "Days of notice before moving out. Default 30" })),
   deposit: Type.Optional(DepositInput),
+  extras: Type.Optional(
+    Type.Array(ExtraInput, { maxItems: MAX_EXTRAS, description: "Charges every tenant pays you once at move-in, besides the deposit; Ruxstar only shows them" }),
+  ),
   nearby: Type.Optional(Type.Array(Nearby, { maxItems: MAX_NEARBY })),
   refundDays: Type.Optional(
     Type.Integer({

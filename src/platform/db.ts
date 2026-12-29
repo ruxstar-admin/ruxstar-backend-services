@@ -478,6 +478,11 @@ export interface InstitutionDoc extends Stamped {
   city: string;
   cityName: string;
   address: string;
+  /**
+   * Where it is on the map, looked up from its name and address the first time someone asks how far a PG is from it.
+   * `of` is what was looked up, so a changed name or address is looked up again; a failed look-up is tried again after a day.
+   */
+  place?: { point: { lat: number; lng: number } | null; of: string; at: Date };
   about: string;
   website: string | null;
   /** Affiliation or registration number, as the institution gives it. */
@@ -3094,6 +3099,8 @@ export interface StayPropertyDoc extends Stamped {
   noticeDays: number;
   /** Paid to the owner directly; only shown on the listing. */
   deposit: { amount: number; note: string | null };
+  /** Charges every tenant pays the owner once at move-in, besides the deposit; only shown. Missing: none. */
+  extras?: { name: string; amount: number }[];
   nearby: { kind: StayNearbyKind; name: string; km: number }[];
   photos: BusinessPhoto[];
   /** Full refund until this many days before move-in, within Ruxstar's limits. */
@@ -3190,6 +3197,8 @@ export interface StayReservationDoc extends Stamped {
     coupon?: { id: ObjectId; code: string; fundedBy: "ruxstar" | "vendor" } | null;
   };
   deposit: { amount: number; note: string | null };
+  /** The property's extras when it was made. Missing: none. */
+  extras?: { name: string; amount: number }[];
   noticeDays: number;
   /** The refund rule when it was made: full refund until this many days before move-in. */
   refundRule: { days: number };

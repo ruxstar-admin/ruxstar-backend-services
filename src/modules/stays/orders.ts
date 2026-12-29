@@ -209,6 +209,7 @@ export async function reserveStay(
     until: stay.until,
     price: { unitPrice: stay.unitPrice, quantity, items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
     deposit: property.deposit,
+    ...(property.extras?.length ? { extras: property.extras } : {}),
     noticeDays: property.noticeDays,
     refundRule: { days: refundDaysOf(property.refundDays, settings) },
     tenantVerified: customer.verified,

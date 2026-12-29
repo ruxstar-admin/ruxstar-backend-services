@@ -41,6 +41,7 @@ const propertyFieldsOf = (doc: StayPropertyDoc): PropertyFields => ({
   rules: doc.rules,
   noticeDays: doc.noticeDays,
   deposit: doc.deposit,
+  ...(doc.extras ? { extras: doc.extras } : {}),
   nearby: doc.nearby,
   refundDays: doc.refundDays,
 });
@@ -66,6 +67,19 @@ export async function shapeProperty(db: Database, body: PropertyFields, rules: S
     pincode: body.address.pincode ?? null,
     point: body.address.point ?? null,
   };
+  // Older apps leave the map pin out when they save: it stays while the address is the same.
+  const was = before?.address;
+  if (body.address.point === undefined && was?.point && (Object.keys(address) as (keyof typeof address)[]).every((k) => k === "point" || address[k] === was[k])) {
+    address.point = was.point;
+  }
+  const charged = new Set<string>();
+  const extras = body.extras?.map((x, i) => {
+    const name = x.name.trim();
+    if (name.length < 2) throw invalid(`body/extras/${i}/name`, "Name the charge.");
+    if (charged.has(name.toLowerCase())) throw invalid(`body/extras/${i}/name`, "This charge is listed twice.");
+    charged.add(name.toLowerCase());
+    return { name, amount: x.amount };
+  });
   const names = new Set<string>();
   const nearby = (body.nearby ?? []).map((n, i) => {
     const name = n.name.trim();
@@ -88,6 +102,7 @@ export async function shapeProperty(db: Database, body: PropertyFields, rules: S
     rules: { ...rulesIn, notes: rulesIn.notes?.trim() || null },
     noticeDays: body.noticeDays ?? before?.noticeDays ?? DEFAULT_NOTICE_DAYS,
     deposit: { amount: body.deposit?.amount ?? 0, note: body.deposit?.note?.trim() || null },
+    ...(extras ? { extras } : {}),
     nearby,
     refundDays,
   } satisfies Partial<StayPropertyDoc>;

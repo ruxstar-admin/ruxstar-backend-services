@@ -39,6 +39,8 @@ export const DEFAULT_FACILITIES: readonly { key: string; name: string }[] = [
 
 /** ₹5,00,000 a month or night for one bed or room. */
 export const MAX_PRICE = 5_00_000_00;
+/** Charges besides the deposit that every tenant pays at move-in. */
+export const MAX_EXTRAS = 5;
 /** ₹10,00,000 deposit. */
 export const MAX_DEPOSIT = 10_00_000_00;
 export const MAX_PHOTOS = 10;
@@ -140,4 +142,16 @@ export function staysLedger(kind: "payment" | "release" | "refund", r: StayReser
       at,
     }));
   return kind === "release" ? withCommission(entries, commissionOf(ruxstar, r.price.platformFee)) : entries;
+}
+
+// Distance.
+
+export type MapPoint = { lat: number; lng: number };
+
+/** Straight-line km between two points, to one decimal; null when either isn't known. */
+export function straightKm(from: MapPoint | null | undefined, to: MapPoint | null | undefined): number | null {
+  if (!from || !to) return null;
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const a = Math.sin(rad(to.lat - from.lat) / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(rad(to.lng - from.lng) / 2) ** 2;
+  return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
 }

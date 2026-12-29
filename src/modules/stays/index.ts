@@ -17,6 +17,7 @@ import { safeReturn } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
 import { ratingOf } from "../reviews/reviews.js";
 import { reviewRoutes } from "../reviews/routes.js";
+import { campusPoint } from "./campus.js";
 import { staysCheckoutUrl } from "./checkout.js";
 import {
   Availability,
@@ -35,6 +36,7 @@ import {
   PropertiesQuery,
   PropertyList,
   PropertyOne,
+  PropertyQuery,
   ReserveBody,
   StayReservationList,
   StayReservationOne,
@@ -205,7 +207,8 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
       const held = await db()
         .businesses.find({ _id: { $in: items.map((p) => p.businessId) }, suspension: { $exists: true } }, { projection: { _id: 1 } })
         .toArray();
-      return page(request, await propertyCards(db(), items.filter((p) => !held.some((h) => h._id.equals(p.businessId)))), nextCursor);
+      const campus = q.campus ? await campusPoint(app, db(), q.campus) : undefined;
+      return page(request, await propertyCards(db(), items.filter((p) => !held.some((h) => h._id.equals(p.businessId))), campus), nextCursor);
     },
   );
 
@@ -506,6 +509,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
         summary: "One property: photos, rooms with prices and beds, food, facilities, house rules, notice, deposit, nearby places and the refund rule",
         description: "No sign-in needed; signed out, properties Ruxstar took down aren't found. Which beds are free comes from /{id}/availability.",
         params: IdParams,
+        querystring: PropertyQuery,
         response: { 200: PropertyOne, ...Errors },
         security: signedInOrNot,
       },
@@ -534,8 +538,9 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
                 : !rooms
                   ? "Every room is full right now."
                   : null;
+      const campus = request.query.campus ? await campusPoint(app, db(), request.query.campus) : undefined;
       publicCache(request, reply);
-      return ok(request, await propertyDetail(db(), property, settings, { whyNot, rating: ratingOf(business ?? {}) }));
+      return ok(request, await propertyDetail(db(), property, settings, { whyNot, rating: ratingOf(business ?? {}), campus }));
     },
   );
 };

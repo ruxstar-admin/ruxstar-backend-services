@@ -8,7 +8,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { ConsoleReservation, DeskReservation, PropertyCard, PropertyDetail, RoomView, StayReservation, VendorProperty } from "./contracts.js";
 import { canGiveNotice, canMoveIn, canObject, customerCanCancel, ownerCanCancel, refundIfCancelled } from "./orders.js";
-import { DEFAULT_FACILITIES, facilitiesOf, refundDaysOf, refundText, refundUntil, today, vendorShareOf, type StaysSettings } from "./rules.js";
+import { DEFAULT_FACILITIES, facilitiesOf, refundDaysOf, refundText, refundUntil, straightKm, today, vendorShareOf, type MapPoint, type StaysSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
@@ -39,7 +39,7 @@ export const roomView = (room: WithId<StayRoomDoc>, beds: WithId<StayBedDoc>[]):
   bedList: beds.filter((b) => b.roomId.equals(room._id) && b.status !== "removed").map((b) => ({ id: b._id.toHexString(), label: b.label })),
 });
 
-export function propertyCard(p: WithId<StayPropertyDoc>, facilities: Pick<StayFacilityDoc, "_id" | "name">[]): PropertyCard {
+export function propertyCard(p: WithId<StayPropertyDoc>, facilities: Pick<StayFacilityDoc, "_id" | "name">[], campus?: MapPoint | null): PropertyCard {
   return {
     id: p._id.toHexString(),
     name: p.name,
@@ -59,13 +59,15 @@ export function propertyCard(p: WithId<StayPropertyDoc>, facilities: Pick<StayFa
     noticeDays: p.noticeDays,
     deposit: p.deposit.amount,
     nearby: p.nearby,
+    ...(campus === undefined ? {} : { distanceKm: straightKm(p.address.point, campus) }),
   };
 }
 
-export async function propertyCards(db: Database, list: WithId<StayPropertyDoc>[]): Promise<PropertyCard[]> {
+/** `campus`: where the picked college is, or null when that isn't known; leave it out when none is picked. */
+export async function propertyCards(db: Database, list: WithId<StayPropertyDoc>[], campus?: MapPoint | null): Promise<PropertyCard[]> {
   if (!list.length) return [];
   const facilities = await loadFacilities(db);
-  return list.map((p) => propertyCard(p, facilities));
+  return list.map((p) => propertyCard(p, facilities, campus));
 }
 
 /** A property's page: rooms with their beds, house rules, the deposit and the refund rule. */
@@ -73,7 +75,7 @@ export async function propertyDetail(
   db: Database,
   p: WithId<StayPropertyDoc>,
   settings: StaysSettings,
-  state: { whyNot: string | null; rating?: PropertyDetail["rating"] },
+  state: { whyNot: string | null; rating?: PropertyDetail["rating"]; campus?: MapPoint | null },
 ): Promise<PropertyDetail> {
   const [rooms, facilities] = await Promise.all([
     db.staysRooms.find({ propertyId: p._id, status: { $ne: "removed" } }).sort({ order: 1, _id: 1 }).toArray(),
@@ -82,12 +84,13 @@ export async function propertyDetail(
   const beds = await db.staysBeds.find({ roomId: { $in: rooms.map((r) => r._id) }, status: { $ne: "removed" } }).sort({ order: 1 }).toArray();
   const days = refundDaysOf(p.refundDays, settings);
   return {
-    ...propertyCard(p, facilities),
+    ...propertyCard(p, facilities, state.campus),
     description: p.description,
     addressDetail: p.address,
     photos: p.photos.map(photoView),
     rules: p.rules,
     depositDetail: p.deposit,
+    extras: p.extras ?? [],
     rooms: rooms.map((r) => roomView(r, beds)),
     refundDays: days,
     refundRule: refundText({ days }),
@@ -197,6 +200,7 @@ function reservationFields(r: StayReservationDoc, property: Property | undefined
     price: { unitPrice: r.price.unitPrice, quantity: r.price.quantity, items: r.price.items, discount: r.price.discount ?? 0, platformFee: r.price.platformFee, total: r.price.total },
     coupon: appliedView(r.price.coupon),
     deposit: r.deposit,
+    extras: r.extras ?? [],
     noticeDays: r.noticeDays,
     refundRule: refundText(r.refundRule),
     refundUntil: refundUntil(r.refundRule, r.from).toISOString(),
