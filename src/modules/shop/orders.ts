@@ -25,7 +25,7 @@ import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/t
 import { MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { rateFor, roadKm, undeliverable } from "../delivery/rates.js";
-import { stopTrip, tripActive } from "../delivery/stop.js";
+import { COURIER_HAS_IT, courierBusy, stopTrip, tripActive } from "../delivery/stop.js";
 import { creditOrder, invoiceShopOrder } from "../invoices/issue.js";
 import { notifyRider, notifyShop } from "../notifications/notify.js";
 import { addressAsksLocation, dropPoint, keptLandmark, LOCATION_NEEDED, rupees } from "../pod/orders.js";
@@ -180,6 +180,7 @@ export async function priceCart(app: FastifyInstance, db: Database, shop: WithId
       { name: shop.name, ownDelivery: setup.ownDelivery ?? true, pickup: setup.pickup },
       settings.module === "grocery" ? "groceryPartners" : "shopPartners",
       input.address,
+      !!app.couriers,
     );
     if (blocked) throw invalid("body/address", blocked);
     point = await dropPoint(app, input.address);
@@ -610,7 +611,7 @@ async function cancelPaid(app: FastifyInstance, db: Database, o: ShopOrderDoc, b
       kind: "full",
       amount: current.price.total - refundedOf(current),
       vendor: vendorLeftOf(current),
-      ruxstar: ruxstarLeftOf(current),
+      ruxstar: ruxstarLeftOf(current) + (current.courierCost ?? 0),
       reason,
       by: by.kind,
       status: "pending",
@@ -691,10 +692,11 @@ const NEXT: Partial<Record<ShopOrderStatus, ShopOrderStatus[]>> = {
 };
 
 /** Why the shop can't move the order to `to`, or null when it can. */
-export function moveProblem(o: Pick<ShopOrderDoc, "status" | "method" | "delivery">, to: ShopOrderStatus): string | null {
+export function moveProblem(o: Pick<ShopOrderDoc, "status" | "method" | "delivery" | "shipment">, to: ShopOrderStatus): string | null {
   if (!NEXT[o.status]?.includes(to)) return o.status === "cancelled" ? "This order is cancelled." : o.status === "delivered" ? "It's delivered already." : "Orders go accepted, packed, then out for delivery or ready for pickup, then delivered.";
   if (to === "out_for_delivery" && o.method === "pickup") return "This order is for pickup. Mark it ready for pickup.";
   if (to === "ready_for_pickup" && o.method === "delivery") return "This order is for delivery. Send it out for delivery.";
+  if (courierBusy(o) && (to === "out_for_delivery" || to === "delivered")) return COURIER_HAS_IT;
   if (tripActive(o) && (to === "out_for_delivery" || to === "delivered")) return "A rider has this delivery. Cancel it first to deliver the order yourself.";
   return null;
 }

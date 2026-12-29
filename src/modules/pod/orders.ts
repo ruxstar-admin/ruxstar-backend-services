@@ -364,11 +364,14 @@ export const riderPaid = (order: PodOrderDoc) => (order.delivery?.paidAt ? order
 /** A Ruxstar partner's pay on a trip still under way: the shop can't refund it away. */
 export const riderHeld = (order: PodOrderDoc) =>
   order.delivery && !order.delivery.paidAt && order.delivery.status !== "cancelled" && order.delivery.status !== "delivered" ? order.delivery.pay : 0;
-/** Partial refunds and a partner's pay come out of the shop's share, so this is what the shop is still owed. */
+/** A courier's charge while it is being booked: the shop can't refund it away. */
+export const courierHeld = (order: Pick<PodOrderDoc, "shipment">) =>
+  order.shipment?.state === "booking" ? Math.max(0, ...order.shipment.options.map((q) => q.charge)) : 0;
+/** Partial refunds, a partner's pay and a courier's charge come out of the shop's share, so this is what the shop is still owed. */
 export const shopShareLeft = (order: PodOrderDoc) =>
-  shopShare(order) - sum(refundsOf(order).filter((r) => r.kind === "partial")) - riderPaid(order);
+  shopShare(order) - sum(refundsOf(order).filter((r) => r.kind === "partial")) - riderPaid(order) - (order.courierCost ?? 0);
 /** The most the shop can refund now. */
-export const shopRefundable = (order: PodOrderDoc) => Math.max(0, shopShareLeft(order) - riderHeld(order));
+export const shopRefundable = (order: PodOrderDoc) => Math.max(0, shopShareLeft(order) - riderHeld(order) - courierHeld(order));
 
 /** The shop's share hasn't moved to its balance yet, so money can still come back out of it. */
 export const unreleased = (order: PodOrderDoc) =>
@@ -413,12 +416,12 @@ const entries = (txnId: string, kind: LedgerEntryDoc["kind"], order: PodOrderDoc
 /**
  * Money each side is owed: the shop its items and delivery less commission, Ruxstar the commission and fee. Partial refunds
  * and a partner's pay already came out of the shop's pending share, so a release or full refund moves only what is left of it.
- * A full refund after a partner was paid gives the customer that pay back out of Ruxstar's share: the partner keeps it.
+ * A full refund after a partner or a courier was paid gives the customer that back out of Ruxstar's share: they keep it.
  */
 export function ledgerFor(kind: "payment" | "release" | "refund", order: PodOrderDoc, at: Date): LedgerEntryDoc[] {
   const shop = shopShareLeft(order);
   const ruxstar = ruxstarShare(order);
-  const rider = riderPaid(order);
+  const rider = riderPaid(order) + (order.courierCost ?? 0);
   const rows: Row[] =
     kind === "payment"
       ? [
@@ -953,6 +956,25 @@ export const orderView = (doc: PodOrderDoc, links: PhotoLinks): Order => ({
 export const shopDeliveryView = (d: OrderDelivery | null | undefined) =>
   d ? { ...deliveryCore(d), jobId: d.jobId.toHexString(), pay: d.pay, offerUntil: d.status === "offered" ? iso(d.offerUntil) : null } : null;
 
+/** How automatic delivery is getting on, for the shop and the Ruxstar team; nothing once it is over or someone took over. */
+export function sendingView(o: Pick<PodOrderDoc, "auto" | "shipment" | "parcel"> & { status: string }) {
+  const s = o.shipment;
+  const booked = s && ["booking", "booked", "returning"].includes(s.state) ? s : null;
+  const waiting = o.status === "ready" || o.status === "packed";
+  const state = booked ? (booked.state === "returning" ? ("returning" as const) : booked.state === "booking" ? ("finding" as const) : ("courier" as const)) : waiting && o.auto?.state === "running" ? ("finding" as const) : (waiting || o.status === "out_for_delivery") && o.auto?.state === "stuck" ? ("stuck" as const) : null;
+  if (!state) return {};
+  const option = booked && booked.state !== "booking" ? booked.options[booked.at]! : null;
+  return {
+    sending: {
+      state,
+      turn: o.auto?.tried?.at(-1) ?? null,
+      why: o.auto?.why ?? null,
+      hasParcel: !!o.parcel,
+      courier: option ? { name: option.name, charge: option.charge, status: booked!.statusLabel, labelUrl: booked!.labelUrl, canCancel: waiting && booked!.state === "booked" } : null,
+    },
+  };
+}
+
 export const shopOrderView = (doc: PodOrderDoc, links: PhotoLinks): ShopOrder => {
   const open = doc.payment.paidAt !== null && unreleased(doc);
   return {
@@ -969,5 +991,6 @@ export const shopOrderView = (doc: PodOrderDoc, links: PhotoLinks): ShopOrder =>
     releasedAt: iso(doc.releasedAt ?? (doc.status === "delivered" && !doc.releaseAt ? doc.updatedAt : null)),
     refundable: open ? shopRefundable(doc) : 0,
     delivery: shopDeliveryView(doc.delivery),
+    ...sendingView(doc),
   };
 };

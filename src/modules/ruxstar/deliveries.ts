@@ -14,9 +14,11 @@ import { OPEN_TRIP, tripActive } from "../delivery/stop.js";
 import { assignTrip, cancelTrip, deliveryOptions, tellShop } from "../delivery/trips.js";
 import { notifyOrder, notifyShop } from "../notifications/notify.js";
 import { eventOf, moduleOfDoc } from "../shop/rules.js";
-import { moveOrder } from "../pod/orders.js";
+import { moveOrder, sendingView } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
-import { CourierView } from "../pod/contracts.js";
+import { advance, cancelCourier, fresh as freshOrder } from "../delivery/auto.js";
+import { COURIER_HAS_IT, courierBusy } from "../delivery/stop.js";
+import { CourierView, ParcelBody, SendingView } from "../pod/contracts.js";
 import { itemsText, moveShopOrder, orderLink } from "../shop/orders.js";
 import { assignShopTrip, cancelShopTrip, shopDeliveryOptions } from "../shop/trips.js";
 
@@ -58,7 +60,9 @@ const rowFields = {
   trip: Nullable(Trip, { description: "The latest trip, or null when nobody has been sent yet" }),
   since: DateTime,
   late: Type.Boolean({ description: "Waiting over an hour to be accepted or sent" }),
-  courier: Nullable(CourierView, { description: "The courier company that has it, when one was booked by hand" }),
+  courier: Nullable(CourierView, { description: "The courier company that has it" }),
+  sending: Type.Optional(Nullable(SendingView, { description: "Automatic delivery, while it is at work" })),
+  hasParcel: Type.Optional(Type.Boolean({ description: "The parcel's weight and size are known" })),
   handler: Nullable(Strict({ id: ObjectIdString, name: Type.String(), at: DateTime }), { description: "Who on the Ruxstar team is looking after it" }),
 };
 const Row = Strict(rowFields);
@@ -96,7 +100,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const print = kind === "print";
       const asked = o.status === "placed" || o.status === "paid";
       const since = asked ? (o.payment.paidAt ?? o.updatedAt) : (job?.cancel?.at ?? o.updatedAt);
-      const waiting = asked || ((o.status === "ready" || o.status === "packed") && !tripActive(o));
+      const waiting = asked || ((o.status === "ready" || o.status === "packed") && !tripActive(o) && !courierBusy(o));
       return {
         id: o._id.toHexString(),
         kind,
@@ -110,6 +114,8 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         since: since.toISOString(),
         late: waiting && Date.now() - since.getTime() > LATE_MS,
         courier: o.courier ? { name: o.courier.name, reference: o.courier.reference, trackingUrl: o.courier.url, at: o.courier.at.toISOString() } : null,
+        ...sendingView(o),
+        hasParcel: !!o.parcel,
         handler: o.handler ? { id: o.handler.id.toHexString(), name: o.handler.name, at: o.handler.at.toISOString() } : null,
       };
     });
@@ -146,8 +152,15 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     const left = Math.max(0, MAX_PARTNER_TRIES - tried);
     const partner = left ? options.partner : { ...options.partner, available: false, reason: `${MAX_PARTNER_TRIES} Ruxstar partner trips were already cancelled.` };
     const team = options.team.some((t) => t.ready);
+    const auto = order.o.auto?.state === "running" && !tripActive(order.o);
     const withCourier = order.o.courier && order.o.status === "out_for_delivery";
-    const next = withCourier
+    const next = courierBusy(order.o)
+      ? order.o.shipment!.state === "returning"
+        ? "The courier couldn’t deliver it and is bringing it back. Call the customer, then send it again when it is back at the shop."
+        : "The courier was booked automatically and updates the order itself. You can cancel it until it is collected."
+      : auto
+      ? "Automatic delivery is finding someone. Nothing to do yet."
+      : withCourier
       ? "Follow the courier’s tracking. Mark it delivered when it arrives, or take it back if the courier returns it."
       : order.o.status === "placed" || order.o.status === "paid"
       ? "The shop hasn’t accepted it yet. Call the shop."
@@ -199,12 +212,13 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         const words = { $regex: escapeRegex(q), $options: "i" };
         return { $and: [{ $or: [{ [shopName]: words }, { "address.city": words }, ...(/^\d{1,15}$/.test(q) ? [{ orderNo: Number(q) }] : [])] }] };
       };
+      const booked = ["booking", "booked", "returning"];
       const trip =
         status === "new"
           ? {}
           : status === "moving"
-            ? { $or: [{ "delivery.status": { $in: OPEN_TRIP } }, { status: "out_for_delivery", courier: { $ne: null } }] }
-            : status === "stopped" ? { "delivery.status": "cancelled" as const } : { delivery: null };
+            ? { $or: [{ "delivery.status": { $in: OPEN_TRIP } }, { "shipment.state": { $in: booked } }, { status: "out_for_delivery", courier: { $ne: null } }] }
+            : { "shipment.state": { $nin: booked }, ...(status === "stopped" ? { "delivery.status": "cancelled" as const } : { delivery: null }) };
       const [print, shop] = await Promise.all([
         kind && kind !== "print"
           ? []
@@ -335,7 +349,8 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   /** Moves an order for the team, in one transaction with its record. Refused when a rider was given the order meanwhile. */
   async function move(order: Order, to: "out_for_delivery" | "delivered" | "back", request: Parameters<typeof actorOf>[0], action: string, set: Record<string, unknown>, news: [string, string], note?: string) {
     const by = { kind: "rider" as const, actor: actorOf(request), ip: request.ip };
-    const inside = async (session: ClientSession, after: Pick<PodOrderDoc, "delivery" | "_id">) => {
+    const inside = async (session: ClientSession, after: Pick<PodOrderDoc, "delivery" | "shipment" | "_id">) => {
+      if (courierBusy(after) && to !== "delivered") throw new AppError("ORDER_STATE", COURIER_HAS_IT);
       if (tripActive(after)) throw new AppError("ORDER_STATE", "A rider has this order. Stop that trip first.");
       await writeAudit(
         db(),
@@ -387,6 +402,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const courier: OrderCourier = { name, reference, url: trackingUrl ?? null, at: order.o.courier?.at ?? new Date(), by: request.auth!.userId };
       const no = `#${order.o.orderNo}`;
       const line = `${name} has it. Tracking number: ${reference}.`;
+      if (courierBusy(order.o)) throw new AppError("ORDER_STATE", COURIER_HAS_IT);
       if (order.o.courier && order.o.status === "out_for_delivery") {
         const now = new Date();
         const filter = { _id: order.o._id, status: "out_for_delivery" as const, "courier.reference": order.o.courier.reference };
@@ -421,6 +437,68 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   );
 
   app.post(
+    "/deliveries/:kind/:id/automatic",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Send a ready order automatically, or try again after nobody could take it",
+        description:
+          "The shop's own person, then Ruxstar partners, then a courier company, whoever can take it first. What a rider or courier costs comes out of the shop's share. Audited.",
+        params: Params,
+        body: Strict({ parcel: Type.Optional(ParcelBody) }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const { options } = await detail(order);
+      if (!options.canAssign) throw new AppError("ORDER_STATE", options.reason ?? undefined);
+      if (order.o.auto?.state === "running") throw new AppError("ORDER_STATE", "Automatic delivery is already finding someone.");
+      const now = new Date();
+      const update = { $set: { auto: { state: "running" as const, tried: [], why: null, at: now }, ...(request.body.parcel ? { parcel: request.body.parcel } : {}), updatedAt: now } };
+      const filter = { _id: order.o._id, updatedAt: order.o.updatedAt };
+      const res = order.kind === "print" ? await db().podOrders.updateOne(filter, update) : await db().shopOrders.updateOne(filter, update);
+      if (!res.matchedCount) throw new AppError("CONFLICT", "This order just changed. Try again.");
+      await writeAudit(db(), {
+        actor: actorOf(request),
+        scope: { module: "delivery", businessId: order.kind === "print" ? order.o.shopId : order.o.businessId },
+        action: "delivery.automatic",
+        target: { type: order.kind === "print" ? "pod_order" : "shop_order", id: order.o._id },
+        ip: request.ip,
+      });
+      await advance(app, db(), await freshOrder(db(), order));
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/courier-cancel",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Cancel an automatic courier booking before it is collected",
+        description: "Cancelled at Shiprocket first; then the shop gets the charge back. Audited.",
+        params: Params,
+        body: Strict({ reason: Type.String({ minLength: 5, maxLength: 300 }) }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const reason = request.body.reason.trim();
+      await cancelCourier(app, db(), order, actorOf(request), reason);
+      await tell(order, request.auth!.userId, [`Courier cancelled: #${order.o.orderNo}`, `Ruxstar cancelled it: ${reason} The charge is back in your share.`], [`Delivery is being arranged again: #${order.o.orderNo}`, "You pay nothing more."]);
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
     "/deliveries/:kind/:id/courier-delivered",
     {
       preHandler: [requireRuxstar("orders.manage"), idempotent],
@@ -437,7 +515,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const { kind, id } = request.params;
       const order = await load(kind, id);
       const courier = courierHasIt(order);
-      await move(order, "delivered", request, "delivery.courier_delivered", {}, ["Delivered", `${courier.name} delivered your order. If it didn't arrive, tell us from the order.`]);
+      await move(order, "delivered", request, "delivery.courier_delivered", order.o.shipment ? { "shipment.state": "delivered" } : {}, ["Delivered", `${courier.name} delivered your order. If it didn't arrive, tell us from the order.`]);
       await tell(order, request.auth!.userId, [`#${order.o.orderNo} was delivered`, `${courier.name} delivered it.`]);
       return ok(request, await detail(await load(kind, id)));
     },

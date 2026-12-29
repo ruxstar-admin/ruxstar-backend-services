@@ -145,7 +145,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         if (shop?.suspension) throw new AppError("BUSINESS_SUSPENDED");
       }
       const by = { actor: actorOf(request), ip: request.ip };
-      const moved = await offerWhenReady(app, database, await moveOrder(app, database, order, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), by);
+      const moved = await offerWhenReady(app, database, await moveOrder(app, database, order, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), request.body.parcel);
       return ok(request, shopOrderView(moved, photoLinks(app, request)));
     },
   );

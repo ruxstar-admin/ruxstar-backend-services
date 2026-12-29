@@ -1,3 +1,4 @@
+import type { CourierDesk } from "../src/adapters/couriers.js";
 import type { FakeGateway } from "../src/adapters/payments.js";
 import { PAID_MODULES, paymentsOf, type PaidModule } from "../src/modules/payments/registry.js";
 import { randomBytes, randomInt } from "node:crypto";
@@ -57,9 +58,11 @@ export interface Stack {
  * A real replica set, because transactions need one. Sessions are checked on every request unless
  * `authCacheSeconds` is given, since most tests change the database directly between requests.
  */
+export const HOOK_TOKEN = "courier-hook-token-for-tests";
+
 export async function startStack(
   extend?: (app: App) => void,
-  { rateLimit = false, authCacheSeconds = 0, verifier }: { rateLimit?: boolean; authCacheSeconds?: number; verifier?: Verifier } = {},
+  { rateLimit = false, authCacheSeconds = 0, verifier, couriers }: { rateLimit?: boolean; authCacheSeconds?: number; verifier?: Verifier; couriers?: CourierDesk } = {},
 ): Promise<Stack> {
   // Many test files start their own mongod at once; the default 10 s launch limit is too short under that load.
   const replSet = await MongoMemoryReplSet.create({
@@ -74,6 +77,7 @@ export async function startStack(
     MIN_APP_VERSION: "2.0.0",
     AUTH_CACHE_SECONDS: String(authCacheSeconds),
     PAYOUT_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    ...(couriers ? { SHIPROCKET_EMAIL: "ship@example.com", SHIPROCKET_PASSWORD: "x", SHIPROCKET_WEBHOOK_TOKEN: HOOK_TOKEN } : {}),
   });
   const db = createDatabase(config.mongo!.uri, config.mongo!.db);
   await db.client.connect();
@@ -158,6 +162,7 @@ export async function startStack(
     media: postMedia.store,
     printFiles: printStore,
     chatPhotos: chatStore,
+    couriers: couriers ?? null,
     push,
     riderPush: push,
     jobAuth: async (token) => token === JOB_TOKEN,

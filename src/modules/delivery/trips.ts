@@ -1,3 +1,4 @@
+import type { Parcel } from "../../adapters/couriers.js";
 import { randomInt, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, ObjectId, type ClientSession, type WithId } from "mongodb";
@@ -11,7 +12,8 @@ import { shopDelivered, shopPickedUp, shopTripBack, sweepShopOffers, tellStore }
 import type { Job } from "./contracts.js";
 import { firstRiders, myTurn, openOffers, tellFirst } from "./offers.js";
 import { AREA_REASON, deliveryRules, inAreas, rateFor, roadKm, type DeliveryRules } from "./rates.js";
-import { OPEN_TRIP, tripActive } from "./stop.js";
+import { advance, orderById, startAuto } from "./auto.js";
+import { COURIER_HAS_IT, courierBusy, OPEN_TRIP, tripActive } from "./stop.js";
 
 const MAX_CODE_TRIES = 5;
 
@@ -43,7 +45,7 @@ export async function riderProfile(db: Database, userId: ObjectId): Promise<Ride
 // The shop's side.
 
 async function shopOf(db: Database, order: PodOrderDoc) {
-  const shop = await db.businesses.findOne({ _id: order.shopId }, { projection: { name: 1, phone: 1, location: 1 } });
+  const shop = await db.businesses.findOne({ _id: order.shopId }, { projection: { name: 1, phone: 1, location: 1, "pod.ownDelivery": 1 } });
   if (!shop) throw new AppError("NOT_FOUND", "Shop not found.");
   return shop;
 }
@@ -67,7 +69,7 @@ function partnerQuote(order: PodOrderDoc, shop: Awaited<ReturnType<typeof shopOf
 }
 
 const assignProblem = (order: PodOrderDoc) =>
-  order.method === "pickup" ? "The customer collects this order, so it needs no rider." : tripActive(order) ? "A rider has this order. Cancel that delivery first." : order.status !== "ready" ? "Mark the order ready first." : null;
+  order.method === "pickup" ? "The customer collects this order, so it needs no rider." : tripActive(order) ? "A rider has this order. Cancel that delivery first." : courierBusy(order) ? COURIER_HAS_IT : order.status !== "ready" ? "Mark the order ready first." : null;
 
 /** Who can take an order to the customer: someone on the team with "Deliver orders", or a Ruxstar partner. The shop can always do it itself. */
 export async function deliveryOptions(db: Database, order: PodOrderDoc) {
@@ -99,6 +101,7 @@ export async function deliveryOptions(db: Database, order: PodOrderDoc) {
     orderStatus: order.status,
     canAssign: !problem,
     reason: problem,
+    askParcel: order.method !== "pickup" && shop.pod?.ownDelivery === false && rules.couriers,
     team,
     partner: { available: !quote.reason, reason: quote.reason, pay: quote.pay, distanceKm: quote.distanceKm, online },
   };
@@ -111,7 +114,7 @@ export async function assignTrip(
   app: FastifyInstance,
   db: Database,
   order: PodOrderDoc,
-  choice: { carrier: "team"; placeId: string } | { carrier: "partner" },
+  choice: { carrier: "team"; placeId: string; /** Automatic: how long they have to accept. */ minutes?: number } | { carrier: "partner" },
   by: By,
 ): Promise<PodOrderDoc> {
   const problem = assignProblem(order);
@@ -141,6 +144,7 @@ export async function assignTrip(
     }
     riderId = place.userId;
     placeId = place._id;
+    if (choice.minutes) offerUntil = new Date(now.getTime() + choice.minutes * 60_000);
   } else {
     const quote = partnerQuote(order, shop, rules);
     if (quote.reason) throw new AppError("ORDER_STATE", quote.reason);
@@ -196,7 +200,7 @@ export async function assignTrip(
 
   const updated = await db.transaction(async (session) => {
     const after = await db.podOrders.findOneAndUpdate(
-      { _id: order._id, status: "ready", "delivery.status": { $nin: OPEN_TRIP } },
+      { _id: order._id, status: "ready", "delivery.status": { $nin: OPEN_TRIP }, "shipment.state": { $nin: ["booking", "booked", "returning"] } },
       { $set: { delivery, updatedAt: now } },
       { session, returnDocument: "after" },
     );
@@ -258,19 +262,26 @@ export async function endBeforePickup(
 }
 
 /**
- * A shop that doesn't deliver itself relies on Ruxstar partners, so marking its order ready offers it to them at once. Others pick who
- * delivers. When it can't be offered the order just stays ready, with the reason shown to the shop and the Ruxstar team.
+ * A shop on Automatic has its ready order sent at once, to whoever can take it. Others pick who delivers. When nobody can, the
+ * order just stays ready, with the reason shown to the shop and the Ruxstar team.
  */
-export async function offerWhenReady(app: FastifyInstance, db: Database, order: PodOrderDoc, by: By): Promise<PodOrderDoc> {
-  if (order.status !== "ready" || order.method === "pickup") return order;
-  const shop = await db.businesses.findOne({ _id: order.shopId }, { projection: { "pod.ownDelivery": 1 } });
-  if (shop?.pod?.ownDelivery !== false) return order;
-  try {
-    return await assignTrip(app, db, order, { carrier: "partner" }, by);
-  } catch (err) {
-    app.log.warn({ err: (err as Error).message, order: order._id.toHexString() }, "Ready order not offered to partners");
-    return order;
-  }
+export const offerWhenReady = (app: FastifyInstance, db: Database, order: PodOrderDoc, parcel?: Parcel) => startAuto(app, db, order, parcel);
+
+/** The next turn, when a trip of an order on Automatic ended before pickup. True when there was one to give. */
+export async function nextTurn(app: FastifyInstance, db: Database, job: Pick<DeliveryJobDoc, "orderId" | "orderType">): Promise<boolean> {
+  const order = await orderById(db, job.orderId, forShop(job));
+  if (order?.o.auto?.state !== "running") return false;
+  await advance(app, db, order);
+  return true;
+}
+
+/** Someone took over by hand, or the parcel isn't at the shop any more: no more turns. */
+export async function stopAuto(db: Database, job: Pick<DeliveryJobDoc, "orderId" | "orderType">, state: "off" | "stuck", why: string | null, session?: ClientSession) {
+  const filter = { _id: job.orderId, "auto.state": "running" as const };
+  const update = { $set: { "auto.state": state, "auto.why": why, "auto.at": new Date() } };
+  const options = session ? { session } : {};
+  if (forShop(job)) await db.shopOrders.updateOne(filter, update, options);
+  else await db.podOrders.updateOne(filter, update, options);
 }
 
 /** The shop takes the delivery back before it is picked up. */
@@ -282,6 +293,7 @@ export async function cancelTrip(app: FastifyInstance, db: Database, order: PodO
   if (!job) throw new AppError("NOT_FOUND", "Delivery not found.");
   await db.transaction(async (session) => {
     await endBeforePickup(db, job, ["offered", "accepted"], by.staffReason ? { by: "staff", reason: by.staffReason, at: new Date() } : { by: "shop", reason: "The shop cancelled the delivery.", at: new Date() }, { session });
+    await stopAuto(db, job, "off", null, session);
     await writeAudit(
       db,
       {
@@ -322,13 +334,14 @@ export async function expireOffer(app: FastifyInstance, db: Database, order: Pod
   if (!offerExpired(order, now)) return order;
   const job = { _id: order.delivery!.jobId, orderId: order._id };
   try {
-    await endBeforePickup(db, job, ["offered"], { by: "system", reason: "No Ruxstar partner accepted it in time.", at: now }, {
+    await endBeforePickup(db, job, ["offered"], { by: "system", reason: order.delivery!.carrier === "team" ? "The shop's delivery person didn't accept it in time." : "No Ruxstar partner accepted it in time.", at: now }, {
       jobFilter: { offerUntil: { $lte: now } },
     });
   } catch (err) {
     if (!(err instanceof AppError && err.code === "JOB_TAKEN")) throw err;
     return (await db.podOrders.findOne({ _id: order._id })) ?? order;
   }
+  if (await nextTurn(app, db, job)) return (await db.podOrders.findOne({ _id: order._id })) ?? order;
   await notifyOrder(db, app.log, {
     to: order.vendorId,
     actor: order.vendorId,
@@ -475,6 +488,7 @@ export async function passJob(app: FastifyInstance, db: Database, job: DeliveryJ
   }
   const at = new Date();
   await endBeforePickup(db, job, ["offered"], { by: "rider", reason: "Turned down by the rider.", at }, { jobFilter: { riderId } });
+  if (await nextTurn(app, db, job)) return (await db.deliveryJobs.findOne({ _id: job._id }))!;
   const user = await db.users.findOne({ _id: riderId }, { projection: { name: 1 } });
   await tellShop(app, db, job, riderId, `Order #${job.orderNo} needs a rider`, `${user?.name || "Your team member"} can't take it. Pick someone else.`);
   return (await db.deliveryJobs.findOne({ _id: job._id }))!;
@@ -611,6 +625,8 @@ export async function riderCancel(app: FastifyInstance, db: Database, job: Deliv
   }
   const user = await db.users.findOne({ _id: riderId }, { projection: { name: 1 } });
   const back = job.status === "picked_up" ? " They have the parcel, so arrange to get it back." : "";
+  if (job.status === "accepted" && (await nextTurn(app, db, job))) return (await db.deliveryJobs.findOne({ _id: job._id }))!;
+  if (job.status === "picked_up") await stopAuto(db, job, "stuck", "The rider picked it up and couldn't deliver it.");
   await tellShop(app, db, job, riderId, `Delivery of #${job.orderNo} stopped`, `${user?.name || "The rider"}: ${reason}${back}`);
   return (await db.deliveryJobs.findOne({ _id: job._id }))!;
 }

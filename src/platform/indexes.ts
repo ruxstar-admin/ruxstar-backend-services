@@ -224,6 +224,12 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.riderStates.createIndex({ online: 1, city: 1 }),
     db.deliveryRoutes.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.podOrders.createIndex({ "delivery.status": 1, "delivery.offerUntil": 1 }, { partialFilterExpression: { "delivery.status": "offered" } }),
+    // Automatic delivery: turns to give, parcels to follow, and the order a tracking update is about.
+    ...[db.podOrders, db.shopOrders].flatMap((orders) => [
+      orders.createIndex({ "auto.state": 1, "auto.at": 1 }, { partialFilterExpression: { "auto.state": "running" } }),
+      orders.createIndex({ "shipment.state": 1, "shipment.checkedAt": 1 }, { partialFilterExpression: { "shipment.state": { $exists: true } } }),
+      orders.createIndex({ "shipment.awb": 1 }, { partialFilterExpression: { "shipment.awb": { $type: "string" } } }),
+    ]),
     // Partners' pay on hold: all of it coming due, and one partner's.
     db.podOrders.createIndex({ "delivery.releasedAt": 1, "delivery.releaseAt": 1 }, { partialFilterExpression: { "delivery.releaseAt": { $type: "date" } } }),
     db.podOrders.createIndex(

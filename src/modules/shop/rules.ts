@@ -187,8 +187,8 @@ export const riderHeldOf = (o: Pick<ShopOrderDoc, "delivery">) =>
   o.delivery && !o.delivery.paidAt && o.delivery.status !== "cancelled" && o.delivery.status !== "delivered" ? o.delivery.pay : 0;
 /** Returns and lines refunded one by one. */
 const returned = (o: Pick<ShopOrderDoc, "refunds">, side: "vendor" | "ruxstar") => o.refunds.filter((r) => r.kind !== "full").reduce((s, r) => s + r[side], 0);
-/** What the shop is still owed: its share less a partner's pay and returns. */
-export const vendorLeftOf = (o: Pick<ShopOrderDoc, "price" | "delivery" | "refunds">) => vendorShareOf(o) - riderPaidOf(o) - returned(o, "vendor");
+/** What the shop is still owed: its share less a partner's pay, a courier's charge and returns. */
+export const vendorLeftOf = (o: Pick<ShopOrderDoc, "price" | "delivery" | "refunds" | "courierCost">) => vendorShareOf(o) - riderPaidOf(o) - (o.courierCost ?? 0) - returned(o, "vendor");
 export const ruxstarLeftOf = (o: Pick<ShopOrderDoc, "price" | "refunds">) => ruxstarShareOf(o) - returned(o, "ruxstar");
 export const refundedOf = (o: Pick<ShopOrderDoc, "refunds">) => o.refunds.reduce((s, r) => s + r.amount, 0);
 
@@ -227,7 +227,7 @@ const entries = (txnId: string, kind: LedgerEntryDoc["kind"], o: Pick<ShopOrderD
 export function shopLedger(kind: "payment" | "release" | "refund", o: ShopOrderDoc, at: Date): LedgerEntryDoc[] {
   const shop = vendorLeftOf(o);
   const ruxstar = ruxstarLeftOf(o);
-  const rider = riderPaidOf(o);
+  const rider = riderPaidOf(o) + (o.courierCost ?? 0);
   const rows: Row[] =
     kind === "payment"
       ? [

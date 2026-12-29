@@ -5,6 +5,7 @@ import { requireDatabase } from "../platform/context.js";
 import { AppError } from "../platform/errors.js";
 import { sweepAppointments } from "./appointments/orders.js";
 import { sweepCoaching } from "./coaching/orders.js";
+import { sweepAuto } from "./delivery/auto.js";
 import { sweepRiderPay } from "./delivery/pay.js";
 import { sweepOffers } from "./delivery/trips.js";
 import { sweepEvents } from "./events/orders.js";
@@ -52,6 +53,7 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       if (!token || !(await auth(token))) throw new AppError("UNAUTHENTICATED");
       const db = requireDatabase(app.db);
       const offers = await sweepOffers(app, db);
+      const auto = await sweepAuto(app, db);
       const counts = await sweepOrders(app, db);
       const riderPay = await sweepRiderPay(db);
       const events = await sweepEvents(app, db);
@@ -67,10 +69,23 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       const payouts = await sweepPayouts(app, db);
       const printFiles = await sweepPrintFiles(app, db);
       request.log.info(
-        { job: "orders", ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers },
+        { job: "orders", ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers, auto },
         "Order, ticket, class, slot, stay, shop, freelance, appointment, hall and gym timers, renewal reminders, delivery offers, partners' pay, payouts and expired print files swept",
       );
-      return { ok: true, ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers };
+      return { ok: true, ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers, auto };
+    });
+
+    /** Every minute: rider offers that ran out and the next turn of automatic delivery, so a ready order isn't left waiting. */
+    app.post("/jobs/deliveries", { schema: { hide: true }, config: { rateLimit: { max: 30, timeWindow: 60_000 } } }, async (request) => {
+      if (!auth) throw new AppError("NOT_FOUND");
+      const header = request.headers.authorization;
+      const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+      if (!token || !(await auth(token))) throw new AppError("UNAUTHENTICATED");
+      const db = requireDatabase(app.db);
+      const offers = await sweepOffers(app, db);
+      const auto = await sweepAuto(app, db);
+      request.log.info({ job: "deliveries", offers, auto }, "Delivery offers and automatic deliveries moved on");
+      return { ok: true, offers, auto };
     });
 
     /** Daily: institutions' share of Ruxstar's commission on their students' purchases, and month closes. */

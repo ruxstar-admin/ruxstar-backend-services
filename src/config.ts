@@ -1,3 +1,4 @@
+import type { ShiprocketSettings } from "./adapters/couriers.js";
 import type { OneSignalSettings } from "./adapters/push.js";
 
 export type RuxstarEnv = "dev" | "staging" | "prod";
@@ -56,6 +57,8 @@ export interface Config {
   jobs: { invoker: string; audience: string } | null;
   /** Phone notifications. Null sends none; the notifications screen still fills up. */
   push: OneSignalSettings | null;
+  /** Courier companies, booked on a live Shiprocket account. Null books none. */
+  shiprocket: ShiprocketSettings | null;
   /** Google Routes API key for the rider's map. Null routes with OSRM's public server, then straight lines. */
   googleRoutesKey: string | null;
 }
@@ -212,6 +215,13 @@ export function loadConfig(env: Env = process.env): Config {
   }
   if (!oneSignalApp !== !oneSignalKey) problems.push("ONESIGNAL_APP_ID and ONESIGNAL_API_KEY go together");
 
+  const shipEmail = read(env, "SHIPROCKET_EMAIL");
+  const shipPassword = read(env, "SHIPROCKET_PASSWORD");
+  const shipToken = read(env, "SHIPROCKET_WEBHOOK_TOKEN");
+  const shiprocket = shipEmail && shipPassword && shipToken ? { email: shipEmail, password: shipPassword, hookToken: shipToken } : null;
+  if (!shiprocket && (shipEmail || shipPassword || shipToken)) problems.push("SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD and SHIPROCKET_WEBHOOK_TOKEN go together");
+  if (shipToken && shipToken.length < 24) problems.push("SHIPROCKET_WEBHOOK_TOKEN must be at least 24 characters");
+
   if (problems.length) throw new ConfigError(problems);
 
   return {
@@ -283,6 +293,7 @@ export function loadConfig(env: Env = process.env): Config {
     chatPhotos: chatBucket ? { bucket: chatBucket } : null,
     jobs: jobsInvoker && apiUrl ? { invoker: jobsInvoker, audience: apiUrl } : null,
     push: oneSignalApp && oneSignalKey ? { appId: oneSignalApp, apiKey: oneSignalKey } : null,
+    shiprocket,
     googleRoutesKey: read(env, "GOOGLE_ROUTES_API_KEY") ?? null,
   };
 }

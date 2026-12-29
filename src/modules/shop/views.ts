@@ -6,7 +6,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, ratingOf, type Reviewable } from "../reviews/reviews.js";
 import type { ConsoleOrder, DeskOrder, ProductCard, ProductDetail, ShopOrder, StoreCard, VendorProduct } from "./contracts.js";
 import { cancelProblem, moveProblem, returnProblem, unavailableProblem } from "./orders.js";
-import { courierView } from "../pod/orders.js";
+import { courierView, sendingView } from "../pod/orders.js";
 import { moduleOfDoc, packLabel, refundedOf, returnText, vendorLeftOf, type ShopSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
 
@@ -242,6 +242,7 @@ function deskCore(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone">
     delivery: o.delivery
       ? { ...deliveryCore(o.delivery), jobId: o.delivery.jobId.toHexString(), pay: o.delivery.pay, offerUntil: o.delivery.status === "offered" ? iso(o.delivery.offerUntil) : null }
       : null,
+    ...sendingView(o),
     commission: o.price.commission,
     vendorShare: o.status === "cancelled" || !o.payment.paidAt ? 0 : Math.max(0, vendorLeftOf(o)),
     payout: payoutOf(o),

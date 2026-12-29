@@ -57,7 +57,7 @@ const ORDER = ["pod", "events", "coaching", "stays", "turf", "shop", "grocery", 
 /** Vendors' withdrawals are set on the ledger module, delivery partners' on the delivery module. */
 export const PAYOUT_MODULES: string[] = ["ledger", "delivery"];
 
-const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
+const view = (doc: ModuleSettingsDoc, couriersReady: boolean): ModuleSettings => ({
   module: doc.module,
   live: doc.live,
   signupsOpen: doc.signupsOpen,
@@ -73,6 +73,8 @@ const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
           shopFeeMax: doc.shopFeeMax ?? DEFAULT_SHOP_FEE_MAX,
           offerMinutes: doc.offerMinutes ?? DEFAULT_OFFER_MINUTES,
           areas: doc.areas ?? DEFAULT_AREAS,
+          couriers: Boolean(doc.couriers),
+          couriersReady,
         }
       : null,
   eventRules: doc.module === "events" ? { ...DEFAULT_EVENT_RULES, ...doc.eventRules } : null,
@@ -138,7 +140,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const docs = await requireDatabase(app.db).moduleSettings.find({}).toArray();
       docs.sort((a, b) => ORDER.indexOf(a.module) - ORDER.indexOf(b.module));
-      return page(request, docs.map(view), null);
+      return page(request, docs.map((d) => view(d, !!app.couriers)), null);
     },
   );
 
@@ -174,7 +176,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (changes.gstinRequired !== undefined && !BUSINESS_MODULES.includes(module)) {
           throw new AppError("VALIDATION_FAILED", "GSTIN is set on business modules.", [{ path: "body/gstinRequired", message: "Business modules only" }]);
         }
-        const deliveryField = (["riderRate", "shopFeeMax", "offerMinutes", "areas"] as const).find((k) => changes[k] !== undefined);
+        const deliveryField = (["riderRate", "shopFeeMax", "offerMinutes", "areas", "couriers"] as const).find((k) => changes[k] !== undefined);
         if (deliveryField && module !== "delivery") {
           throw new AppError("VALIDATION_FAILED", "Delivery rates are set on the delivery module.", [
             { path: `body/${deliveryField}`, message: "Delivery only" },
@@ -260,6 +262,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
           gymRules: _gym,
           ...rest
         } = changes;
+        if (rest.couriers && !app.couriers) throw new AppError("VALIDATION_FAILED", "Add the Shiprocket login on the server first.", [{ path: "body/couriers", message: "Shiprocket isn't set up" }]);
         const areas = rest.areas && [...new Set(rest.areas.map((a) => a.trim().toLowerCase()).filter(Boolean))];
         const badPin = areas?.find((a) => /^\d/.test(a) && !/^[1-9]\d{5}$/.test(a));
         if (badPin) throw new AppError("VALIDATION_FAILED", `${badPin} isn't a 6-digit pincode.`, [{ path: "body/areas", message: "Check the pincode" }]);
@@ -299,7 +302,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (changed.includes("areas")) void notifyAreaOpened(db, app.log, updated.areas ?? [], request.auth!.userId);
         app.events.emit("module.settings.changed", { module, changes: changed, by: actor.id?.toHexString() ?? "system" });
       }
-      return ok(request, view(updated));
+      return ok(request, view(updated, !!app.couriers));
     },
   );
 };

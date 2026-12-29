@@ -642,7 +642,7 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
         if (entry.source.type === "shop_order" || entry.source.type === "grocery_order") {
           const order = storeOrders.find((o) => o._id.equals(entry.source.id));
           if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" ? "delivery" : "refund";
+          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" || entry.kind === "courier" ? "delivery" : "refund";
           // A return's refund line carries its refund id, a grocery line refund its number; a full refund's is `refund:<order>`.
           const refund = kind === "refund" ? refundOfTxn(order, entry.txnId) : null;
           const first = order.lines[0]!;
@@ -698,7 +698,7 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
         const order = orders.find((o) => o._id.equals(entry.source.id));
         if (!order) return [];
         const shop = shops.find((s) => s._id.equals(order.shopId));
-        const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" ? "delivery" : "refund";
+        const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" || entry.kind === "courier" ? "delivery" : "refund";
         const refund = kind === "refund" ? refundOf(order, entry.txnId) : null;
         return [
           {

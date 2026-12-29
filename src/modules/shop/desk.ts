@@ -210,7 +210,7 @@ export function shopDesk(module: ShopModule, extend?: (app: Parameters<FastifyPl
       },
       async (request) => {
         const o = await orderAccess(request, request.params.id, can("move"));
-        return ok(request, await one(await offerWhenPacked(app, db(), await shopMove(app, db(), o, request.body.status, byOf(request)), { actor: actorOf(request), ip: request.ip })));
+        return ok(request, await one(await offerWhenPacked(app, db(), await shopMove(app, db(), o, request.body.status, byOf(request)), request.body.parcel)));
       },
     );
 

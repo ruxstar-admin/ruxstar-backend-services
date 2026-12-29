@@ -15,6 +15,7 @@ export const DeliveryOptions = Envelope(
     orderStatus: Type.String(),
     canAssign: Type.Boolean({ description: "The order is ready and nobody has it, so a rider can be picked now" }),
     reason: Nullable(Type.String({ description: "Why a rider can't be picked now" })),
+    askParcel: Type.Optional(Type.Boolean({ description: "The shop is on Automatic and a courier may take this order, so ask for the parcel's weight and size when it is marked ready" })),
     team: Type.Array(
       Strict({
         placeId: ObjectIdString,

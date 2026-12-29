@@ -2,7 +2,7 @@ import { Type, type Static, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Strict } from "../../contracts/common.js";
 import { AppliedCoupon, Offer } from "../coupons/contracts.js";
 import { InvoiceRefs } from "../invoices/contracts.js";
-import { CourierView, DeliveryStatus, OrderAddress, Vehicle } from "../pod/contracts.js";
+import { CourierView, DeliveryStatus, OrderAddress, ParcelBody, SendingView, Vehicle } from "../pod/contracts.js";
 import { Rating, ReviewEligibility } from "../reviews/contracts.js";
 import { ShopRules } from "../ruxstar/contracts.js";
 import { DeliveryFeeView, Point } from "../vendor/contracts.js";
@@ -381,6 +381,7 @@ export const DeskOrder = Strict({
     { description: "Null while you deliver it yourself" },
   ),
   commission: Paise,
+  sending: Type.Optional(Nullable(SendingView, { description: "Automatic delivery, while it is at work" })),
   vendorShare: PaiseOf("Items and delivery, less your coupon, Ruxstar's commission, a partner's pay and returns"),
   payout: Payout,
   releaseAt: Nullable(DateTime),
@@ -404,6 +405,7 @@ export const MoveBody = Strict({
   status: Type.Union([Type.Literal("accepted"), Type.Literal("packed"), Type.Literal("out_for_delivery"), Type.Literal("ready_for_pickup"), Type.Literal("delivered")], {
     description: "One step at a time. out_for_delivery and delivered are for your own delivery; a rider's trip moves it by itself",
   }),
+  parcel: Type.Optional(ParcelBody),
 });
 export const OwnerCancelBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "The customer is told" }) });
 export const DecideReturnBody = Strict({
@@ -428,7 +430,7 @@ export const DeskStoreList = ListEnvelope(DeskStore);
 
 // The owner's setup: shop settings and products.
 
-export const OwnDelivery = Type.Boolean({ description: "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas" });
+export const OwnDelivery = Type.Boolean({ description: "Its own people deliver, anywhere it says it does. Off is Automatic: a ready order goes to its own free delivery person, else to Ruxstar partners in their areas, else (not groceries) by a courier company; what a partner or courier costs comes out of the shop's share" });
 export const ShopSetupBody = Strict(
   {
     delivery: Type.Optional(Type.Boolean()),

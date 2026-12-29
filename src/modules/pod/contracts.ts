@@ -292,6 +292,24 @@ export const CourierView = Strict({
   at: DateTime,
 });
 
+export const SendingView = Strict({
+  state: Type.Union([Type.Literal("finding"), Type.Literal("courier"), Type.Literal("returning"), Type.Literal("stuck")], {
+    description: "finding: being offered to the next one who can take it. courier: a courier company is booked. returning: it couldn't deliver. stuck: nobody could take it",
+  }),
+  turn: Nullable(Type.Union([Type.Literal("team"), Type.Literal("partner"), Type.Literal("courier")]), { description: "Who was asked last" }),
+  why: Nullable(Type.String({ description: "Why the last one couldn't" })),
+  hasParcel: Type.Boolean({ description: "The parcel's weight and size are known" }),
+  courier: Nullable(
+    Strict({
+      name: Type.String(),
+      charge: PaiseNote("Out of the shop's share"),
+      status: Nullable(Type.String({ description: "The courier's latest update" })),
+      labelUrl: Nullable(Type.String({ description: "The label to print and stick on the parcel" })),
+      canCancel: Type.Boolean({ description: "The Ruxstar team can still cancel it: the courier hasn't collected it" }),
+    }),
+  ),
+});
+
 const OrderCore = {
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -388,6 +406,7 @@ export const ShopOrder = Strict({
   releasedAt: Nullable(DateTime),
   refundable: PaiseNote("The most you can refund now; 0 once your share is released."),
   delivery: ShopDelivery,
+  sending: Type.Optional(Nullable(SendingView, { description: "Automatic delivery, while it is at work" })),
 });
 export type ShopOrder = Static<typeof ShopOrder>;
 export const ShopOrderOne = Envelope(ShopOrder);
@@ -407,6 +426,7 @@ export const TeamOrder = Strict({
   releasedAt: Nullable(DateTime),
   refundable: PaiseNote("The most you can refund now; 0 without permission to refund, or once the shop's share is released."),
   delivery: ShopDelivery,
+  sending: Type.Optional(Nullable(SendingView)),
   placeId: ObjectIdString,
   permissions: Type.Array(TeamPermission, { description: "What you may do at this shop" }),
 });
@@ -438,8 +458,18 @@ export const ShopStatus = Type.Union([
   Type.Literal("delivered"),
   Type.Literal("rejected"),
 ]);
+export const ParcelBody = Strict(
+  {
+    grams: Type.Integer({ minimum: 50, maximum: 30_000 }),
+    length: Type.Integer({ minimum: 1, maximum: 150, description: "Centimetres, as the rest" }),
+    breadth: Type.Integer({ minimum: 1, maximum: 150 }),
+    height: Type.Integer({ minimum: 1, maximum: 150 }),
+  },
+  { description: "The packed parcel, for a courier's price. Shops on Automatic send it when the order is ready; without it no courier can be booked" },
+);
 export const ShopStatusBody = Strict({
   status: ShopStatus,
+  parcel: Type.Optional(ParcelBody),
   reason: Type.Optional(Type.String({ minLength: 5, maxLength: 300, description: "Required to turn an order down; the customer sees it" })),
 });
 

@@ -130,7 +130,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         throw new AppError("VALIDATION_FAILED", "Tell the customer why.", [{ path: "body/reason", message: "Tell the customer why." }]);
       }
       const by = { actor: actorOf(request), ip: request.ip };
-      const moved = await offerWhenReady(app, db(), await moveOrder(app, db(), doc, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), by);
+      const moved = await offerWhenReady(app, db(), await moveOrder(app, db(), doc, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), request.body.parcel);
       await notifyTeamMove(db(), app.log, { owner: moved.vendorId, member: request.auth!.userId, orderId: moved._id, orderNo: moved.orderNo, status });
       return ok(request, teamOrderView(moved, photoLinks(app, request), place));
     },

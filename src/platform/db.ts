@@ -1301,6 +1301,8 @@ export interface ModuleSettingsDoc extends Stamped {
   offerMinutes?: number;
   /** The delivery module only: lower-case cities and pincodes Ruxstar partners and couriers deliver in. Missing: the default. */
   areas?: string[];
+  /** The delivery module only: shops on Automatic may be sent couriers, paid from Ruxstar's Shiprocket wallet. Missing is no. */
+  couriers?: boolean;
   /** The events module only. Missing: the defaults in the events module. */
   eventRules?: EventRules;
   /** The coaching module only. Missing: the defaults in the coaching module. */
@@ -1655,7 +1657,7 @@ export interface PodProblemDoc {
   resolution: { outcome: "refunded" | "partial" | "dismissed"; amount: number; note: string; by: ObjectId; at: Date } | null;
 }
 
-export interface PodOrderDoc extends Stamped {
+export interface PodOrderDoc extends Stamped, OrderSending {
   _id: ObjectId;
   /** Readable, for example 1042. */
   orderNo: number;
@@ -1743,7 +1745,49 @@ export interface OrderCourier {
   reference: string;
   url: string | null;
   at: Date;
-  by: ObjectId;
+  /** Null when Ruxstar's automatic delivery booked it. */
+  by: ObjectId | null;
+}
+
+export type AutoTurn = "team" | "partner" | "courier";
+
+/** A ready order at a shop on Automatic. `stuck`: nobody could take it. `off`: someone took it over by hand. */
+export interface OrderAuto {
+  state: "running" | "stuck" | "off";
+  tried: AutoTurn[];
+  /** Why the last one couldn't. */
+  why: string | null;
+  at: Date;
+}
+
+/** A parcel at Shiprocket. The charge of `options[at]` is held out of the shop's share while `booking`, and taken once `booked`. */
+export interface OrderShipment {
+  /** Our order id there, the same on every retry. */
+  key: string;
+  state: "booking" | "booked" | "returning" | "returned" | "delivered" | "cancelled" | "failed";
+  /** Couriers best first, and the one being used. */
+  options: { id: number; name: string; charge: number; returnCharge: number; hours: number | null; score: number }[];
+  at: number;
+  orderId: number | null;
+  shipmentId: number | null;
+  awb: string | null;
+  labelUrl: string | null;
+  status: number | null;
+  statusLabel: string | null;
+  /** One worker at a time. */
+  lease: Date | null;
+  checkedAt: Date | null;
+  createdAt: Date;
+}
+
+/** Automatic delivery's part of an order. */
+export interface OrderSending {
+  /** Grams, and centimetres, from the shop when it packed it. */
+  parcel?: { grams: number; length: number; breadth: number; height: number } | null;
+  auto?: OrderAuto | null;
+  shipment?: OrderShipment | null;
+  /** Paise the courier cost so far, out of the shop's share. */
+  courierCost?: number;
 }
 
 /** Who on the Ruxstar team is looking after an order's delivery. */
@@ -1862,11 +1906,12 @@ export interface LedgerEntryDoc {
   txnId: string;
   /**
    * `payout` takes a withdrawal out of the vendor's available balance; `payout_return` puts a failed one back. `rider_pay` moves a
-   * Ruxstar partner's pay out of the shop's pending share at delivery. `inst_share` moves an institution's share of Ruxstar's
+   * Ruxstar partner's pay out of the shop's pending share at delivery. `courier` moves what a courier cost Ruxstar's wallet out of the
+   * shop's pending share, and back when the booking is cancelled. `inst_share` moves an institution's share of Ruxstar's
    * commission on a student's purchase to the institution's pending balance, `inst_clawback` takes it back after a refund,
    * `inst_release` makes a closed month's shares withdrawable and `inst_payout` records Ruxstar paying the institution.
    */
-  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
+  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "courier" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
   accountId: string;
   bucket: "pending" | "withdrawable";
   signedPaise: number;
@@ -3410,7 +3455,7 @@ export interface ShopReturnDoc {
  * if something sold out meanwhile, it's cancelled and refunded at once. The shop's money waits until the later of the return
  * window's end and `releaseHours` after delivery.
  */
-export interface ShopOrderDoc extends Stamped {
+export interface ShopOrderDoc extends Stamped, OrderSending {
   _id: ObjectId;
   /** Missing on shop orders from before grocery: `shop`. */
   module?: ShopModule;

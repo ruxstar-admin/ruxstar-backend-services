@@ -19,6 +19,8 @@ export interface DeliveryRules {
   offerMinutes: number;
   /** Lower-case cities and pincodes Ruxstar delivers in. */
   areas: string[];
+  /** Print and local shop orders may go by courier company. */
+  couriers: boolean;
   /** Ruxstar partners can be picked: the delivery module is live and print orders have delivery switched on. */
   partners: boolean;
   /** The same for local shops' orders: the delivery module is live and the shop module has delivery switched on. */
@@ -37,6 +39,7 @@ export const rulesOf = (
   shopFeeMax: delivery?.shopFeeMax ?? DEFAULT_SHOP_FEE_MAX,
   offerMinutes: delivery?.offerMinutes ?? DEFAULT_OFFER_MINUTES,
   areas: delivery?.areas ?? DEFAULT_AREAS,
+  couriers: Boolean(delivery?.live && delivery.couriers),
   partners: Boolean(delivery?.live && pod?.deliveryEnabled),
   shopPartners: Boolean(delivery?.live && shop?.deliveryEnabled),
   groceryPartners: Boolean(delivery?.live && grocery?.deliveryEnabled),
@@ -63,9 +66,12 @@ export async function undeliverable(
   shop: { name: string; ownDelivery: boolean; pickup: boolean },
   partners: "partners" | "shopPartners" | "groceryPartners",
   to: { city?: string | undefined; pincode?: string | undefined } | undefined,
+  /** Courier companies are set up; they go anywhere, but not with groceries. */
+  couriers = false,
 ): Promise<string | null> {
   if (shop.ownDelivery) return null;
   const rules = await deliveryRules(db);
+  if (couriers && rules.couriers && partners !== "groceryPartners") return null;
   if (rules[partners] && (!to?.city || !to.pincode || inAreas(rules, to))) return null;
   return `${shop.name} can't deliver ${rules[partners] ? "to this address" : "right now"}. ${shop.pickup ? "Choose pickup instead." : rules[partners] ? "Try another address." : "Try again later."}`;
 }

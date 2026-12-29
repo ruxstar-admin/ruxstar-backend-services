@@ -12,11 +12,13 @@ import { createPaymentGateway, type PaymentGateway } from "./adapters/payments.j
 import { createPayoutGateway, type PayoutGateway } from "./adapters/payouts.js";
 import { createMediaStore, createPhotoStore, type PhotoStore } from "./adapters/photos.js";
 import { createPrintFileStore, type PrintFileStore } from "./adapters/print-files.js";
+import { createCourierDesk, type CourierDesk } from "./adapters/couriers.js";
 import { createPushSender, createRiderPush, type PushSender } from "./adapters/push.js";
 import { createSmsSender, type SmsSender } from "./adapters/sms.js";
 import { createVerifier, type Verifier } from "./adapters/verification.js";
 import type { Config } from "./config.js";
 import { ErrorEnvelope } from "./contracts/common.js";
+import { courierHooks } from "./modules/delivery/hooks.js";
 import { registerModules } from "./modules/index.js";
 import health from "./modules/health.js";
 import { usePush } from "./modules/notifications/push.js";
@@ -99,6 +101,8 @@ export interface AppOptions {
   payouts?: PayoutGateway;
   printFiles?: PrintFileStore;
   chatPhotos?: ChatPhotoStore;
+  /** Tests book pretend couriers. */
+  couriers?: CourierDesk | null;
   /** Tests record phone notifications instead of sending them. */
   push?: PushSender;
   riderPush?: PushSender;
@@ -122,6 +126,7 @@ export async function buildApp({
   payouts,
   printFiles,
   chatPhotos,
+  couriers,
   push,
   riderPush,
   jobAuth,
@@ -153,6 +158,7 @@ export async function buildApp({
   app.decorate("payouts", payouts ?? createPayoutGateway(config, app.log));
   app.decorate("printFiles", printFiles ?? createPrintFileStore(config, app.log));
   app.decorate("chatPhotos", chatPhotos ?? createChatPhotoStore(config, app.log));
+  app.decorate("couriers", couriers ?? createCourierDesk(config.shiprocket, app.log));
   app.decorate("push", push ?? createPushSender(config.push, app.log));
   if (db) usePush(db, app.push, app.log, riderPush ?? createRiderPush(app.log));
 
@@ -206,6 +212,7 @@ export async function buildApp({
   await app.register(health);
   await registerModules(app);
   await app.register(checkout);
+  await app.register(courierHooks);
   await app.register(eventCheckout);
   await app.register(coachingCheckout);
   await app.register(turfCheckout);

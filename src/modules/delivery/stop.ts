@@ -6,8 +6,13 @@ export const OPEN_TRIP: DeliveryJobDoc["status"][] = ["offered", "accepted", "pi
 
 export const tripActive = (order: Pick<PodOrderDoc, "delivery">) => !!order.delivery && OPEN_TRIP.includes(order.delivery.status);
 
-/** While a rider has an order, only they move it out for delivery and delivered. */
-export function riderHasIt(order: Pick<PodOrderDoc, "delivery">, to: PodOrderDoc["status"]) {
+/** A courier company is booked, or being booked, for it. */
+export const courierBusy = (o: Pick<PodOrderDoc, "shipment">) => !!o.shipment && ["booking", "booked", "returning"].includes(o.shipment.state);
+export const COURIER_HAS_IT = "A courier is booked for this order.";
+
+/** While a rider or a courier has an order, only they move it out for delivery and delivered. */
+export function riderHasIt(order: Pick<PodOrderDoc, "delivery" | "shipment">, to: PodOrderDoc["status"]) {
+  if (courierBusy(order) && (to === "out_for_delivery" || to === "delivered")) throw new AppError("ORDER_STATE", COURIER_HAS_IT);
   if (tripActive(order) && (to === "out_for_delivery" || to === "delivered")) {
     throw new AppError("ORDER_STATE", "A rider has this delivery. Cancel it first to deliver the order yourself.");
   }

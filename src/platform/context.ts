@@ -6,6 +6,7 @@ import type { PaymentGateway } from "../adapters/payments.js";
 import type { PayoutGateway } from "../adapters/payouts.js";
 import type { PhotoStore } from "../adapters/photos.js";
 import type { PrintFileStore } from "../adapters/print-files.js";
+import type { CourierDesk } from "../adapters/couriers.js";
 import type { PushSender } from "../adapters/push.js";
 import type { SmsSender } from "../adapters/sms.js";
 import type { Verifier } from "../adapters/verification.js";
@@ -55,6 +56,8 @@ declare module "fastify" {
     printFiles: PrintFileStore;
     /** Photos sent in chats, private. */
     chatPhotos: ChatPhotoStore;
+    /** Courier companies; null when none is set up. */
+    couriers: CourierDesk | null;
     /** Phone notifications to the apps. */
     push: PushSender;
     authCache: SessionCache;
