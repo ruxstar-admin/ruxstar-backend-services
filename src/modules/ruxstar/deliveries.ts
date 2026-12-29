@@ -16,7 +16,8 @@ import { notifyOrder, notifyShop } from "../notifications/notify.js";
 import { eventOf, moduleOfDoc } from "../shop/rules.js";
 import { courierView, moveOrder, sendingView } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
-import { advance, cancelCourier, fresh as freshOrder } from "../delivery/auto.js";
+import { advance, cancelCourier, courierOffers, fresh as freshOrder, sendByCourier } from "../delivery/auto.js";
+import { hasHistory, topCouriers } from "../delivery/rank.js";
 import { COURIER_HAS_IT, courierBusy } from "../delivery/stop.js";
 import { CourierView, ParcelBody, SendingView } from "../pod/contracts.js";
 import { itemsText, moveShopOrder, orderLink } from "../shop/orders.js";
@@ -74,6 +75,25 @@ const Detail = Strict({
   options: DeliveryOptions.properties.data,
 });
 const Params = Strict({ kind: Kind, id: ObjectIdString });
+const Offers = Strict({
+  left: Type.Integer({ description: "Paise of the shop's share a courier can cost" }),
+  offers: Type.Array(
+    Strict({
+      id: Type.Integer(),
+      name: Type.String(),
+      charge: Type.Integer({ description: "Paise, out of the shop's share" }),
+      returnCharge: Type.Integer({ description: "Paise, charged as well if the parcel comes back" }),
+      hours: Nullable(Type.Number({ description: "Until it arrives, as the courier says" })),
+      score: Type.Integer({ description: "Out of 100, by price, time, and how it picks up and delivers" }),
+      best: Type.Boolean(),
+      cheapest: Type.Boolean(),
+      fastest: Type.Boolean(),
+      history: Type.Boolean({ description: "False when Shiprocket has little history of it, so the score is partly a guess" }),
+      affordable: Type.Boolean({ description: "The shop's share covers it" }),
+    }),
+    { description: "Best first" },
+  ),
+});
 const Charge = Strict({
   id: Type.String(),
   kind: Kind,
@@ -465,6 +485,62 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         await move(order, "out_for_delivery", request, "delivery.courier", { courier }, ["On the way", line], `${name} ${reference}`);
         await tell(order, request.auth!.userId, [`${no} is going by courier`, `${line} Hand the parcel to them.`]);
       }
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/courier-prices",
+    {
+      preHandler: requireRuxstar("orders.manage"),
+      config: { rateLimit: { max: 30, timeWindow: 60_000 } },
+      schema: {
+        tags: ["ruxstar"],
+        summary: "What each courier asks for a ready order's parcel now, best first",
+        description: "Asked from Shiprocket each time; nothing is booked. Give `parcel` when the order has no weight and size yet.",
+        params: Params,
+        body: Strict({ parcel: Type.Optional(ParcelBody) }),
+        response: { 200: Envelope(Offers), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const order = await load(request.params.kind, request.params.id);
+      const { options } = await detail(order);
+      if (!options.canAssign) throw new AppError("ORDER_STATE", options.reason ?? undefined);
+      const found = await courierOffers(app, db(), order, request.body.parcel ?? order.o.parcel);
+      if (typeof found === "string") throw new AppError("ORDER_STATE", found);
+      const top = topCouriers(found.ranked);
+      return ok(request, {
+        left: found.left,
+        offers: found.ranked.map((q) => ({
+          id: q.id, name: q.name, charge: q.charge, returnCharge: q.returnCharge, hours: q.hours, score: q.score,
+          best: q.id === top.best, cheapest: q.id === top.cheapest, fastest: q.id === top.fastest, history: hasHistory(q), affordable: q.charge <= found.left,
+        })),
+      });
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/courier-book",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Book one of the couriers for a ready order, at the price shown",
+        description: "Takes the charge from Ruxstar's Shiprocket wallet and from the shop's share. Refused with CONFLICT when the price changed meanwhile. Audited.",
+        params: Params,
+        body: Strict({ courierId: Type.Integer({ minimum: 1 }), charge: Type.Integer({ minimum: 1, description: "Paise, as shown" }), parcel: Type.Optional(ParcelBody) }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const { options } = await detail(order);
+      if (!options.canAssign) throw new AppError("ORDER_STATE", options.reason ?? undefined);
+      await sendByCourier(app, db(), order, request.body, actorOf(request), request.ip);
       return ok(request, await detail(await load(kind, id)));
     },
   );

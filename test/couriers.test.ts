@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { afterEach, expect, it, vi } from "vitest";
 import { createCourierDesk, type CourierQuote } from "../src/adapters/couriers.js";
-import { rankCouriers } from "../src/modules/delivery/rank.js";
+import { rankCouriers, topCouriers } from "../src/modules/delivery/rank.js";
 
 const quote = (id: number, charge: number, hours: number | null, more: Partial<CourierQuote> = {}): CourierQuote => ({
   id, name: `C${id}`, charge, returnCharge: 0, hours, pickup: null, onTime: null, returns: null, rating: null, ...more,
@@ -28,6 +28,12 @@ it("ranks the same offers the same way, cheaper first on a tie", () => {
   expect(rankCouriers([quote(9, 5000, 48), quote(4, 5000, 48)]).map((q) => q.id)).toEqual([4, 9]);
   expect(rankCouriers([])).toEqual([]);
   expect(rankCouriers([quote(1, 5000, null)])[0]!.score).toBeGreaterThan(0);
+});
+
+it("names the best, cheapest and fastest, and never calls one without a time the fastest", () => {
+  expect(topCouriers(rankCouriers([quote(1, 5000, null), quote(2, 9000, 24), quote(3, 9000, 48)]))).toMatchObject({ cheapest: 1, fastest: 2 });
+  expect(topCouriers(rankCouriers([quote(1, 5000, null)])).fastest).toBeNull();
+  expect(topCouriers([])).toEqual({ best: null, cheapest: null, fastest: null });
 });
 
 it("reads offers in paise and leaves out couriers without a price", async () => {

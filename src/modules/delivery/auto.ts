@@ -9,7 +9,7 @@ import { moveOrder, rupees, shopRefundable, UNDELIVERED } from "../pod/orders.js
 import { itemsText, moveShopOrder, orderLink } from "../shop/orders.js";
 import { eventOf, moduleOfDoc, riderHeldOf, sourceTypeOf, vendorLeftOf } from "../shop/rules.js";
 import { assignShopTrip } from "../shop/trips.js";
-import { rankCouriers } from "./rank.js";
+import { rankCouriers, RANKING_VERSION, type RankedCourier } from "./rank.js";
 import { deliveryRules } from "./rates.js";
 import { courierBusy, OPEN_TRIP, tripActive } from "./stop.js";
 import { assignTrip, riderProfile, tellShop } from "./trips.js";
@@ -156,31 +156,57 @@ const pickupName = (shop: BusinessDoc, line: string) => {
   return `rx-${shop._id.toHexString()}-${hash.toString(36)}`;
 };
 
-/** Picks the best courier the shop's share covers and books it. Answers with why not, when nothing was booked. */
-async function toCourier(app: FastifyInstance, db: Database, order: Order): Promise<string | null> {
+/** What each courier asks for this parcel now, best first, and what the shop's share covers. Answers with why not, when there are none. */
+export async function courierOffers(app: FastifyInstance, db: Database, order: Order, parcel = order.o.parcel): Promise<{ ranked: RankedCourier[]; left: number } | string> {
   const desk = app.couriers;
   if (order.kind === "grocery") return "Groceries don't go by courier.";
   if (!desk || !(await deliveryRules(db)).couriers) return "Couriers are switched off.";
   const { o } = order;
-  if (!o.parcel) return "The parcel's weight and size are missing.";
+  if (!parcel) return "The parcel's weight and size are missing.";
   const shop = await db.businesses.findOne({ _id: shopIdOf(order) });
   const to = o.address?.pincode;
   if (!shop?.location?.pincode) return "The shop's address has no PIN code.";
   if (!to) return "The customer's address has no PIN code.";
   let ranked;
   try {
-    ranked = rankCouriers(await desk.quotes(shop.location.pincode, to, o.parcel));
+    ranked = rankCouriers(await desk.quotes(shop.location.pincode, to, parcel));
   } catch (err) {
     if (!(err instanceof CourierError)) throw err;
     return "Shiprocket didn't give prices.";
   }
-  if (!ranked.length) return "No courier serves this address.";
-  const left = leftOf(order);
+  return ranked.length ? { ranked, left: leftOf(order) } : "No courier serves this address.";
+}
+
+/** Picks the best courier the shop's share covers and books it. Answers with why not, when nothing was booked. */
+async function toCourier(app: FastifyInstance, db: Database, order: Order): Promise<string | null> {
+  const found = await courierOffers(app, db, order);
+  if (typeof found === "string") return found;
+  const { ranked, left } = found;
   const options = ranked.filter((q) => q.charge <= left).slice(0, MAX_COURIERS);
   if (!options.length) return `The cheapest courier costs ${rupees(Math.min(...ranked.map((q) => q.charge)))}, more than the shop's share.`;
+  return send(app, db, order, options, ranked, "auto");
+}
+
+/** The Ruxstar team chose this courier at this price. The price is asked again first, so nobody books an old one. */
+export async function sendByCourier(app: FastifyInstance, db: Database, from: Order, choice: { courierId: number; charge: number; parcel?: Parcel }, actor: AuditLogDoc["actor"], ip: string | null) {
+  if (from.o.auto?.state === "running") throw new AppError("ORDER_STATE", "Automatic delivery is already finding someone.");
+  const order = choice.parcel ? ((await change(db, from, { status: readyOf(from), ...NOT_BUSY }, { $set: { parcel: choice.parcel } })) ?? from) : from;
+  const found = await courierOffers(app, db, order);
+  if (typeof found === "string") throw new AppError("ORDER_STATE", found);
+  const chosen = found.ranked.find((q) => q.id === choice.courierId);
+  if (!chosen || chosen.charge !== choice.charge) throw new AppError("CONFLICT", "The prices just changed. Look at them again.");
+  if (chosen.charge > found.left) throw new AppError("ORDER_STATE", `${chosen.name} costs ${rupees(chosen.charge)}, more than the shop's share.`);
+  const best = found.ranked[0]!;
+  await writeAudit(db, { actor, scope: { module: "delivery", businessId: shopIdOf(order) }, action: "delivery.courier_chosen", target: { type: targetOf(order), id: order.o._id }, diff: { courier: { from: `Recommended: ${best.name} ${rupees(best.charge)}`, to: `${chosen.name} ${rupees(chosen.charge)}` } }, ip });
+  const reason = await send(app, db, order, [chosen], found.ranked, "staff");
+  if (reason) throw new AppError("ORDER_STATE", reason);
+}
+
+/** Claims the order for these couriers, tried in turn, and books the first that takes it. */
+async function send(app: FastifyInstance, db: Database, order: Order, options: RankedCourier[], ranked: RankedCourier[], by: "auto" | "staff"): Promise<string | null> {
   const now = new Date();
   const shipment: OrderShipment = {
-    key: `RX-${o._id.toHexString()}-${now.getTime().toString(36)}`,
+    key: `RX-${order.o._id.toHexString()}-${now.getTime().toString(36)}`,
     state: "booking",
     options: options.map(({ id, name, charge, returnCharge, hours, score }) => ({ id, name, charge, returnCharge, hours, score })),
     at: 0,
@@ -193,9 +219,11 @@ async function toCourier(app: FastifyInstance, db: Database, order: Order): Prom
     lease: null,
     checkedAt: null,
     createdAt: now,
+    ranking: { version: RANKING_VERSION, by, offers: ranked.slice(0, 30).map(({ id, name, charge, hours, pickup, onTime, returns, rating, score }) => ({ id, name, charge, hours, pickup, onTime, returns, rating, score })) },
   };
-  const claimed = await change(db, order, { status: readyOf(order), "delivery.status": { $nin: OPEN_TRIP }, ...NOT_BUSY }, { $set: { shipment, updatedAt: now } });
-  if (!claimed) return null;
+  const taken = by === "staff" ? { auto: { state: "off" as const, tried: ["courier" as const], why: null, at: now } } : {};
+  const claimed = await change(db, order, { status: readyOf(order), "delivery.status": { $nin: OPEN_TRIP }, ...NOT_BUSY }, { $set: { shipment, ...taken, updatedAt: now } });
+  if (!claimed) return by === "staff" ? "This order just changed. Try again." : null;
   await book(app, db, claimed);
   const after = await fresh(db, claimed);
   return after.o.shipment?.key === shipment.key && after.o.shipment.state === "failed" ? "No courier would take the parcel." : null;

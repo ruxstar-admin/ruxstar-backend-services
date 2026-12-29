@@ -1776,6 +1776,12 @@ export interface OrderShipment {
   labelUrl: string | null;
   status: number | null;
   statusLabel: string | null;
+  /** How the courier was chosen: every offer it was ranked against, and by which weights. */
+  ranking?: {
+    version: number;
+    by: "auto" | "staff";
+    offers: { id: number; name: string; charge: number; hours: number | null; pickup: number | null; onTime: number | null; returns: number | null; rating: number | null; score: number }[];
+  };
   /** The courier's own arrival date, YYYY-MM-DD. */
   due?: string | null;
   /** The last failed delivery attempt everyone was told about. */

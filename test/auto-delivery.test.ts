@@ -480,6 +480,45 @@ describe("automatic delivery", () => {
     await balanced();
   }, 120_000);
 
+  it("lets the team compare couriers and book the one they choose, once, at today's price", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.ownDelivery": true } });
+    const order = await paid(customer, shopId, FAR);
+    await makeReady(owner, order.id, null);
+    const path = `/ruxstar/deliveries/print/${order.id}`;
+    const prices = (body: object, token = admin.token) => call("POST", `${path}/courier-prices`, token, body);
+    const book = (body: object, token = admin.token) => call("POST", `${path}/courier-book`, token, body);
+    desk.quotes = [{ ...quote(1, 6000), hours: 96 }, { ...quote(2, 9000), hours: 24, pickup: 5, onTime: 5, returns: 5, rating: 5 }, quote(3, 9_000_000)];
+    expect((await prices({}, owner.token)).json().error.code).toBe("FORBIDDEN");
+    expect((await book({ courierId: 1, charge: 6000, parcel: PARCEL }, owner.token)).json().error.code).toBe("FORBIDDEN");
+    expect((await prices({})).json().error.message).toContain("weight and size are missing");
+    const { offers } = (await prices({ parcel: PARCEL })).json().data;
+    expect(offers.map((o: { id: number }) => o.id)[0]).toBe(2);
+    expect(offers.find((o: { id: number }) => o.id === 2)).toMatchObject({ best: true, cheapest: false, fastest: true, history: true, affordable: true });
+    expect(offers.find((o: { id: number }) => o.id === 1)).toMatchObject({ best: false, cheapest: true, fastest: false, history: false, affordable: true });
+    expect(offers.find((o: { id: number }) => o.id === 3).affordable).toBe(false);
+    expect([desk.assigns, await taken(owner)]).toEqual([0, 0]);
+    // An old price, one the share doesn't cover, and one nobody offers are refused.
+    expect((await book({ courierId: 1, charge: 5000, parcel: PARCEL })).json().error.code).toBe("CONFLICT");
+    expect((await book({ courierId: 3, charge: 9_000_000 })).json().error.code).toBe("ORDER_STATE");
+    expect((await book({ courierId: 77, charge: 6000 })).json().error.code).toBe("CONFLICT");
+    expect(desk.assigns).toBe(0);
+    const both = await Promise.all([book({ courierId: 1, charge: 6000 }), book({ courierId: 1, charge: 6000 })]);
+    expect(both.filter((r) => r.statusCode === 200).length).toBeGreaterThanOrEqual(1);
+    expect(await doc(order.id)).toMatchObject({ courier: { name: "Courier 1" }, courierCost: 6000, auto: { state: "off" }, shipment: { state: "booked", ranking: { version: 1, by: "staff" } } });
+    expect((await doc(order.id)).shipment!.ranking!.offers).toHaveLength(3);
+    expect([desk.assigns, await taken(owner)]).toEqual([1, 6000]);
+    expect((await prices({})).json().error.code).toBe("ORDER_STATE");
+    // A courier that refuses leaves the order free and uncharged.
+    const second = await paid(customer, shopId, FAR);
+    await makeReady(owner, second.id);
+    desk.refuse.add(1);
+    expect((await call("POST", `/ruxstar/deliveries/print/${second.id}/courier-book`, admin.token, { courierId: 1, charge: 6000 })).json().error.code).toBe("ORDER_STATE");
+    expect(await doc(second.id)).toMatchObject({ status: "ready", shipment: { state: "failed" } });
+    expect(await taken(owner)).toBe(6000);
+    await balanced();
+  }, 120_000);
+
   it("refuses an address no courier goes to before anything is paid", async () => {
     const { shopId, customer } = await autoShop();
     const ask = ({ line, city, pincode, point }: typeof FAR, url = "/pod/quote") => {
