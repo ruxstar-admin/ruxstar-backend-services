@@ -18,6 +18,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
@@ -460,26 +461,9 @@ async function cancelPaid(app: FastifyInstance, db: Database, booking: ApptBooki
   return after;
 }
 
-/** Asks Cashfree for each refund still pending, or how it's going. Safe to repeat; a failure leaves it for the next sweep. */
-export async function askApptRefund(app: FastifyInstance, db: Database, booking: ApptBookingDoc): Promise<ApptBookingDoc> {
-  if (!booking.payment || !booking.refunds.some((r) => r.status === "pending")) return booking;
-  let changed = false;
-  for (const refund of booking.refunds.filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(booking.payment.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar ${booking.module} #${booking.orderNo}`);
-      if (status !== "done") continue;
-      await db.apptBookings.updateOne(
-        { _id: booking._id },
-        { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-        { arrayFilters: [{ "r.refundId": refund.refundId, "r.status": "pending" }] },
-      );
-      changed = true;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, booking: booking._id.toHexString() }, "Appointment refund not started; it is retried on the next sweep");
-    }
-  }
-  return changed ? ((await db.apptBookings.findOne({ _id: booking._id })) ?? booking) : booking;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askApptRefund = (app: FastifyInstance, db: Database, booking: ApptBookingDoc): Promise<ApptBookingDoc> =>
+  askRefunds(app, db.apptBookings, booking, `Ruxstar ${booking.module} #${booking.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateAppt = (app: FastifyInstance, db: Database, booking: ApptBookingDoc) =>
@@ -702,7 +686,7 @@ export async function sweepAppointments(app: FastifyInstance, db: Database) {
   }
   const releases = await releaseApptShares(app, db, {}, now);
   let refunds = 0;
-  for (const booking of await db.apptBookings.find({ "refunds.status": "pending" }).limit(100).toArray()) {
+  for (const booking of await db.apptBookings.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askApptRefund(app, db, booking);
     refunds += after.refunds.filter((r) => r.status === "done").length - booking.refunds.filter((r) => r.status === "done").length;
   }

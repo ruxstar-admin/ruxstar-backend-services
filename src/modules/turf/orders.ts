@@ -16,6 +16,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
@@ -513,26 +514,9 @@ async function cancelDates(
   return after;
 }
 
-/** Asks Cashfree for each refund still pending, or how it's going. Safe to repeat; a failure leaves it for the next sweep. */
-export async function askTurfRefund(app: FastifyInstance, db: Database, booking: TurfBookingDoc): Promise<TurfBookingDoc> {
-  if (!booking.payment || !booking.refunds.some((r) => r.status === "pending")) return booking;
-  let changed = false;
-  for (const refund of booking.refunds.filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(booking.payment.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar turf #${booking.orderNo}`);
-      if (status !== "done") continue;
-      await db.turfBookings.updateOne(
-        { _id: booking._id },
-        { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-        { arrayFilters: [{ "r.refundId": refund.refundId, "r.status": "pending" }] },
-      );
-      changed = true;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, booking: booking._id.toHexString() }, "Turf refund not started; it is retried on the next sweep");
-    }
-  }
-  return changed ? ((await db.turfBookings.findOne({ _id: booking._id })) ?? booking) : booking;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askTurfRefund = (app: FastifyInstance, db: Database, booking: TurfBookingDoc): Promise<TurfBookingDoc> =>
+  askRefunds(app, db.turfBookings, booking, `Ruxstar turf #${booking.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateTurf = (app: FastifyInstance, db: Database, booking: TurfBookingDoc) =>
@@ -786,7 +770,7 @@ export async function sweepTurf(app: FastifyInstance, db: Database) {
   }
   const releases = await releaseTurfShares(app, db, {}, now);
   let refunds = 0;
-  for (const booking of await db.turfBookings.find({ "refunds.status": "pending" }).limit(100).toArray()) {
+  for (const booking of await db.turfBookings.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askTurfRefund(app, db, booking);
     refunds += after.refunds.filter((r) => r.status === "done").length - booking.refunds.filter((r) => r.status === "done").length;
   }

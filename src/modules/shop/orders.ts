@@ -20,6 +20,7 @@ import {
   type TeamPermission,
 } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
@@ -450,25 +451,9 @@ async function soldOut(app: FastifyInstance, db: Database, o: ShopOrderDoc, paym
   return askShopRefund(app, db, done);
 }
 
-/** Asks Cashfree for each pending refund, or how it's going. Safe to repeat; a failure leaves it for the next sweep. */
-export async function askShopRefund(app: FastifyInstance, db: Database, o: ShopOrderDoc): Promise<ShopOrderDoc> {
-  let current = o;
-  for (const refund of o.refunds.filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(o.payment.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar shop order #${o.orderNo}`);
-      if (status !== "done") continue;
-      const after = await db.shopOrders.findOneAndUpdate(
-        { _id: o._id },
-        { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-        { arrayFilters: [{ "r.refundId": refund.refundId }], returnDocument: "after" },
-      );
-      if (after) current = after;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, order: o._id.toHexString() }, "Shop refund not started; it is retried on the next sweep");
-    }
-  }
-  return current;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askShopRefund = (app: FastifyInstance, db: Database, o: ShopOrderDoc): Promise<ShopOrderDoc> =>
+  askRefunds(app, db.shopOrders, o, `Ruxstar shop order #${o.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateShop = (app: FastifyInstance, db: Database, o: ShopOrderDoc) =>
@@ -1058,7 +1043,7 @@ export async function sweepShop(app: FastifyInstance, db: Database) {
   }
   const releases = await releaseShopShares(app, db, {}, now);
   let refunds = 0;
-  for (const o of await db.shopOrders.find({ "refunds.status": "pending" }).limit(100).toArray()) {
+  for (const o of await db.shopOrders.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askShopRefund(app, db, o);
     if (!after.refunds.some((r) => r.status === "pending")) refunds++;
   }

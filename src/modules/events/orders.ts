@@ -6,6 +6,7 @@ import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, Database, EventDoc, EventOrderDoc, EventTicketDoc, EventWaitDoc, InstitutionShareDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceEventOrder } from "../invoices/issue.js";
@@ -424,24 +425,9 @@ export async function cancelTickets(
   return result;
 }
 
-/** Asks Cashfree for the refund, or how it's going. Safe to repeat; a failure leaves it pending for the next sweep. */
-export async function askEventRefund(app: FastifyInstance, db: Database, order: EventOrderDoc): Promise<EventOrderDoc> {
-  if (order.refund?.status !== "pending" || !order.payment) return order;
-  try {
-    const { status } = await app.payments.refund(order.payment.gatewayOrderId, order.refund.refundId, order.refund.amount, `Ruxstar tickets #${order.orderNo}`);
-    if (status === "pending") return order;
-    return (
-      (await db.eventOrders.findOneAndUpdate(
-        { _id: order._id, "refund.status": "pending" },
-        { $set: { "refund.status": "done", updatedAt: new Date() } },
-        { returnDocument: "after" },
-      )) ?? order
-    );
-  } catch (err) {
-    app.log.error({ err: (err as Error).message, order: order._id.toHexString() }, "Ticket refund not started; it is retried on the next sweep");
-    return order;
-  }
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askEventRefund = (app: FastifyInstance, db: Database, order: EventOrderDoc): Promise<EventOrderDoc> =>
+  askRefunds(app, db.eventOrders, order, `Ruxstar tickets #${order.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateTickets = (app: FastifyInstance, db: Database, order: EventOrderDoc) =>
@@ -671,7 +657,7 @@ export async function sweepEvents(app: FastifyInstance, db: Database) {
   }
   const releases = await releaseEventShares(app, db, {}, now);
   let refunds = 0;
-  for (const order of await db.eventOrders.find({ "refund.status": "pending" }).limit(100).toArray()) {
+  for (const order of await db.eventOrders.find(refundsToAsk("refund")).limit(100).toArray()) {
     if ((await askEventRefund(app, db, order)).refund?.status === "done") refunds++;
   }
   const cancelled = await db.events.find({ status: "cancelled", "cancellation.at": { $gte: new Date(now.getTime() - 7 * 24 * HOUR_MS) } }, { projection: { _id: 1 } }).toArray();

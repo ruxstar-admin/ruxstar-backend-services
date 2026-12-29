@@ -18,6 +18,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, assertNotPending, revive } from "../payments/track.js";
 import { addDays, DAY_MS, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
@@ -641,26 +642,9 @@ async function cancelPaid(app: FastifyInstance, db: Database, booking: HallBooki
   return after;
 }
 
-/** Asks Cashfree for each refund still pending, or how it's going. Safe to repeat; a failure leaves it for the next sweep. */
-export async function askHallRefund(app: FastifyInstance, db: Database, booking: HallBookingDoc): Promise<HallBookingDoc> {
-  if (!booking.refunds.some((r) => r.status === "pending")) return booking;
-  let changed = false;
-  for (const refund of booking.refunds.filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(refund.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar halls #${booking.orderNo}`);
-      if (status !== "done") continue;
-      await db.hallBookings.updateOne(
-        { _id: booking._id },
-        { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-        { arrayFilters: [{ "r.refundId": refund.refundId, "r.status": "pending" }] },
-      );
-      changed = true;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, booking: booking._id.toHexString() }, "Hall refund not started; it is retried on the next sweep");
-    }
-  }
-  return changed ? ((await db.hallBookings.findOne({ _id: booking._id })) ?? booking) : booking;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askHallRefund = (app: FastifyInstance, db: Database, booking: HallBookingDoc): Promise<HallBookingDoc> =>
+  askRefunds(app, db.hallBookings, booking, `Ruxstar halls #${booking.orderNo}`);
 
 /**
  * Asks Cashfree about a booking's open payments: while the advance waits, whether it was paid (once the hold is up, an
@@ -885,7 +869,7 @@ export async function sweepHalls(app: FastifyInstance, db: Database) {
   const reminders = await remindBalances(app, db, now);
   const releases = await releaseHallShares(app, db, {}, now);
   let refunds = 0;
-  for (const booking of await db.hallBookings.find({ "refunds.status": "pending" }).limit(100).toArray()) {
+  for (const booking of await db.hallBookings.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askHallRefund(app, db, booking);
     refunds += after.refunds.filter((r) => r.status === "done").length - booking.refunds.filter((r) => r.status === "done").length;
   }

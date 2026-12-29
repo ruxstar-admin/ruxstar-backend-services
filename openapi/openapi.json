@@ -440326,6 +440326,855 @@
         }
       }
     },
+    "/v1/ruxstar/refunds": {
+      "get": {
+        "summary": "Refunds that haven't gone through, longest waiting first",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Across every module, up to 100 at a time. `failed` ones were turned down by Cashfree and wait to be sent again; `pending` ones are on their way.",
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "failed"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                }
+              ],
+              "default": "failed"
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "module",
+                          "order",
+                          "business",
+                          "customer",
+                          "amount",
+                          "reason",
+                          "status",
+                          "attempts",
+                          "lastError",
+                          "lastTriedAt",
+                          "at",
+                          "expectedBy",
+                          "overdue"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The refund's own ID. It stays the same however many times it is sent"
+                          },
+                          "module": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pod"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "events"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "coaching"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gigs"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym"
+                                ]
+                              }
+                            ],
+                            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                          },
+                          "order": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "orderNo",
+                              "label"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "orderNo": {
+                                "type": "integer"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "business": {
+                            "type": "string"
+                          },
+                          "customer": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Amount in paise"
+                          },
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "done"
+                                ]
+                              }
+                            ],
+                            "description": "`failed`: Cashfree turned it down, so it waits to be sent again. `pending`: on its way, checked every 10 minutes"
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "description": "Times it was sent to Cashfree"
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastTriedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expectedBy": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "overdue": {
+                            "type": "boolean",
+                            "description": "Later than the customer was told"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/refunds/{id}/retry": {
+      "post": {
+        "summary": "Send a refund again",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Cashfree is asked about the last attempt first. Only if it says that failed is a new one sent, and two people asking at once send one between them, so the customer is never refunded twice. Audited.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "module"
+                ],
+                "properties": {
+                  "module": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pod"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "events"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "coaching"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "stays"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "turf"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "shop"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "grocery"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "gigs"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "salon"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "clinic"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "halls"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "gym"
+                        ]
+                      }
+                    ],
+                    "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,4}_[a-f0-9]{24}(_[a-z0-9]+)?$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "module",
+                        "order",
+                        "business",
+                        "customer",
+                        "amount",
+                        "reason",
+                        "status",
+                        "attempts",
+                        "lastError",
+                        "lastTriedAt",
+                        "at",
+                        "expectedBy",
+                        "overdue"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The refund's own ID. It stays the same however many times it is sent"
+                        },
+                        "module": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pod"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "events"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "coaching"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "stays"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "turf"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "shop"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "grocery"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "gigs"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "salon"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "clinic"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "halls"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "gym"
+                              ]
+                            }
+                          ],
+                          "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                        },
+                        "order": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "orderNo",
+                            "label"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "orderNo": {
+                              "type": "integer"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "business": {
+                          "type": "string"
+                        },
+                        "customer": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "failed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "done"
+                              ]
+                            }
+                          ],
+                          "description": "`failed`: Cashfree turned it down, so it waits to be sent again. `pending`: on its way, checked every 10 minutes"
+                        },
+                        "attempts": {
+                          "type": "integer",
+                          "description": "Times it was sent to Cashfree"
+                        },
+                        "lastError": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "lastTriedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "expectedBy": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "overdue": {
+                          "type": "boolean",
+                          "description": "Later than the customer was told"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/unmatched-payments": {
+      "get": {
+        "summary": "Payment events from Cashfree that belong to no order, newest first",
+        "tags": [
+          "ruxstar"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "gatewayOrderId",
+                          "type",
+                          "amount",
+                          "count",
+                          "firstAt",
+                          "lastAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "gatewayOrderId": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "count": {
+                            "type": "integer",
+                            "description": "Times Cashfree sent it"
+                          },
+                          "firstAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lastAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ruxstar/coupons": {
       "get": {
         "summary": "Coupons, newest first",

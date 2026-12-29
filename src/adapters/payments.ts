@@ -14,6 +14,12 @@ export interface GatewayPayment {
   pending: boolean | null;
 }
 
+export interface GatewayRefund {
+  status: "pending" | "done" | "failed";
+  /** Why it failed, when the gateway says. */
+  reason: string | null;
+}
+
 export interface GatewayOrder {
   /** Ours, also used as Cashfree's `order_id`. Letters, digits, - and _ only. */
   orderId: string;
@@ -33,8 +39,8 @@ export interface PaymentGateway {
   status(orderId: string): Promise<GatewayPayment>;
   /** Stops an unpaid order taking a payment. Fails if it was paid meanwhile. */
   terminate(orderId: string): Promise<void>;
-  /** Full refunds only for now. `refundId` makes a retry safe. */
-  refund(orderId: string, refundId: string, amount: number, note: string): Promise<{ status: "pending" | "done" }>;
+  /** `refundId` makes repeating it safe: it is sent once, then only checked on. A `failed` one needs a new ID to be sent again. */
+  refund(orderId: string, refundId: string, amount: number, note: string): Promise<GatewayRefund>;
   /** Whether a webhook really came from the gateway. */
   verifyWebhook(rawBody: string, timestamp: string | undefined, signature: string | undefined): boolean;
 }
@@ -89,7 +95,8 @@ class CashfreeGateway implements PaymentGateway {
     if (res.status === 404 && missing) return null;
     const level = res.status === 401 || res.status === 403 ? "error" : "warn";
     this.log[level]({ status: res.status, code: str(body.code), reply: str(body.message), path }, "Cashfree refused the payments request");
-    throw new AppError("PAYMENTS_UNAVAILABLE");
+    // Kept off the reply: customers see the usual message, staff see this on a refund.
+    throw Object.assign(new AppError("PAYMENTS_UNAVAILABLE"), { cause: str(body.message) });
   }
 
   async createOrder(order: GatewayOrder) {
@@ -131,7 +138,7 @@ class CashfreeGateway implements PaymentGateway {
   }
 
   /** Reads the refund first, so asking again only checks on it. */
-  async refund(orderId: string, refundId: string, amount: number, note: string) {
+  async refund(orderId: string, refundId: string, amount: number, note: string): Promise<GatewayRefund> {
     const path = `/orders/${encodeURIComponent(orderId)}/refunds`;
     const body =
       (await this.call(`${path}/${encodeURIComponent(refundId)}`, {}, "null")) ??
@@ -139,7 +146,10 @@ class CashfreeGateway implements PaymentGateway {
         method: "POST",
         body: JSON.stringify({ refund_amount: rupees(amount), refund_id: refundId, refund_note: note.slice(0, 100) }),
       }));
-    return { status: body.refund_status === "SUCCESS" ? ("done" as const) : ("pending" as const) };
+    const status = String(body.refund_status);
+    if (status === "SUCCESS") return { status: "done", reason: null };
+    if (status === "FAILED" || status === "CANCELLED") return { status: "failed", reason: str(body.status_description) ?? `Cashfree marked it ${status.toLowerCase()}.` };
+    return { status: "pending", reason: null };
   }
 
   /** Cashfree signs `timestamp + raw body` with the secret key, HMAC-SHA256, base64. */
@@ -156,6 +166,9 @@ export class FakeGateway implements PaymentGateway {
   readonly checkout = "fake" as const;
   readonly orders = new Map<string, { amount: number; status: GatewayStatus }>();
   readonly refunds = new Map<string, { orderId: string; amount: number }>();
+  /** Attempts it turned down, and why. While `failRefunds` is set, new ones are. */
+  readonly failedRefunds = new Map<string, string>();
+  failRefunds: string | null = null;
   /** Orders whose last attempt the bank is still deciding on. */
   readonly pending = new Set<string>();
 
@@ -176,9 +189,12 @@ export class FakeGateway implements PaymentGateway {
     if (order) order.status = "terminated";
   }
 
-  async refund(orderId: string, refundId: string, amount: number) {
+  async refund(orderId: string, refundId: string, amount: number): Promise<GatewayRefund> {
+    if (this.failRefunds && !this.refunds.has(refundId) && !this.failedRefunds.has(refundId)) this.failedRefunds.set(refundId, this.failRefunds);
+    const reason = this.failedRefunds.get(refundId);
+    if (reason) return { status: "failed", reason };
     this.refunds.set(refundId, { orderId, amount });
-    return { status: "done" as const };
+    return { status: "done", reason: null };
   }
 
   markPaid(orderId: string) {

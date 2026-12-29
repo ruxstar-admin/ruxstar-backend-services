@@ -6,6 +6,7 @@ import { AppError } from "../../platform/errors.js";
 import { giveBack } from "../coupons/coupons.js";
 import { creditOrder } from "../invoices/issue.js";
 import { notifyOrder } from "../notifications/notify.js";
+import { refundsToAsk } from "../payments/refunds.js";
 import {
   askForRefund,
   FILES_KEPT_MS,
@@ -411,7 +412,7 @@ export async function sweepOrders(app: FastifyInstance, db: Database, now = new 
         { status: "placed", acceptBy: { $lte: now } },
         { status: { $in: IN_HAND }, readyBy: { $lte: new Date(now.getTime() - LATE_LIMIT_MS) }, "problem.status": { $ne: "open" } },
         { status: "delivered", releaseAt: { $lte: now }, releasedAt: null, "problem.status": { $ne: "open" } },
-        { "refunds.status": "pending" },
+        refundsToAsk("refunds"),
       ],
     })
     .limit(SWEEP_BATCH)

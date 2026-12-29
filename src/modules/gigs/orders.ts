@@ -19,6 +19,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceGigOrder } from "../invoices/issue.js";
@@ -300,25 +301,9 @@ export async function confirmOrder(app: FastifyInstance, db: Database, order: Gi
   return after;
 }
 
-/** Asks Cashfree for each pending refund, or how it's going. Safe to repeat; a failure is retried by the next sweep. */
-export async function askGigRefund(app: FastifyInstance, db: Database, o: GigOrderDoc): Promise<GigOrderDoc> {
-  let current = o;
-  for (const refund of o.refunds.filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(o.payment.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar freelance order #${o.orderNo}`);
-      if (status !== "done") continue;
-      const after = await db.gigOrders.findOneAndUpdate(
-        { _id: o._id },
-        { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-        { arrayFilters: [{ "r.refundId": refund.refundId }], returnDocument: "after" },
-      );
-      if (after) current = after;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, order: o._id.toHexString() }, "Freelance refund not started; it is retried on the next sweep");
-    }
-  }
-  return current;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askGigRefund = (app: FastifyInstance, db: Database, o: GigOrderDoc): Promise<GigOrderDoc> =>
+  askRefunds(app, db.gigOrders, o, `Ruxstar freelance order #${o.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateGig = (app: FastifyInstance, db: Database, o: GigOrderDoc) =>
@@ -801,7 +786,7 @@ export async function sweepGigs(app: FastifyInstance, db: Database) {
     if (done?.status === "completed") completed++;
   }
   let refunds = 0;
-  for (const order of await db.gigOrders.find({ "refunds.status": "pending" }).limit(100).toArray()) {
+  for (const order of await db.gigOrders.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askGigRefund(app, db, order);
     if (!after.refunds.some((r) => r.status === "pending")) refunds++;
   }

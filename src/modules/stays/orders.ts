@@ -15,6 +15,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { addDays, dayOf, HOUR_MS, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
@@ -470,18 +471,9 @@ async function cancelPaid(
   return after;
 }
 
-/** Asks Cashfree for the refund, or how it's going. Safe to repeat; a failure leaves it for the next sweep. */
-export async function askStayRefund(app: FastifyInstance, db: Database, r: StayReservationDoc): Promise<StayReservationDoc> {
-  if (!r.payment || r.refund?.status !== "pending") return r;
-  try {
-    const { status } = await app.payments.refund(r.payment.gatewayOrderId, r.refund.refundId, r.refund.amount, `Ruxstar stay #${r.orderNo}`);
-    if (status !== "done") return r;
-    return (await db.staysReservations.findOneAndUpdate({ _id: r._id, "refund.status": "pending" }, { $set: { "refund.status": "done", updatedAt: new Date() } }, { returnDocument: "after" })) ?? r;
-  } catch (err) {
-    app.log.error({ err: (err as Error).message, reservation: r._id.toHexString() }, "Stay refund not started; it is retried on the next sweep");
-    return r;
-  }
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askStayRefund = (app: FastifyInstance, db: Database, r: StayReservationDoc): Promise<StayReservationDoc> =>
+  askRefunds(app, db.staysReservations, r, `Ruxstar stay #${r.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateStay = (app: FastifyInstance, db: Database, r: StayReservationDoc) =>
@@ -864,7 +856,7 @@ export async function sweepStays(app: FastifyInstance, db: Database) {
   const ended = await closeEndedStays(db, {}, now);
   const releases = await releaseStayShares(app, db, {}, now);
   let refunds = 0;
-  for (const r of await db.staysReservations.find({ "refund.status": "pending" }).limit(100).toArray()) {
+  for (const r of await db.staysReservations.find(refundsToAsk("refund")).limit(100).toArray()) {
     const after = await askStayRefund(app, db, r);
     if (after.refund?.status === "done") refunds++;
   }

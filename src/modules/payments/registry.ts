@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
-import type { Collection, Document } from "mongodb";
-import type { Database, PaymentDoc } from "../../platform/db.js";
+import type { Collection, Document, ObjectId } from "mongodb";
+import type { BusinessModule, Database, HallPaymentDoc, PaymentDoc } from "../../platform/db.js";
 import { syncApptPayment } from "../appointments/orders.js";
 import { syncCoachingPayment } from "../coaching/orders.js";
 import { syncEventPayment } from "../events/orders.js";
@@ -11,14 +11,29 @@ import { syncPayment } from "../pod/orders.js";
 import { syncShopPayment } from "../shop/orders.js";
 import { syncStayPayment } from "../stays/orders.js";
 import { syncTurfPayment } from "../turf/orders.js";
+import type { RefundEntry } from "./refunds.js";
 
-type AnyDoc = Document & { _id: import("mongodb").ObjectId; status: string; createdAt: Date; payment?: PaymentDoc | null; payments?: PaymentDoc[]; refund?: unknown; refunds?: unknown[] };
+export type AnyDoc = Document & {
+  _id: ObjectId;
+  orderNo: number;
+  customerId: ObjectId;
+  status: string;
+  createdAt: Date;
+  payment?: PaymentDoc | null;
+  payments?: HallPaymentDoc[];
+  refund?: RefundEntry | null;
+  refunds?: RefundEntry[];
+};
 
 export interface PaidModule {
   key: "pod" | "events" | "coaching" | "turf" | "stays" | "shop" | "gigs" | "appointments" | "halls" | "gym";
   coll: (db: Database) => Collection<AnyDoc>;
   /** One payment, or (halls) one per Cashfree order. */
   path: "payment" | "payments";
+  /** Where its refunds are: a list, or the one it can have. */
+  refunds: "refund" | "refunds";
+  /** What the business side calls it: shop orders can be grocery, appointments are clinic or salon. */
+  modules: BusinessModule[];
   sync: (app: FastifyInstance, db: Database, doc: AnyDoc) => Promise<AnyDoc>;
 }
 
@@ -27,17 +42,45 @@ const by = (sync: unknown) => sync as PaidModule["sync"];
 
 /** Everything customers pay for. Grocery orders are shop orders; clinics and salons are appointments. */
 export const PAID_MODULES: PaidModule[] = [
-  { key: "pod", coll: (db) => as(db.podOrders), path: "payment", sync: by(syncPayment) },
-  { key: "events", coll: (db) => as(db.eventOrders), path: "payment", sync: by(syncEventPayment) },
-  { key: "coaching", coll: (db) => as(db.coachingOrders), path: "payment", sync: by(syncCoachingPayment) },
-  { key: "turf", coll: (db) => as(db.turfBookings), path: "payment", sync: by(syncTurfPayment) },
-  { key: "stays", coll: (db) => as(db.staysReservations), path: "payment", sync: by(syncStayPayment) },
-  { key: "shop", coll: (db) => as(db.shopOrders), path: "payment", sync: by(syncShopPayment) },
-  { key: "gigs", coll: (db) => as(db.gigOrders), path: "payment", sync: by(syncGigPayment) },
-  { key: "appointments", coll: (db) => as(db.apptBookings), path: "payment", sync: by(syncApptPayment) },
-  { key: "halls", coll: (db) => as(db.hallBookings), path: "payments", sync: by(syncHallPayment) },
-  { key: "gym", coll: (db) => as(db.gymMemberships), path: "payment", sync: by(syncGymPayment) },
+  { key: "pod", coll: (db) => as(db.podOrders), path: "payment", refunds: "refunds", modules: ["pod"], sync: by(syncPayment) },
+  { key: "events", coll: (db) => as(db.eventOrders), path: "payment", refunds: "refund", modules: ["events"], sync: by(syncEventPayment) },
+  { key: "coaching", coll: (db) => as(db.coachingOrders), path: "payment", refunds: "refund", modules: ["coaching"], sync: by(syncCoachingPayment) },
+  { key: "turf", coll: (db) => as(db.turfBookings), path: "payment", refunds: "refunds", modules: ["turf"], sync: by(syncTurfPayment) },
+  { key: "stays", coll: (db) => as(db.staysReservations), path: "payment", refunds: "refund", modules: ["stays"], sync: by(syncStayPayment) },
+  { key: "shop", coll: (db) => as(db.shopOrders), path: "payment", refunds: "refunds", modules: ["shop", "grocery"], sync: by(syncShopPayment) },
+  { key: "gigs", coll: (db) => as(db.gigOrders), path: "payment", refunds: "refunds", modules: ["gigs"], sync: by(syncGigPayment) },
+  { key: "appointments", coll: (db) => as(db.apptBookings), path: "payment", refunds: "refunds", modules: ["clinic", "salon"], sync: by(syncApptPayment) },
+  { key: "halls", coll: (db) => as(db.hallBookings), path: "payments", refunds: "refunds", modules: ["halls"], sync: by(syncHallPayment) },
+  { key: "gym", coll: (db) => as(db.gymMemberships), path: "payment", refunds: "refunds", modules: ["gym"], sync: by(syncGymPayment) },
 ];
+
+export const moduleOf = (m: PaidModule, doc: AnyDoc): BusinessModule => m.modules.find((x) => x === doc.module) ?? m.modules[0]!;
+
+/** What an order was for and from whom, in words, for lists that mix modules. */
+export function orderAbout(doc: AnyDoc, module: BusinessModule): { module: BusinessModule; business: { id: string | null; name: string }; label: string } {
+  const d = doc as Record<string, any>;
+  const lines = (d.lines ?? []) as { title?: string }[];
+  const label: Record<BusinessModule, () => string> = {
+    pod: () => d.productLabel,
+    events: () => d.eventTitle,
+    coaching: () => `${d.courseTitle}, ${d.batchName}`,
+    turf: () => `${d.groundName}, ${d.courtName}`,
+    stays: () => `${d.propertyName}, ${d.roomName}`,
+    shop: () => `${lines[0]?.title ?? "Order"}${lines.length > 1 ? ` and ${lines.length - 1} more` : ""}`,
+    grocery: () => label.shop(),
+    gigs: () => d.title,
+    clinic: () => ((d.services ?? []) as { name: string }[]).map((x) => x.name).join(", ") || d.placeName,
+    salon: () => label.clinic(),
+    halls: () => `${d.hallName}, ${d.venueName}`,
+    gym: () => `${d.plan.label} membership`,
+  };
+  const id = (module === "pod" ? d.shopId : d.businessId) as ObjectId | null;
+  return { module, business: { id: id?.toHexString() ?? null, name: module === "pod" ? d.shopName : d.businessName }, label: label[module]() };
+}
+
+const REFUND_DAYS = 7;
+/** When a refund should be with the customer: banks take up to 7 days. */
+export const refundExpectedBy = (at: Date) => new Date(at.getTime() + REFUND_DAYS * 24 * 60 * 60_000);
 
 export const paymentsOf = (doc: AnyDoc): PaymentDoc[] => doc.payments ?? (doc.payment ? [doc.payment] : []);
 

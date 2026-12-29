@@ -13,6 +13,7 @@ import type {
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceCoachingOrder } from "../invoices/issue.js";
@@ -378,24 +379,9 @@ export async function cancelOrder(
   return result;
 }
 
-/** Asks Cashfree for the refund, or how it's going. Safe to repeat; a failure leaves it pending for the next sweep. */
-export async function askCoachingRefund(app: FastifyInstance, db: Database, order: CoachingOrderDoc): Promise<CoachingOrderDoc> {
-  if (order.refund?.status !== "pending" || !order.payment) return order;
-  try {
-    const { status } = await app.payments.refund(order.payment.gatewayOrderId, order.refund.refundId, order.refund.amount, `Ruxstar classes #${order.orderNo}`);
-    if (status === "pending") return order;
-    return (
-      (await db.coachingOrders.findOneAndUpdate(
-        { _id: order._id, "refund.status": "pending" },
-        { $set: { "refund.status": "done", updatedAt: new Date() } },
-        { returnDocument: "after" },
-      )) ?? order
-    );
-  } catch (err) {
-    app.log.error({ err: (err as Error).message, order: order._id.toHexString() }, "Coaching refund not started; it is retried on the next sweep");
-    return order;
-  }
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askCoachingRefund = (app: FastifyInstance, db: Database, order: CoachingOrderDoc): Promise<CoachingOrderDoc> =>
+  askRefunds(app, db.coachingOrders, order, `Ruxstar classes #${order.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateCoaching = (app: FastifyInstance, db: Database, order: CoachingOrderDoc) =>
@@ -701,7 +687,7 @@ export async function sweepCoaching(app: FastifyInstance, db: Database) {
   }
   const releases = await releaseCoachingShares(app, db, {}, now);
   let refunds = 0;
-  for (const order of await db.coachingOrders.find({ "refund.status": "pending" }).limit(100).toArray()) {
+  for (const order of await db.coachingOrders.find(refundsToAsk("refund")).limit(100).toArray()) {
     if ((await askCoachingRefund(app, db, order)).refund?.status === "done") refunds++;
   }
   const cancelled = await db.coachingBatches

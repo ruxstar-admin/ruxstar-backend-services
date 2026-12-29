@@ -23,6 +23,7 @@ import { rateFor, roadKm, shopFeeOf } from "../delivery/rates.js";
 import { creditOrder, invoicePodOrder } from "../invoices/issue.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { notifyOrder } from "../notifications/notify.js";
+import { askRefunds } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, paymentPending, revive } from "../payments/track.js";
 import { reviewUntil } from "../reviews/reviews.js";
 import { unpricedOf } from "../vendor/businesses.js";
@@ -657,31 +658,9 @@ async function teamToTell(db: Database, shopId: ObjectId) {
 
 export const hasPendingRefund = (order: PodOrderDoc) => refundsOf(order).some((r) => r.status === "pending");
 
-/** Asks the gateway for each pending refund, or how it is going. Safe to repeat; a failure leaves it pending for the next look. */
-export async function askForRefund(app: FastifyInstance, db: Database, order: PodOrderDoc): Promise<PodOrderDoc> {
-  let current = order;
-  for (const refund of refundsOf(order).filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(order.payment.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar order #${order.orderNo}`);
-      if (status === "pending") continue;
-      const after = order.refunds
-        ? await db.podOrders.findOneAndUpdate(
-            { _id: order._id },
-            { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-            { arrayFilters: [{ "r.refundId": refund.refundId }], returnDocument: "after" },
-          )
-        : await db.podOrders.findOneAndUpdate(
-            { _id: order._id, "refund.status": "pending" },
-            { $set: { "refund.status": "done", updatedAt: new Date() } },
-            { returnDocument: "after" },
-          );
-      if (after) current = after;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, order: order._id.toHexString() }, "Refund not started; it is retried on the next sweep");
-    }
-  }
-  return current;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askForRefund = (app: FastifyInstance, db: Database, order: PodOrderDoc): Promise<PodOrderDoc> =>
+  askRefunds(app, db.podOrders, order, `Ruxstar order #${order.orderNo}`);
 
 /** Paid after it was cancelled: refunded in full, once. */
 const latePrint = (app: FastifyInstance, db: Database, order: PodOrderDoc) =>

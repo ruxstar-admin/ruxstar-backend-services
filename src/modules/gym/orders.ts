@@ -6,6 +6,7 @@ import { writeAudit } from "../../platform/audit.js";
 import type { AuditLogDoc, Database, GymActor, GymCheckinDoc, GymDoc, GymMembershipDoc, NotificationDoc, UserDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
+import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { addDays, dayOf, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
@@ -420,26 +421,9 @@ async function cancelPaid(app: FastifyInstance, db: Database, m: GymMembershipDo
   return after;
 }
 
-/** Asks Cashfree for each refund still pending, or how it's going. Safe to repeat; a failure leaves it for the next sweep. */
-export async function askGymRefund(app: FastifyInstance, db: Database, m: GymMembershipDoc): Promise<GymMembershipDoc> {
-  if (!m.payment || !m.refunds.some((r) => r.status === "pending")) return m;
-  let changed = false;
-  for (const refund of m.refunds.filter((r) => r.status === "pending")) {
-    try {
-      const { status } = await app.payments.refund(m.payment.gatewayOrderId, refund.refundId, refund.amount, `Ruxstar gym #${m.orderNo}`);
-      if (status !== "done") continue;
-      await db.gymMemberships.updateOne(
-        { _id: m._id },
-        { $set: { "refunds.$[r].status": "done", updatedAt: new Date() } },
-        { arrayFilters: [{ "r.refundId": refund.refundId, "r.status": "pending" }] },
-      );
-      changed = true;
-    } catch (err) {
-      app.log.error({ err: (err as Error).message, membership: m._id.toHexString() }, "Gym refund not started; it is retried on the next sweep");
-    }
-  }
-  return changed ? ((await db.gymMemberships.findOne({ _id: m._id })) ?? m) : m;
-}
+/** Asks Cashfree for each refund still on its way, or how it's going. Safe to repeat. */
+export const askGymRefund = (app: FastifyInstance, db: Database, m: GymMembershipDoc): Promise<GymMembershipDoc> =>
+  askRefunds(app, db.gymMemberships, m, `Ruxstar gym #${m.orderNo}`);
 
 /** Paid after it was cancelled or ran out of time: refunded in full, once. */
 const lateGym = (app: FastifyInstance, db: Database, m: GymMembershipDoc) =>
@@ -769,7 +753,7 @@ export async function sweepGym(app: FastifyInstance, db: Database) {
   }
   const releases = await releaseGymShares(app, db, {}, now);
   let refunds = 0;
-  for (const m of await db.gymMemberships.find({ "refunds.status": "pending" }).limit(100).toArray()) {
+  for (const m of await db.gymMemberships.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askGymRefund(app, db, m);
     refunds += after.refunds.filter((r) => r.status === "done").length - m.refunds.filter((r) => r.status === "done").length;
   }

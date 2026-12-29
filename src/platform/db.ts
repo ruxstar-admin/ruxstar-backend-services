@@ -1605,6 +1605,18 @@ export interface PaymentEventDoc {
   lastAt: Date;
 }
 
+/** How a refund is going at Cashfree. A refund with `failedAt` was turned down and waits for staff to send it again. */
+export interface RefundTries {
+  /** The latest attempt's ID at Cashfree, once it isn't the refund's own. */
+  id?: string | null;
+  /** Times it was sent. */
+  count?: number;
+  at?: Date | null;
+  /** What went wrong last. */
+  error?: string | null;
+  failedAt?: Date | null;
+}
+
 export interface PodRefundDoc {
   refundId: string;
   amount: number;
@@ -1612,6 +1624,7 @@ export interface PodRefundDoc {
   reason: string | null;
   by: "customer" | "vendor" | "staff" | "system";
   status: "pending" | "done";
+  tries?: RefundTries;
   at: Date;
 }
 
@@ -1678,7 +1691,7 @@ export interface PodOrderDoc extends Stamped {
   timeline: { status: PodOrderStatus; at: Date; by: "customer" | "vendor" | "system" | "staff" }[];
   payment: PaymentDoc;
   /** Before 13 Nov 2026 an order held at most one full refund here; `refunds` replaced it. Read through `refundsOf`. */
-  refund?: { refundId: string; amount: number; status: "pending" | "done"; at: Date } | null;
+  refund?: { refundId: string; amount: number; status: "pending" | "done"; tries?: RefundTries; at: Date } | null;
   refunds?: PodRefundDoc[];
   /** Why the shop turned it down, or why Ruxstar cancelled it. */
   reason: string | null;
@@ -1936,7 +1949,7 @@ export interface EventOrderDoc extends Stamped {
   holdUntil: Date | null;
   /** The waitlist offer it was bought from. */
   waitlistId: ObjectId | null;
-  refund: { refundId: string; amount: number; reason: string | null; by: "customer" | "vendor" | "staff" | "system"; status: "pending" | "done"; at: Date } | null;
+  refund: { refundId: string; amount: number; reason: string | null; by: "customer" | "vendor" | "staff" | "system"; status: "pending" | "done"; tries?: RefundTries; at: Date } | null;
   reason: string | null;
   /** The organiser's share becomes available when the event ends. */
   releaseAt: Date | null;
@@ -2240,7 +2253,7 @@ export interface CoachingOrderDoc extends Stamped {
   timeline: { status: CoachingOrderStatus; at: Date; by: "customer" | "vendor" | "staff" | "system" }[];
   payment: PaymentDoc | null;
   holdUntil: Date | null;
-  refund: { refundId: string; amount: number; reason: string | null; by: "customer" | "vendor" | "staff" | "system"; status: "pending" | "done"; at: Date } | null;
+  refund: { refundId: string; amount: number; reason: string | null; by: "customer" | "vendor" | "staff" | "system"; status: "pending" | "done"; tries?: RefundTries; at: Date } | null;
   reason: string | null;
   releaseAt: Date | null;
   releasedAt: Date | null;
@@ -2476,7 +2489,7 @@ export interface TurfBookingDoc extends Stamped {
   timeline: { status: TurfBookingStatus; at: Date; by: TurfActor }[];
   payment: PaymentDoc | null;
   holdUntil: Date | null;
-  refunds: { refundId: string; occurrences: number[]; amount: number; reason: string; by: TurfActor; status: "pending" | "done"; at: Date }[];
+  refunds: { refundId: string; occurrences: number[]; amount: number; reason: string; by: TurfActor; status: "pending" | "done"; tries?: RefundTries; at: Date }[];
   reason: string | null;
   /** The end of the next date whose share is still pending; null when none is. */
   releaseAt: Date | null;
@@ -2652,7 +2665,7 @@ export interface ApptBookingDoc extends Stamped {
   timeline: { status: ApptBookingStatus; at: Date; by: ApptActor }[];
   payment: PaymentDoc | null;
   holdUntil: Date | null;
-  refunds: { refundId: string; amount: number; reason: string; by: ApptActor; status: "pending" | "done"; at: Date }[];
+  refunds: { refundId: string; amount: number; reason: string; by: ApptActor; status: "pending" | "done"; tries?: RefundTries; at: Date }[];
   cancellation: { by: ApptActor; actorId: ObjectId | null; reason: string; percent: number; refund: number; vendorBack: number; at: Date } | null;
   arrival: { status: "arrived" | "no_show"; by: ObjectId; at: Date } | null;
   reason: string | null;
@@ -2855,7 +2868,7 @@ export interface HallBookingDoc extends Stamped {
   holdUntil: Date | null;
   /** Balance reminders sent, once each. */
   reminders: { kind: "due_soon" | "due"; at: Date }[];
-  refunds: { refundId: string; gatewayOrderId: string; amount: number; reason: string; by: HallActor; status: "pending" | "done"; at: Date }[];
+  refunds: { refundId: string; gatewayOrderId: string; amount: number; reason: string; by: HallActor; status: "pending" | "done"; tries?: RefundTries; at: Date }[];
   cancellation: { by: HallActor; actorId: ObjectId | null; reason: string; percent: number; refund: number; vendorBack: number; unpaidBalance: boolean; at: Date } | null;
   reason: string | null;
   /** When the venue's share moves to withdrawable: the end, while it's paid and not settled. */
@@ -2997,7 +3010,7 @@ export interface GymMembershipDoc extends Stamped {
   /** Null for a free trial. */
   payment: PaymentDoc | null;
   holdUntil: Date | null;
-  refunds: { refundId: string; amount: number; reason: string; by: GymActor; status: "pending" | "done"; at: Date }[];
+  refunds: { refundId: string; amount: number; reason: string; by: GymActor; status: "pending" | "done"; tries?: RefundTries; at: Date }[];
   cancellation: { by: GymActor; actorId: ObjectId | null; reason: string; refund: number; vendorBack: number; at: Date } | null;
   /** Days off, oldest first; at most one not over yet. `to` moves back to yesterday when a member comes back early. */
   freezes: { id: string; from: string; to: string; days: number; at: Date; endedAt: Date | null }[];
@@ -3182,7 +3195,7 @@ export interface StayReservationDoc extends Stamped {
   timeline: { status: StayStatus; at: Date; by: StayActor }[];
   payment: PaymentDoc | null;
   holdUntil: Date | null;
-  refund: { refundId: string; amount: number; reason: string | null; by: StayActor; status: "pending" | "done"; at: Date } | null;
+  refund: { refundId: string; amount: number; reason: string | null; by: StayActor; status: "pending" | "done"; tries?: RefundTries; at: Date } | null;
   reason: string | null;
   cancellation: { by: StayActor; actorId: ObjectId | null; reason: string; refund: number; at: Date } | null;
   movedIn: { at: Date; by: ObjectId } | null;
@@ -3310,6 +3323,7 @@ export interface ShopRefundDoc {
   reason: string | null;
   by: ShopActor;
   status: "pending" | "done";
+  tries?: RefundTries;
   at: Date;
 }
 
@@ -3497,6 +3511,7 @@ export interface GigRefundDoc {
   reason: string | null;
   by: GigActor;
   status: "pending" | "done";
+  tries?: RefundTries;
   at: Date;
 }
 
