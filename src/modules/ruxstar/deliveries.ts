@@ -218,7 +218,9 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     const team = options.team.some((t) => t.ready);
     const auto = order.o.auto?.state === "running" && !tripActive(order.o);
     const withCourier = order.o.courier && order.o.status === "out_for_delivery";
-    const next = courierBusy(order.o)
+    const next = order.o.status === "delivered"
+      ? "Delivered. Nothing to do."
+      : courierBusy(order.o)
       ? order.o.shipment!.state === "returning"
         ? "The courier couldn’t deliver it and is bringing it back. Call the customer, then send it again when it is back at the shop."
         : courierView(order.o).courier?.failed
