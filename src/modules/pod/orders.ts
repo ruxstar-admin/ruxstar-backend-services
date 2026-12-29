@@ -95,10 +95,10 @@ export async function filesFor(db: Database, userId: ObjectId, ids: string[]): P
 
 // Shops and prices.
 
-export async function orderableShop(db: Database, shopId: string, customerId: ObjectId): Promise<BusinessDoc> {
+export async function orderableShop(db: Database, shopId: string, customerId: ObjectId | null): Promise<BusinessDoc> {
   const shop = await db.businesses.findOne({ ...visibleShops, _id: new ObjectId(shopId) });
   if (!shop?.pod || !(await isModuleLive(db, "pod"))) throw new AppError("NOT_FOUND", "This shop is not on Ruxstar right now.");
-  if (shop.ownerId.equals(customerId)) throw invalid("body/shopId", "You can't order from your own shop.");
+  if (customerId && shop.ownerId.equals(customerId)) throw invalid("body/shopId", "You can't order from your own shop.");
   return shop;
 }
 

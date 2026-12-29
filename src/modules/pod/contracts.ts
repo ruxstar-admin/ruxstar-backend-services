@@ -158,7 +158,8 @@ const DropPoint = Type.Optional(
 
 export const QuoteBody = Strict({
   ...OrderChoice,
-  fileIds: Type.Array(ObjectIdString, { maxItems: MAX_ORDER_FILES, uniqueItems: true, description: "Documents are priced by their pages; none counts as 1 page" }),
+  fileIds: Type.Array(ObjectIdString, { maxItems: MAX_ORDER_FILES, uniqueItems: true, description: "Documents are priced by their pages; none counts as 1 page, or `pages`" }),
+  pages: Type.Optional(Type.Integer({ minimum: 1, maximum: 5_000, description: "Documents: pages to estimate with before a file is added. Ignored once there are files" })),
   address: Type.Optional(
     Strict(
       {
@@ -253,7 +254,8 @@ export const ProblemBody = Strict({
 
 export const Quote = Strict({
   ...Price.properties,
-  pages: Type.Integer({ description: "Pages in the files, for documents" }),
+  pages: Type.Integer({ description: "Pages in the files, or the `pages` asked about, for documents" }),
+  deliveryKnown: Type.Boolean({ description: "False while the shop charges by distance and there is no address yet: `delivery` is then only its starting fee" }),
   minOrder: Paise,
   turnaroundDays: Type.Integer(),
   couponProblem: Nullable(Type.String({ description: "Why `couponCode` can't be used; the price is then without it" })),

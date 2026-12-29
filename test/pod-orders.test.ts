@@ -192,6 +192,34 @@ describe("print orders", () => {
     expect(notSold.json().error.details[0].path).toBe("body/product");
   });
 
+  it("estimates a print for someone signed out, by page count, and keeps files, coupons and addresses for accounts", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const guest = (body: object) =>
+      stack.app.inject({
+        method: "POST",
+        url: "/v1/pod/quote",
+        headers: { "x-client": "web" },
+        payload: { shopId, product: "documents", options: { paperSize: "A4", binding: "Spiral bind" }, colour: "bw", quantity: 2, fileIds: [], ...body },
+      });
+    const res = await guest({ pages: 10 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ pages: 10, units: 20, unitPrice: 200, items: 6_000, platformFee: 500, total: 6_500, delivery: 0, deliveryKnown: true, offers: [] });
+
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.deliveryFee": { base: 3_000, includedKm: 2, perKm: 1_000 } } });
+    expect((await guest({ pages: 10 })).json().data).toMatchObject({ delivery: 3_000, deliveryKm: null, deliveryKnown: false });
+
+    for (const body of [{ fileIds: [new ObjectId().toHexString()] }, { couponCode: "SAVE10" }, { address: { city: "Hyderabad" } }]) expect((await guest(body)).statusCode).toBe(401);
+    const stale = await stack.app.inject({ method: "POST", url: "/v1/pod/quote", headers: web("ended"), payload: { shopId, product: "tshirts", options: { size: "XXL" }, quantity: 1, fileIds: [] } });
+    expect(stale.statusCode).toBe(401);
+
+    // Real files win over a typed page count.
+    const customer = await signIn(stack);
+    const file = (await upload(customer.token, pdf3, "application/pdf")).json().data;
+    const own = await call("POST", "/pod/quote", customer.token, { shopId, product: "documents", options: { paperSize: "A4" }, colour: "bw", quantity: 1, fileIds: [file.id], pages: 50 });
+    expect(own.json().data).toMatchObject({ pages: 3, units: 3 });
+  });
+
   it("asks for a width and height on a custom size, checks the limit and shows it to the shop", async () => {
     const owner = await vendor();
     const shopId = await shop(owner, {

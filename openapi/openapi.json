@@ -198533,7 +198533,7 @@
         "tags": [
           "pod"
         ],
-        "description": "The same checks and prices as placing it, so a quote that passes can be ordered. With `couponCode` the price has it taken off, or `couponProblem` says why it can't be used.",
+        "description": "The same checks and prices as placing it, so a quote that passes can be ordered. With `couponCode` the price has it taken off, or `couponProblem` says why it can't be used. Without signing in it is an estimate: no files, coupons or address.",
         "requestBody": {
           "required": true,
           "content": {
@@ -198657,7 +198657,13 @@
                     },
                     "maxItems": 10,
                     "uniqueItems": true,
-                    "description": "Documents are priced by their pages; none counts as 1 page"
+                    "description": "Documents are priced by their pages; none counts as 1 page, or `pages`"
+                  },
+                  "pages": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "description": "Documents: pages to estimate with before a file is added. Ignored once there are files"
                   },
                   "address": {
                     "type": "object",
@@ -198713,6 +198719,7 @@
           }
         },
         "security": [
+          {},
           {
             "bearer": []
           },
@@ -198746,6 +198753,7 @@
                         "deliveryKm",
                         "total",
                         "pages",
+                        "deliveryKnown",
                         "minOrder",
                         "turnaroundDays",
                         "couponProblem",
@@ -198873,7 +198881,11 @@
                         },
                         "pages": {
                           "type": "integer",
-                          "description": "Pages in the files, for documents"
+                          "description": "Pages in the files, or the `pages` asked about, for documents"
+                        },
+                        "deliveryKnown": {
+                          "type": "boolean",
+                          "description": "False while the shop charges by distance and there is no address yet: `delivery` is then only its starting fee"
                         },
                         "minOrder": {
                           "type": "integer",

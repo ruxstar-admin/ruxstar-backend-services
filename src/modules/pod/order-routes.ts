@@ -2,7 +2,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ObjectId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
-import { requireAuth } from "../../platform/auth.js";
+import { requireAuth, signedInIfPossible } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
 import { stamp, type BusinessDoc, type PodOrderDoc, type PrintFileDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -129,29 +129,32 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/quote",
     {
-      preHandler: requireAuth,
+      // An app or page that sends a session still hears when it has ended, so it can renew it.
+      preHandler: (request) => (request.headers.authorization ? requireAuth(request) : signedInIfPossible(request)),
       schema: {
         tags: ["pod"],
         summary: "What an order would cost, and the coupons that work on it",
         description:
           "The same checks and prices as placing it, so a quote that passes can be ordered. With `couponCode` the price has it taken off, " +
-          "or `couponProblem` says why it can't be used.",
+          "or `couponProblem` says why it can't be used. Without signing in it is an estimate: no files, coupons or address.",
         body: QuoteBody,
         response: { 200: QuoteOne, ...Errors },
-        security,
+        security: [{}, ...security],
       },
     },
     async (request) => {
-      const userId = request.auth!.userId;
+      const userId = request.auth?.userId ?? null;
       const body = request.body;
+      if (!userId && (body.fileIds.length || body.couponCode || body.address)) throw new AppError("UNAUTHENTICATED");
       const shop = await orderableShop(db(), body.shopId, userId);
-      const files = await filesFor(db(), userId, body.fileIds);
-      const pages = files.reduce((sum, f) => sum + f.pages, 0);
+      const files = userId ? await filesFor(db(), userId, body.fileIds) : [];
+      const pages = files.length ? files.reduce((sum, f) => sum + f.pages, 0) : (body.pages ?? 0);
       // Only a per-km fee needs the customer on the map before they order.
-      const drop = shopFeeOf(shop).perKm > 0 ? await dropPoint(app, body.address) : null;
+      const byDistance = shopFeeOf(shop).perKm > 0;
+      const drop = byDistance ? await dropPoint(app, body.address) : null;
       const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
-      const ctx = couponContext(shop, userId, priced.price.items);
-      const [check, offers] = await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]);
+      const ctx = userId && couponContext(shop, userId, priced.price.items);
+      const [check, offers] = ctx ? await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]) : [null, []];
       const { units, unitPrice, extrasPerUnit, extras, items, discount, coupon, platformFee, delivery, deliveryKm, total } = withCoupon(
         priced.price,
         check?.coupon ?? null,
@@ -169,6 +172,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         deliveryKm: deliveryKm ?? null,
         total,
         pages,
+        // An address that can't be found on the map is charged the starting fee, so that price is final too.
+        deliveryKnown: !byDistance || !!body.address,
         minOrder: priced.minOrder,
         turnaroundDays: priced.turnaroundDays,
         couponProblem: check?.problem ?? null,
