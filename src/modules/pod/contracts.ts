@@ -347,7 +347,10 @@ const OrderCore = {
   reason: Nullable(Type.String({ description: "Why the shop turned it down, or why it was cancelled" })),
   paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   acceptBy: Nullable(DateTime, { description: "While placed: cancelled and refunded if the shop hasn't accepted by then" }),
-  readyBy: Nullable(DateTime, { description: "When the shop promised it ready: accepted plus the ready-in days" }),
+  readyBy: Nullable(DateTime, { description: "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to" }),
+  readyMoved: Type.Optional(
+    Nullable(Strict({ from: DateTime, reason: Type.String(), at: DateTime }), { description: "Set when the shop needed longer: the date it first promised, and why" }),
+  ),
   deliveredAt: Nullable(DateTime),
   courier: Type.Optional(Nullable(CourierView, { description: "Set when a courier company has it, booked by the Ruxstar team" })),
   canReport: Type.Boolean({ description: "The customer can report a problem now" }),
@@ -485,6 +488,13 @@ export const ShopStatusBody = Strict({
   status: ShopStatus,
   parcel: Type.Optional(ParcelBody),
   reason: Type.Optional(Type.String({ minLength: 5, maxLength: 300, description: "Required to turn an order down; the customer sees it" })),
+});
+
+/** A shop can move its ready date to at most this many days after the first one it promised. */
+export const READY_DELAY_MAX = 30;
+export const ReadyDelayBody = Strict({
+  days: Type.Integer({ minimum: 1, maximum: READY_DELAY_MAX, description: "Days after the ready date shown now, or after today once that has passed" }),
+  reason: Type.String({ minLength: 5, maxLength: 300, description: "The customer sees it" }),
 });
 
 /** Cashfree's smallest refund is ₹1. */

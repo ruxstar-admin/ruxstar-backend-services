@@ -16,12 +16,14 @@ import {
   ledgerFor,
   moveOrder,
   partialRefundLedger,
+  readyDate,
   refundsOf,
   rupees,
   shopRefundable,
   shopShareLeft,
   unreleased,
 } from "./orders.js";
+import { READY_DELAY_MAX } from "./contracts.js";
 import { stopTrip, tripEnded } from "../delivery/stop.js";
 import { expireOffer, offerExpired } from "../delivery/trips.js";
 
@@ -33,12 +35,65 @@ export interface Staff {
 type Resolution = NonNullable<PodProblemDoc["resolution"]>;
 
 const SYSTEM = { kind: "system" as const, actor: { id: null, kind: "system" as const } };
+const DAY_MS = 24 * 60 * 60_000;
 const problemOpen = (order: PodOrderDoc) => order.problem?.status === "open";
 const releaseDue = (order: PodOrderDoc, now: Date) =>
   order.status === "delivered" && !!order.releaseAt && order.releaseAt <= now && !order.releasedAt && !problemOpen(order);
 const acceptOverdue = (order: PodOrderDoc, now: Date) => order.status === "placed" && !!order.acceptBy && order.acceptBy <= now;
 const longLate = (order: PodOrderDoc, now: Date) =>
-  IN_HAND.includes(order.status) && !!order.readyBy && order.readyBy.getTime() + LATE_LIMIT_MS <= now.getTime() && !problemOpen(order);
+  IN_HAND.includes(order.status) && !!order.readyBy && readyDate(order)!.getTime() + LATE_LIMIT_MS <= now.getTime() && !problemOpen(order);
+
+/** The shop needs longer: moves the ready date while the order is still being made, and tells the customer why. */
+export async function moveReadyDate(
+  app: FastifyInstance,
+  db: Database,
+  order: PodOrderDoc,
+  { days, reason }: { days: number; reason: string },
+  by: { actor: AuditLogDoc["actor"]; ip: string | null },
+): Promise<PodOrderDoc> {
+  const shown = readyDate(order);
+  if (!["accepted", "printing"].includes(order.status) || !order.readyBy || !shown) throw new AppError("ORDER_STATE");
+  const now = new Date();
+  const to = new Date(Math.max(shown.getTime(), now.getTime()) + days * DAY_MS);
+  if (to.getTime() > Math.max(order.readyBy.getTime() + READY_DELAY_MAX * DAY_MS, now.getTime())) {
+    const message = `The ready date can move at most ${READY_DELAY_MAX} days from the one you first promised.`;
+    throw new AppError("VALIDATION_FAILED", message, [{ path: "body/days", message }]);
+  }
+  const after = await db.transaction(async (session) => {
+    // The date it was read with is part of the filter, so two taps can't add up.
+    const moved = await db.podOrders.findOneAndUpdate(
+      { _id: order._id, status: order.status, ...(order.readyMoved ? { "readyMoved.to": order.readyMoved.to } : { readyMoved: null }) },
+      { $set: { readyMoved: { to, reason, at: now }, updatedAt: now } },
+      { session, returnDocument: "after" },
+    );
+    if (!moved) return null;
+    await writeAudit(
+      db,
+      {
+        actor: by.actor,
+        scope: { module: "pod", businessId: order.shopId },
+        action: "pod_order.ready_date",
+        target: { type: "pod_order", id: order._id },
+        diff: { readyBy: { from: shown.toISOString(), to: to.toISOString() }, reason: { from: null, to: reason } },
+        ip: by.ip,
+      },
+      session,
+    );
+    return moved;
+  });
+  if (!after) throw new AppError("ORDER_STATE");
+  const day = to.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+  await notifyOrder(db, app.log, {
+    to: order.customerId,
+    actor: order.vendorId,
+    orderId: order._id,
+    type: "order.updated",
+    forShop: false,
+    title: `Now ready by ${day}: #${order.orderNo}`,
+    body: `${order.shopName} needs longer: ${reason}`,
+  });
+  return after;
+}
 
 /** The problem's photos go with the order's files, 30 days after it is settled. */
 const expirePhotos = (app: FastifyInstance, order: PodOrderDoc) => Promise.all((order.problem?.photos ?? []).map((p) => app.printFiles.expire(p.key)));
@@ -362,7 +417,6 @@ export const dueApplied = (app: FastifyInstance, db: Database, orders: PodOrderD
   Promise.all(orders.map((o) => (isDue(o) ? applyDue(app, db, o) : o)));
 
 const FILE_BATCH = 100;
-const DAY_MS = 24 * 60 * 60_000;
 /** A closed order can still be paid for late and come back within a day, so its files outlast that. */
 const CLOSED_FILES_MS = 2 * DAY_MS;
 
@@ -410,7 +464,12 @@ export async function sweepOrders(app: FastifyInstance, db: Database, now = new 
     .find({
       $or: [
         { status: "placed", acceptBy: { $lte: now } },
-        { status: { $in: IN_HAND }, readyBy: { $lte: new Date(now.getTime() - LATE_LIMIT_MS) }, "problem.status": { $ne: "open" } },
+        {
+          status: { $in: IN_HAND },
+          readyBy: { $lte: new Date(now.getTime() - LATE_LIMIT_MS) },
+          "problem.status": { $ne: "open" },
+          $or: [{ readyMoved: null }, { "readyMoved.to": { $lte: new Date(now.getTime() - LATE_LIMIT_MS) } }],
+        },
         { status: "delivered", releaseAt: { $lte: now }, releasedAt: null, "problem.status": { $ne: "open" } },
         refundsToAsk("refunds"),
       ],

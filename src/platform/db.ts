@@ -1725,6 +1725,11 @@ export interface PodOrderDoc extends Stamped, OrderSending {
   acceptedAt?: Date | null;
   /** Accepted plus the ready-in days. Seven days after it, an order not marked delivered counts as delivered. */
   readyBy?: Date | null;
+  /**
+   * The shop needed longer. Everyone sees `to`, and the week after which the order counts as delivered runs from it; `readyBy` stays
+   * what was promised, so the customer can still report the order late from then on.
+   */
+  readyMoved?: { to: Date; reason: string; at: Date } | null;
   deliveredAt?: Date | null;
   /** The shop's share becomes available then, unless a problem is open. */
   releaseAt?: Date | null;

@@ -87723,7 +87723,37 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "When the shop promised it ready: accepted plus the ready-in days"
+                            "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                          },
+                          "readyMoved": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "from",
+                                  "reason",
+                                  "at"
+                                ],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Set when the shop needed longer: the date it first promised, and why"
                           },
                           "deliveredAt": {
                             "anyOf": [
@@ -89421,7 +89451,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -91072,7 +91132,1651 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
+                        },
+                        "deliveredAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "courier": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "reference",
+                                "trackingUrl",
+                                "at"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "reference": {
+                                  "type": "string",
+                                  "description": "The tracking (AWB) number"
+                                },
+                                "trackingUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when a courier company has it, booked by the Ruxstar team"
+                        },
+                        "canReport": {
+                          "type": "boolean",
+                          "description": "The customer can report a problem now"
+                        },
+                        "reportUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The last moment to report a problem after delivery"
+                        },
+                        "reviewUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The last moment the customer can write or change a review: 30 days after delivery. Null when it can't be reviewed now"
+                        },
+                        "problem": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "note",
+                                "photos",
+                                "status",
+                                "reportedAt",
+                                "resolution"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not_received"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "wrong_item"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "poor_quality"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "damaged"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "type": "string"
+                                },
+                                "photos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "url"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{24}$",
+                                        "description": "MongoDB ObjectId as hex"
+                                      },
+                                      "url": {
+                                        "type": "string",
+                                        "description": "Opens the photo without signing in; works for 10 minutes"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "resolved"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reportedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "resolution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "outcome",
+                                        "amount",
+                                        "note",
+                                        "at"
+                                      ],
+                                      "properties": {
+                                        "outcome": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "refunded"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "partial"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "dismissed"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "amount": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Amount in paise"
+                                        },
+                                        "note": {
+                                          "type": "string",
+                                          "description": "Ruxstar's answer, shown to the customer and the shop"
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "invoices": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "kind",
+                              "number",
+                              "issuer",
+                              "role",
+                              "total",
+                              "refundId",
+                              "issuedAt"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "tax_invoice"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "bill_of_supply"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "credit_note"
+                                    ]
+                                  }
+                                ],
+                                "description": "tax_invoice: a sale with GST. bill_of_supply: a sale without GST, when the seller has no GSTIN. credit_note: money refunded against an invoice."
+                              },
+                              "number": {
+                                "type": "string",
+                                "maxLength": 16
+                              },
+                              "issuer": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "vendor"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ruxstar"
+                                    ]
+                                  }
+                                ],
+                                "description": "Whose document it is: the business's, or Ruxstar's"
+                              },
+                              "role": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "supply"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fee"
+                                    ]
+                                  }
+                                ],
+                                "description": "supply: what was bought. fee: Ruxstar's platform fee."
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "refundId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Credit notes: the refund behind it"
+                              },
+                              "issuedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "GST invoices and credit notes for it, oldest first. Open one with its invoice routes."
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "price": {
+                          "type": "object",
+                          "required": [
+                            "units",
+                            "unitPrice",
+                            "extrasPerUnit",
+                            "items",
+                            "discount",
+                            "coupon",
+                            "platformFee",
+                            "delivery",
+                            "deliveryKm",
+                            "total",
+                            "commissionBps",
+                            "commission",
+                            "payout",
+                            "payoutLeft"
+                          ],
+                          "properties": {
+                            "units": {
+                              "type": "integer",
+                              "description": "Pieces, or pages times copies for documents"
+                            },
+                            "unitPrice": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "extrasPerUnit": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "discount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. Taken off the items by the coupon."
+                            },
+                            "coupon": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "code",
+                                    "fundedBy",
+                                    "label"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "fundedBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ruxstar"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "vendor"
+                                          ]
+                                        }
+                                      ],
+                                      "description": "Who pays for the discount: Ruxstar, or the vendor out of their share"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "\"Ruxstar offer\" or \"Shop offer\""
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "platformFee": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "delivery": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. The shop's delivery fee."
+                            },
+                            "deliveryKm": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Road km the delivery fee was worked out on; null when not known"
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. The items less the discount, plus delivery and the platform fee."
+                            },
+                            "commissionBps": {
+                              "type": "integer"
+                            },
+                            "commission": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. On the items, or on the items less the discount when the coupon is yours."
+                            },
+                            "payout": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. Items and delivery less commission, and less the discount when the coupon is yours."
+                            },
+                            "payoutLeft": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. The payout less partial refunds and a Ruxstar partner's pay; 0 once the order is refunded, turned down or cancelled."
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "releaseAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "When your share becomes available: 48 hours after delivery, later while a problem is open"
+                        },
+                        "releasedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refundable": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise. The most you can refund now; 0 once your share is released."
+                        },
+                        "delivery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "carrier",
+                                "status",
+                                "rider",
+                                "jobId",
+                                "pay",
+                                "offerUntil"
+                              ],
+                              "properties": {
+                                "carrier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "team"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "partner"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "Someone on the shop's team, or a Ruxstar delivery partner"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "offered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "accepted"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "picked_up"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "delivered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cancelled"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "`offered` waits for a rider to accept; `cancelled` sent it back to the shop"
+                                },
+                                "rider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "name",
+                                        "avatarUrl",
+                                        "phone",
+                                        "vehicle"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "avatarUrl": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "phone": {
+                                          "type": "string",
+                                          "description": "To call them about the delivery"
+                                        },
+                                        "vehicle": {
+                                          "type": "object",
+                                          "required": [
+                                            "type",
+                                            "number"
+                                          ],
+                                          "properties": {
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "bike"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "scooter"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "number": {
+                                              "type": "string",
+                                              "description": "The number plate"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Once someone accepted it"
+                                },
+                                "jobId": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "pay": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise. To the Ruxstar partner, out of your share at delivery; 0 for your team"
+                                },
+                                "offerUntil": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A partner offer nobody accepts is cancelled then"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null while the shop delivers it itself. The last job stays here after it is cancelled"
+                        },
+                        "sending": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "turn",
+                                "why",
+                                "hasParcel",
+                                "courier"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "finding"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "courier"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "returning"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stuck"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "finding: being offered to the next one who can take it. courier: a courier company is booked. returning: it couldn't deliver. stuck: nobody could take it"
+                                },
+                                "turn": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "team"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "partner"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "courier"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Who was asked last"
+                                },
+                                "why": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Why the last one couldn't"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "hasParcel": {
+                                  "type": "boolean",
+                                  "description": "The parcel's weight and size are known"
+                                },
+                                "courier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "name",
+                                        "charge",
+                                        "status",
+                                        "labelUrl",
+                                        "canCancel"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "charge": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Amount in paise. Out of the shop's share"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The courier's latest update"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "labelUrl": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The label to print and stick on the parcel"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "canCancel": {
+                                          "type": "boolean",
+                                          "description": "The Ruxstar team can still cancel it: the courier hasn't collected it"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Automatic delivery, while it is at work"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/orders/{id}/ready-date": {
+      "post": {
+        "summary": "Tell the customer an order needs longer",
+        "tags": [
+          "vendor"
+        ],
+        "description": "While it is accepted or printing. It moves on from the date shown now, to at most 30 days after the first one you promised. The customer is told, and can still report the order late from that first date.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "days",
+                  "reason"
+                ],
+                "properties": {
+                  "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30,
+                    "description": "Days after the ready date shown now, or after today once that has passed"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "The customer sees it"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "orderNo",
+                        "shop",
+                        "product",
+                        "productLabel",
+                        "pricing",
+                        "options",
+                        "colour",
+                        "quantity",
+                        "files",
+                        "method",
+                        "address",
+                        "note",
+                        "status",
+                        "timeline",
+                        "paidAt",
+                        "paymentId",
+                        "refunds",
+                        "refunded",
+                        "reason",
+                        "paymentPending",
+                        "acceptBy",
+                        "readyBy",
+                        "deliveredAt",
+                        "canReport",
+                        "reportUntil",
+                        "reviewUntil",
+                        "problem",
+                        "createdAt",
+                        "updatedAt",
+                        "price",
+                        "releaseAt",
+                        "releasedAt",
+                        "refundable",
+                        "delivery"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "orderNo": {
+                          "type": "integer"
+                        },
+                        "shop": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "product": {
+                          "enum": [
+                            "tshirts",
+                            "hoodies",
+                            "jerseys",
+                            "business_cards",
+                            "posters",
+                            "flex_banners",
+                            "stickers",
+                            "invitations",
+                            "photo_prints",
+                            "documents"
+                          ]
+                        },
+                        "productLabel": {
+                          "type": "string"
+                        },
+                        "pricing": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "per_unit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "per_page"
+                              ]
+                            }
+                          ]
+                        },
+                        "options": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "colour": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "bw"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "color"
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "contentType",
+                              "bytes",
+                              "pages"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "contentType": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "application/pdf"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "image/jpeg"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "image/png"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "bytes": {
+                                "type": "integer"
+                              },
+                              "pages": {
+                                "type": "integer",
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "method": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "delivery"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pickup"
+                              ]
+                            }
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "landmark": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 120
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A gate, block or landmark, so the rider can find the door. Null when there isn't one."
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "awaiting_payment"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "placed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "accepted"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "printing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ready"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "out_for_delivery"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "delivered"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cancelled"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "refunded"
+                              ]
+                            }
+                          ],
+                          "description": "`placed` is paid and waiting for the shop; `rejected` and `cancelled` after payment are refunded. `refunded` is an accepted order Ruxstar refunded in full."
+                        },
+                        "timeline": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "properties": {
+                              "status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "awaiting_payment"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "placed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "accepted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "printing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ready"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "out_for_delivery"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "delivered"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "rejected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "cancelled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "refunded"
+                                    ]
+                                  }
+                                ],
+                                "description": "`placed` is paid and waiting for the shop; `rejected` and `cancelled` after payment are refunded. `refunded` is an accepted order Ruxstar refunded in full."
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "paidAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "paymentId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "The payment gateway's ID for it, once it confirmed the payment"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refunds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "amount",
+                              "kind",
+                              "reason",
+                              "status",
+                              "at"
+                            ],
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "full"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "partial"
+                                    ]
+                                  }
+                                ],
+                                "description": "Partial refunds come out of the shop's share"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pending"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "done"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Oldest first"
+                        },
+                        "refunded": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "Why the shop turned it down, or why it was cancelled"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                        },
+                        "acceptBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "While placed: cancelled and refunded if the shop hasn't accepted by then"
+                        },
+                        "readyBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -92655,7 +94359,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -94493,7 +96227,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -96045,7 +97809,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -203040,7 +204834,37 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "When the shop promised it ready: accepted plus the ready-in days"
+                              "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                            },
+                            "readyMoved": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "reason",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Set when the shop needed longer: the date it first promised, and why"
                             },
                             "deliveredAt": {
                               "anyOf": [
@@ -204396,7 +206220,37 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "When the shop promised it ready: accepted plus the ready-in days"
+                            "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                          },
+                          "readyMoved": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "from",
+                                  "reason",
+                                  "at"
+                                ],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Set when the shop needed longer: the date it first promised, and why"
                           },
                           "deliveredAt": {
                             "anyOf": [
@@ -205860,7 +207714,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -207200,7 +209084,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -208704,7 +210618,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -210044,7 +211988,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -410200,7 +412174,37 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "When the shop promised it ready: accepted plus the ready-in days"
+                            "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                          },
+                          "readyMoved": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "from",
+                                  "reason",
+                                  "at"
+                                ],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Set when the shop needed longer: the date it first promised, and why"
                           },
                           "deliveredAt": {
                             "anyOf": [
@@ -412144,7 +414148,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -414173,7 +416207,2029 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
+                        },
+                        "deliveredAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "courier": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "reference",
+                                "trackingUrl",
+                                "at"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "reference": {
+                                  "type": "string",
+                                  "description": "The tracking (AWB) number"
+                                },
+                                "trackingUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when a courier company has it, booked by the Ruxstar team"
+                        },
+                        "canReport": {
+                          "type": "boolean",
+                          "description": "The customer can report a problem now"
+                        },
+                        "reportUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The last moment to report a problem after delivery"
+                        },
+                        "reviewUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The last moment the customer can write or change a review: 30 days after delivery. Null when it can't be reviewed now"
+                        },
+                        "problem": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "note",
+                                "photos",
+                                "status",
+                                "reportedAt",
+                                "resolution"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not_received"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "wrong_item"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "poor_quality"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "damaged"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "type": "string"
+                                },
+                                "photos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "url"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{24}$",
+                                        "description": "MongoDB ObjectId as hex"
+                                      },
+                                      "url": {
+                                        "type": "string",
+                                        "description": "Opens the photo without signing in; works for 10 minutes"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "resolved"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reportedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "resolution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "outcome",
+                                        "amount",
+                                        "note",
+                                        "at"
+                                      ],
+                                      "properties": {
+                                        "outcome": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "refunded"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "partial"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "dismissed"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "amount": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Amount in paise"
+                                        },
+                                        "note": {
+                                          "type": "string",
+                                          "description": "Ruxstar's answer, shown to the customer and the shop"
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "invoices": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "kind",
+                              "number",
+                              "issuer",
+                              "role",
+                              "total",
+                              "refundId",
+                              "issuedAt"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "tax_invoice"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "bill_of_supply"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "credit_note"
+                                    ]
+                                  }
+                                ],
+                                "description": "tax_invoice: a sale with GST. bill_of_supply: a sale without GST, when the seller has no GSTIN. credit_note: money refunded against an invoice."
+                              },
+                              "number": {
+                                "type": "string",
+                                "maxLength": 16
+                              },
+                              "issuer": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "vendor"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ruxstar"
+                                    ]
+                                  }
+                                ],
+                                "description": "Whose document it is: the business's, or Ruxstar's"
+                              },
+                              "role": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "supply"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fee"
+                                    ]
+                                  }
+                                ],
+                                "description": "supply: what was bought. fee: Ruxstar's platform fee."
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "refundId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Credit notes: the refund behind it"
+                              },
+                              "issuedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "GST invoices and credit notes for it, oldest first. Open one with its invoice routes."
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "price": {
+                          "type": "object",
+                          "required": [
+                            "units",
+                            "unitPrice",
+                            "extrasPerUnit",
+                            "items",
+                            "discount",
+                            "coupon",
+                            "platformFee",
+                            "delivery",
+                            "deliveryKm",
+                            "total",
+                            "commissionBps",
+                            "commission",
+                            "payout",
+                            "payoutLeft"
+                          ],
+                          "properties": {
+                            "units": {
+                              "type": "integer",
+                              "description": "Pieces, or pages times copies for documents"
+                            },
+                            "unitPrice": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "extrasPerUnit": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "discount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. Taken off the items by the coupon."
+                            },
+                            "coupon": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "code",
+                                    "fundedBy",
+                                    "label"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "fundedBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ruxstar"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "vendor"
+                                          ]
+                                        }
+                                      ],
+                                      "description": "Who pays for the discount: Ruxstar, or the vendor out of their share"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "\"Ruxstar offer\" or \"Shop offer\""
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "platformFee": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "delivery": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. The shop's delivery fee."
+                            },
+                            "deliveryKm": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Road km the delivery fee was worked out on; null when not known"
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise. The items less the discount, plus delivery and the platform fee."
+                            },
+                            "commissionBps": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "commission": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "payout": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "payoutLeft": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "releaseAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "releasedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refundable": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise. The most you can refund now; 0 without permission to refund, or once the shop's share is released."
+                        },
+                        "delivery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "carrier",
+                                "status",
+                                "rider",
+                                "jobId",
+                                "pay",
+                                "offerUntil"
+                              ],
+                              "properties": {
+                                "carrier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "team"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "partner"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "Someone on the shop's team, or a Ruxstar delivery partner"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "offered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "accepted"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "picked_up"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "delivered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cancelled"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "`offered` waits for a rider to accept; `cancelled` sent it back to the shop"
+                                },
+                                "rider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "name",
+                                        "avatarUrl",
+                                        "phone",
+                                        "vehicle"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "avatarUrl": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "phone": {
+                                          "type": "string",
+                                          "description": "To call them about the delivery"
+                                        },
+                                        "vehicle": {
+                                          "type": "object",
+                                          "required": [
+                                            "type",
+                                            "number"
+                                          ],
+                                          "properties": {
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "bike"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "scooter"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "number": {
+                                              "type": "string",
+                                              "description": "The number plate"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Once someone accepted it"
+                                },
+                                "jobId": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "pay": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise. To the Ruxstar partner, out of your share at delivery; 0 for your team"
+                                },
+                                "offerUntil": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A partner offer nobody accepts is cancelled then"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null while the shop delivers it itself. The last job stays here after it is cancelled"
+                        },
+                        "sending": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "turn",
+                                "why",
+                                "hasParcel",
+                                "courier"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "finding"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "courier"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "returning"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stuck"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "finding: being offered to the next one who can take it. courier: a courier company is booked. returning: it couldn't deliver. stuck: nobody could take it"
+                                },
+                                "turn": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "team"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "partner"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "courier"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Who was asked last"
+                                },
+                                "why": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Why the last one couldn't"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "hasParcel": {
+                                  "type": "boolean",
+                                  "description": "The parcel's weight and size are known"
+                                },
+                                "courier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "name",
+                                        "charge",
+                                        "status",
+                                        "labelUrl",
+                                        "canCancel"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "charge": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Amount in paise. Out of the shop's share"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The courier's latest update"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "labelUrl": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The label to print and stick on the parcel"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "canCancel": {
+                                          "type": "boolean",
+                                          "description": "The Ruxstar team can still cancel it: the courier hasn't collected it"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "placeId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "permissions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "orders.view"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "orders.move"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "orders.reject"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "orders.refund"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "earnings.view"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop.open"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop.catalog"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop.details"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "coupons.manage"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "posts.create"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "reviews.reply"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "orders.deliver"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tickets.scan"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tickets.guests"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "classes.view"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "classes.attendance"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "classes.message"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "classes.materials"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "classes.reschedule"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf.bookings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf.block"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf.prices"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf.arrivals"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays.reservations"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays.movein"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays.beds"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays.listing"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store.orders"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store.move"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store.returns"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store.products"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store.stock"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery.orders"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery.move"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery.returns"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery.products"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery.stock"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon.bookings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon.block"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon.arrivals"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic.bookings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic.block"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic.arrivals"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls.bookings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls.block"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls.cancel"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls.visits"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym.members"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym.checkin"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym.cancel"
+                                ]
+                              }
+                            ],
+                            "description": "What the owner lets this person do at the business. Each kind of business offers its own; GET its team lists them"
+                          },
+                          "description": "What you may do at this shop"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/employment/orders/{id}/ready-date": {
+      "post": {
+        "summary": "Tell the customer an order needs longer",
+        "tags": [
+          "employment"
+        ],
+        "description": "Needs \"Accept and move orders\". The same as the owner.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "days",
+                  "reason"
+                ],
+                "properties": {
+                  "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30,
+                    "description": "Days after the ready date shown now, or after today once that has passed"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300,
+                    "description": "The customer sees it"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "orderNo",
+                        "shop",
+                        "product",
+                        "productLabel",
+                        "pricing",
+                        "options",
+                        "colour",
+                        "quantity",
+                        "files",
+                        "method",
+                        "address",
+                        "note",
+                        "status",
+                        "timeline",
+                        "paidAt",
+                        "paymentId",
+                        "refunds",
+                        "refunded",
+                        "reason",
+                        "paymentPending",
+                        "acceptBy",
+                        "readyBy",
+                        "deliveredAt",
+                        "canReport",
+                        "reportUntil",
+                        "reviewUntil",
+                        "problem",
+                        "createdAt",
+                        "updatedAt",
+                        "price",
+                        "releaseAt",
+                        "releasedAt",
+                        "refundable",
+                        "delivery",
+                        "placeId",
+                        "permissions"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "orderNo": {
+                          "type": "integer"
+                        },
+                        "shop": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "product": {
+                          "enum": [
+                            "tshirts",
+                            "hoodies",
+                            "jerseys",
+                            "business_cards",
+                            "posters",
+                            "flex_banners",
+                            "stickers",
+                            "invitations",
+                            "photo_prints",
+                            "documents"
+                          ]
+                        },
+                        "productLabel": {
+                          "type": "string"
+                        },
+                        "pricing": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "per_unit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "per_page"
+                              ]
+                            }
+                          ]
+                        },
+                        "options": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "colour": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "bw"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "color"
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "contentType",
+                              "bytes",
+                              "pages"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "contentType": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "application/pdf"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "image/jpeg"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "image/png"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "bytes": {
+                                "type": "integer"
+                              },
+                              "pages": {
+                                "type": "integer",
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "method": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "delivery"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pickup"
+                              ]
+                            }
+                          ]
+                        },
+                        "address": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "line",
+                                "city",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "pattern": "^[6-9][0-9]{9}$",
+                                  "description": "10 digits"
+                                },
+                                "line": {
+                                  "type": "string",
+                                  "minLength": 5,
+                                  "maxLength": 300,
+                                  "description": "House, street and area"
+                                },
+                                "landmark": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 120
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A gate, block or landmark, so the rider can find the door. Null when there isn't one."
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{5}$"
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ],
+                          "description": "Where it goes. On a pickup, who collects it and where the shop is"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "awaiting_payment"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "placed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "accepted"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "printing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ready"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "out_for_delivery"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "delivered"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cancelled"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "refunded"
+                              ]
+                            }
+                          ],
+                          "description": "`placed` is paid and waiting for the shop; `rejected` and `cancelled` after payment are refunded. `refunded` is an accepted order Ruxstar refunded in full."
+                        },
+                        "timeline": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "properties": {
+                              "status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "awaiting_payment"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "placed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "accepted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "printing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ready"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "out_for_delivery"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "delivered"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "rejected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "cancelled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "refunded"
+                                    ]
+                                  }
+                                ],
+                                "description": "`placed` is paid and waiting for the shop; `rejected` and `cancelled` after payment are refunded. `refunded` is an accepted order Ruxstar refunded in full."
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "paidAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "paymentId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "The payment gateway's ID for it, once it confirmed the payment"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refunds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "amount",
+                              "kind",
+                              "reason",
+                              "status",
+                              "at"
+                            ],
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "full"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "partial"
+                                    ]
+                                  }
+                                ],
+                                "description": "Partial refunds come out of the shop's share"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pending"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "done"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Oldest first"
+                        },
+                        "refunded": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Amount in paise"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "Why the shop turned it down, or why it was cancelled"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "paymentPending": {
+                          "type": "boolean",
+                          "description": "The bank is still confirming the last payment. Don't offer to pay again; look again shortly"
+                        },
+                        "acceptBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "While placed: cancelled and refunded if the shop hasn't accepted by then"
+                        },
+                        "readyBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -416134,7 +420190,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -418350,7 +422436,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -420281,7 +424397,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -452711,7 +456857,37 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "When the shop promised it ready: accepted plus the ready-in days"
+                            "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                          },
+                          "readyMoved": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "from",
+                                  "reason",
+                                  "at"
+                                ],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Set when the shop needed longer: the date it first promised, and why"
                           },
                           "deliveredAt": {
                             "anyOf": [
@@ -454326,7 +458502,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [
@@ -455981,7 +460187,37 @@
                               "type": "null"
                             }
                           ],
-                          "description": "When the shop promised it ready: accepted plus the ready-in days"
+                          "description": "When the shop says it will be ready: accepted plus the ready-in days, or the later date it moved to"
+                        },
+                        "readyMoved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "reason",
+                                "at"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the shop needed longer: the date it first promised, and why"
                         },
                         "deliveredAt": {
                           "anyOf": [

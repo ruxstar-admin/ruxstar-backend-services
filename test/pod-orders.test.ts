@@ -579,6 +579,35 @@ describe("print orders", () => {
     expect((await call("GET", "/vendor/orders?view=new", owner.token)).json().data[0]).toMatchObject({ id: second.order.id, status: "cancelled" });
   });
 
+  it("lets the shop move its ready date while the first promise still protects the customer", async () => {
+    const { owner, customer, order } = await inHand("accepted");
+    const longer = (days: number, reason = "The printer broke down") => call("POST", `/vendor/orders/${order.id}/ready-date`, owner.token, { days, reason });
+    const seen = async () => (await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data;
+    const first = Date.parse((await seen()).readyBy);
+
+    const moved = await longer(3);
+    expect(moved.statusCode).toBe(200);
+    expect(Date.parse(moved.json().data.readyBy) - first).toBe(3 * 24 * HOUR);
+    expect(await seen()).toMatchObject({ readyBy: moved.json().data.readyBy, readyMoved: { from: new Date(first).toISOString(), reason: "The printer broke down" } });
+    const told = await stack.db.notifications.findOne({ userId: customer.userId, title: { $regex: "^Now ready by .*#" + order.orderNo + "$" } });
+    expect(told!.body).toContain("The printer broke down");
+    // From the date shown now, and never past 30 days after the first one.
+    expect(Date.parse((await longer(2)).json().data.readyBy) - first).toBe(5 * 24 * HOUR);
+    expect((await longer(26)).statusCode).toBe(400);
+    expect((await longer(1, "late")).statusCode).toBe(400);
+    expect((await call("POST", `/vendor/orders/${order.id}/ready-date`, customer.token, { days: 1, reason: "Not my shop" })).statusCode).toBeGreaterThanOrEqual(403);
+
+    // Past the first promise the customer can report it, though the new date is still to come.
+    await age(order.id, { readyBy: 1 });
+    expect((await seen()).canReport).toBe(true);
+    // The week before it counts as delivered runs from the new date.
+    await age(order.id, { readyBy: 8 * 24 });
+    expect((await sweep()).json()).toMatchObject({ checked: 0, delivered: 0 });
+    await stack.db.podOrders.updateOne({ _id: new ObjectId(order.id) }, { $set: { "readyMoved.to": new Date(Date.now() - (7 * 24 + 1) * HOUR) } });
+    expect((await sweep()).json()).toMatchObject({ delivered: 1 });
+    expect((await longer(1)).statusCode).toBe(409);
+  });
+
   it("counts an order delivered a week after its ready date, and pays the shop 48 hours after that", async () => {
     const { owner, customer, order } = await inHand("out_for_delivery");
     const doc = await stack.db.podOrders.findOne({ _id: new ObjectId(order.id) });

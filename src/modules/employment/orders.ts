@@ -14,6 +14,7 @@ import {
   FileLink,
   OrderFileParams,
   OrderParams,
+  ReadyDelayBody,
   ShopRefundBody,
   ShopStatusBody,
   TeamOrderList,
@@ -22,7 +23,7 @@ import {
   type TeamOrder,
 } from "../pod/contracts.js";
 import { notifyTeamMove } from "../notifications/notify.js";
-import { applyDue, dueApplied, refundPart } from "../pod/order-rules.js";
+import { applyDue, dueApplied, moveReadyDate, refundPart } from "../pod/order-rules.js";
 import { fileLink, filesGone, moveOrder, photoLinks, shopCanMove, shopOrderView, signingKey, type PhotoLinks } from "../pod/orders.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
 import { riderHasIt } from "../delivery/stop.js";
@@ -132,6 +133,27 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const by = { actor: actorOf(request), ip: request.ip };
       const moved = await offerWhenReady(app, db(), await moveOrder(app, db(), doc, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), request.body.parcel);
       await notifyTeamMove(db(), app.log, { owner: moved.vendorId, member: request.auth!.userId, orderId: moved._id, orderNo: moved.orderNo, status });
+      return ok(request, teamOrderView(moved, photoLinks(app, request), place));
+    },
+  );
+
+  app.post(
+    "/orders/:id/ready-date",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["employment"],
+        summary: "Tell the customer an order needs longer",
+        description: 'Needs "Accept and move orders". The same as the owner.',
+        params: OrderParams,
+        body: ReadyDelayBody,
+        response: { 200: TeamOrderOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { doc, place } = await order(request, request.params.id, "orders.move");
+      const moved = await moveReadyDate(app, db(), doc, { days: request.body.days, reason: request.body.reason.trim() }, { actor: actorOf(request), ip: request.ip });
       return ok(request, teamOrderView(moved, photoLinks(app, request), place));
     },
   );

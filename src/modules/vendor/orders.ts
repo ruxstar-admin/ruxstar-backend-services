@@ -13,13 +13,14 @@ import {
   FileLink,
   OrderFileParams,
   OrderParams,
+  ReadyDelayBody,
   ShopOrderList,
   ShopOrderOne,
   ShopOrdersQuery,
   ShopRefundBody,
   ShopStatusBody,
 } from "../pod/contracts.js";
-import { applyDue, dueApplied, refundPart } from "../pod/order-rules.js";
+import { applyDue, dueApplied, moveReadyDate, refundPart } from "../pod/order-rules.js";
 import { fileLink, filesGone, moveOrder, photoLinks, shopCanMove, shopOrderView, signingKey } from "../pod/orders.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
 import { riderHasIt } from "../delivery/stop.js";
@@ -146,6 +147,27 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       }
       const by = { actor: actorOf(request), ip: request.ip };
       const moved = await offerWhenReady(app, database, await moveOrder(app, database, order, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), request.body.parcel);
+      return ok(request, shopOrderView(moved, photoLinks(app, request)));
+    },
+  );
+
+  app.post(
+    "/orders/:id/ready-date",
+    {
+      preHandler: [requireVendor, idempotent],
+      schema: {
+        tags: ["vendor"],
+        summary: "Tell the customer an order needs longer",
+        description: "While it is accepted or printing. It moves on from the date shown now, to at most 30 days after the first one you promised. The customer is told, and can still report the order late from that first date.",
+        params: OrderParams,
+        body: ReadyDelayBody,
+        response: { 200: ShopOrderOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const order = await theirs(request.auth!.userId, request.params.id);
+      const moved = await moveReadyDate(app, db(), order, { days: request.body.days, reason: request.body.reason.trim() }, { actor: actorOf(request), ip: request.ip });
       return ok(request, shopOrderView(moved, photoLinks(app, request)));
     },
   );

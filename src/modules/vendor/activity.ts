@@ -80,6 +80,8 @@ export function lineOf(e: Entry, refs: Refs): string {
         : `Settled the problem on order ${no} with ${rupees(amountOf(d.refunded))} back to the customer`;
     case "pod_order.release":
       return `Released the shop's share of order ${no} early`;
+    case "pod_order.ready_date":
+      return `Moved the ready date of order ${no}${reason}`;
     case "pod_order.problem":
       return `Reported a problem with order ${no}`;
     case "review.create":

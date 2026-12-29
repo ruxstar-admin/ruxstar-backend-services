@@ -386,6 +386,9 @@ export function filesGone(order: Pick<PodOrderDoc, "status" | "deliveredAt">, no
   return null;
 }
 
+/** When the shop says it will be ready now. */
+export const readyDate = (order: Pick<PodOrderDoc, "readyBy" | "readyMoved">) => order.readyMoved?.to ?? order.readyBy ?? null;
+
 /** A customer can report a problem within 48 hours of delivery, or any time after the ready date while it hasn't arrived. */
 export function canReport(order: PodOrderDoc, now = Date.now()): boolean {
   if (order.problem) return false;
@@ -931,7 +934,8 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   reason: doc.reason,
   paymentPending: doc.status === "awaiting_payment" && paymentPending(doc.payment),
   acceptBy: doc.status === "placed" ? iso(doc.acceptBy) : null,
-  readyBy: iso(doc.readyBy),
+  readyBy: iso(readyDate(doc)),
+  readyMoved: doc.readyMoved && doc.readyBy ? { from: doc.readyBy.toISOString(), reason: doc.readyMoved.reason, at: doc.readyMoved.at.toISOString() } : null,
   deliveredAt: iso(doc.deliveredAt),
   ...courierView(doc),
   canReport: canReport(doc),
