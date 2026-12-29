@@ -168,6 +168,8 @@ export interface PodPrice {
   color: number | null;
   /** Extra charge per unit (or per page) for an option value, such as size XL or spiral binding. */
   extras: { option: string; value: string; price: number }[];
+  /** What customers can choose, by option. An option the shop never set has the catalog's usual values. */
+  offered?: { option: string; values: string[] }[];
   /** From this many units (or pages) the unit price becomes `unitPrice`. */
   tiers: { from: number; unitPrice: number }[];
 }

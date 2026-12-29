@@ -26,7 +26,7 @@ import { notifyOrder } from "../notifications/notify.js";
 import { askPayment, catchLatePayment, LATE_REASON, paymentPending, revive } from "../payments/track.js";
 import { reviewUntil } from "../reviews/reviews.js";
 import { unpricedOf } from "../vendor/businesses.js";
-import { customSizeProblem, isCustomSize, productOf, type PodProduct, type SizeUnit } from "../vendor/catalog.js";
+import { customSizeProblem, isCustomSize, offeredOf, productOf, type PodProduct, type SizeUnit } from "../vendor/catalog.js";
 import type { Order, ShopOrder } from "./contracts.js";
 import { visibleShops } from "./shops.js";
 
@@ -213,11 +213,13 @@ export function priceOf(
     throw invalid("body/product", `${shop.name} doesn't print ${info.label} right now.`);
   }
 
+  const offered = offeredOf(info, price.offered);
   const options: Record<string, string> = {};
   for (const [option, value] of Object.entries(choice.options)) {
     const values = info.options[option as keyof typeof info.options];
     if (!values) throw invalid(`body/options/${option}`, `${info.label} has no ${option} option.`);
     if (!values.includes(value)) throw invalid(`body/options/${option}`, `${value} is not a ${option} for ${info.label}.`);
+    if (value !== "None" && !offered[option]?.includes(value)) throw invalid(`body/options/${option}`, `${shop.name} doesn't offer ${value} for ${info.label} right now.`);
     options[option] = value;
   }
   const perPage = info.pricing === "per_page";

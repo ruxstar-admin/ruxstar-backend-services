@@ -261,6 +261,55 @@ describe("print orders", () => {
     expect(await widths(link.json().data.url)).toEqual([100, 200, 300, 500]);
   });
 
+  it("lets a shop choose the positions, fabric colours and other options customers see, and refuses the rest", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const options = async (product = "tshirts") => {
+      const found = (await call("GET", `/pod/shops/${shopId}`, customer.token)).json().data.catalog.find((p: { id: string }) => p.id === product);
+      return Object.fromEntries(found.options.map((o: { option: string; values: string[] }) => [o.option, o.values])) as Record<string, string[]>;
+    };
+    const quote = (picked: object, product = "tshirts") =>
+      call("POST", "/pod/quote", customer.token, { shopId, product, options: picked, quantity: 1, fileIds: [], ...(product === "documents" && { colour: "bw" }) });
+    const price = (body: object) => call("PATCH", `/vendor/businesses/${shopId}/pod`, owner.token, { prices: [{ basePrice: 30_000, product: "tshirts", ...body }] });
+
+    // A shop that never chose keeps what it had.
+    expect((await options()).sides).toEqual(["Front", "Back", "Both"]);
+    expect(await options()).not.toHaveProperty("Fabric colour");
+    expect((await quote({ size: "M", sides: "Back centre" })).json().error).toMatchObject({ code: "ORDER_INVALID", details: [{ path: "body/options/sides" }] });
+
+    const saved = await price({
+      extras: [{ option: "sides", value: "Left sleeve", price: 4_000 }, { option: "size", value: "XXL", price: 5_000 }],
+      offered: [
+        { option: "sides", values: ["Front", "Left sleeve"] },
+        { option: "Fabric colour", values: ["Navy", "White"] },
+        { option: "size", values: ["M", "L"] },
+        { option: "printType", values: [] },
+      ],
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(await options()).toMatchObject({ sides: ["Front", "Left sleeve"], "Fabric colour": ["White", "Navy"], size: ["M", "L"] });
+    expect(await options()).not.toHaveProperty("printType");
+    expect((await quote({ size: "M", sides: "Left sleeve", "Fabric colour": "Navy" })).json().data).toMatchObject({ extrasPerUnit: 4_000, items: 34_000 });
+    for (const off of [{ size: "XXL" }, { size: "M", sides: "Back" }, { size: "M", "Fabric colour": "Red" }, { size: "M", printType: "Vinyl" }]) {
+      expect((await quote(off)).json().error.code).toBe("ORDER_INVALID");
+    }
+
+    // An older app saves prices without the choice: it stays.
+    expect((await price({ basePrice: 31_000 })).statusCode).toBe(200);
+    expect((await options()).sides).toEqual(["Front", "Left sleeve"]);
+
+    expect((await price({ offered: [{ option: "size", values: [] }] })).statusCode).toBe(400);
+    expect((await price({ offered: [{ option: "sides", values: ["Hood"] }] })).statusCode).toBe(400);
+
+    // "No binding" can always be ordered.
+    await call("PATCH", `/vendor/businesses/${shopId}/pod`, owner.token, { prices: [{ product: "documents", bw: 200, offered: [{ option: "binding", values: ["Stapled"] }, { option: "doubleSided", values: [] }] }] });
+    expect(await options("documents")).toMatchObject({ binding: ["None", "Stapled"] });
+    expect(await options("documents")).not.toHaveProperty("doubleSided");
+    expect((await quote({ paperSize: "A4", binding: "None" }, "documents")).statusCode).toBe(200);
+    expect((await quote({ paperSize: "A4", binding: "Spiral bind" }, "documents")).json().error.code).toBe("ORDER_INVALID");
+  });
+
   it("asks for a width and height on a custom size, checks the limit and shows it to the shop", async () => {
     const owner = await vendor();
     const shopId = await shop(owner, {

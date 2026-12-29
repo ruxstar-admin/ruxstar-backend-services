@@ -3,7 +3,7 @@ import type { BusinessDoc, PodPrice, PostPhoto } from "../../platform/db.js";
 import { shopFeeOf } from "../delivery/rates.js";
 import { ratingOf } from "../reviews/reviews.js";
 import { unpricedOf } from "../vendor/businesses.js";
-import { PRODUCTS, typeOf, type PodProduct } from "../vendor/catalog.js";
+import { offeredOf, PRODUCTS, typeOf, type PodProduct } from "../vendor/catalog.js";
 import type { Shop, ShopCard } from "./contracts.js";
 
 /** Customers see a print shop only while it is live and not on hold; the module being off hides them all. */
@@ -71,6 +71,7 @@ export function shopView(doc: BusinessDoc): Omit<Shop, "yours"> {
     catalog: PRODUCTS.flatMap((info) => {
       const price = priced.get(info.id);
       if (!price) return [];
+      const offered = offeredOf(info, price.offered);
       return [
         {
           id: info.id,
@@ -82,9 +83,9 @@ export function shopView(doc: BusinessDoc): Omit<Shop, "yours"> {
           basePrice: price.basePrice,
           bw: price.bw,
           color: price.color,
-          extras: price.extras,
+          extras: price.extras.filter((e) => offered[e.option]?.includes(e.value)),
           tiers: price.tiers,
-          options: Object.entries(info.options).map(([option, values]) => ({ option, values: [...values] })),
+          options: Object.entries(offered).map(([option, values]) => ({ option, values })),
         },
       ];
     }),

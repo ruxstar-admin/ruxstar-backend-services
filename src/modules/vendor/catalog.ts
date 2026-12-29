@@ -415,6 +415,12 @@ const APPAREL_PRINT = ["Screen Print", "Digital / DTG", "Sublimation", "Vinyl", 
 const PAPER_PRINT = ["Digital", "Offset", "UV Print"];
 const COLOURS = ["Full Colour", "Black & White", "Single Colour", "Custom Palette"];
 const APPAREL_SIDES = ["Front", "Back", "Both"];
+/** Shown to customers once the shop turns them on, so a shop that charges extra for "Back" never gets one of these for free. */
+const APPAREL_POSITIONS = ["Front top", "Front centre", "Front bottom", "Back top", "Back centre", "Back bottom", "Left sleeve", "Right sleeve"];
+const FABRIC_COLOURS = [
+  "White", "Black", "Grey", "Navy", "Royal Blue", "Sky Blue", "Red", "Maroon",
+  "Green", "Bottle Green", "Yellow", "Orange", "Pink", "Purple", "Brown", "Beige",
+];
 const FABRICS = ["Cotton", "Polyester", "Cotton Blend", "Other"];
 
 export const POD_PRODUCTS = [
@@ -433,7 +439,8 @@ export type PodProduct = (typeof POD_PRODUCTS)[number];
 
 /** Priced by the unit (base price plus extras) or, for documents, by the page. */
 export type PricingModel = "per_unit" | "per_page";
-export type UnitOption = "sides" | "size" | "printType" | "material" | "color";
+/** "Fabric colour" is worded for people because apps from before it show an option they don't know by its key. */
+export type UnitOption = "sides" | "size" | "printType" | "material" | "color" | "Fabric colour";
 export type PageOption = "paperSize" | "binding" | "doubleSided";
 
 export interface PodProductInfo {
@@ -445,6 +452,8 @@ export interface PodProductInfo {
   minQuantity: number;
   /** The values a vendor can charge extra for, by option. */
   options: Partial<Record<UnitOption | PageOption, readonly string[]>>;
+  /** Values customers see only once the shop turns them on. The rest are on until it turns them off. */
+  optIn?: Partial<Record<UnitOption | PageOption, readonly string[]>>;
 }
 
 const product = (
@@ -459,12 +468,13 @@ const product = (
   pricing: "per_unit",
   minQuantity: o.minQuantity ?? 1,
   options: {
-    ...(o.sides ? { sides: o.sides } : {}),
+    ...(o.sides ? { sides: [...o.sides, ...APPAREL_POSITIONS], "Fabric colour": FABRIC_COLOURS } : {}),
     size: o.sizes ?? APPAREL_SIZES,
     printType: o.printTypes ?? APPAREL_PRINT,
     material: o.materials ?? FABRICS,
     color: o.colors ?? COLOURS,
   },
+  ...(o.sides ? { optIn: { sides: APPAREL_POSITIONS, "Fabric colour": FABRIC_COLOURS } } : {}),
 });
 
 /** The v1 print catalog. */
@@ -529,6 +539,18 @@ export function customSizeProblem(id: PodProduct, size: { width: number; height:
   if (short < 1) return "Each side must be at least 1 cm.";
   // A hair of room, so 10 ft typed in inches isn't refused for rounding.
   return short > max.short + 0.01 || long > max.long + 0.01 ? `The largest custom size is ${max.label}.` : null;
+}
+
+/** What a shop lets customers choose for a product: its own choice where it made one, in catalog order. An option with nothing left is gone. */
+export function offeredOf(info: PodProductInfo, offered: { option: string; values: string[] }[] = []): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const [option, all] of Object.entries(info.options)) {
+    const chosen = offered.find((o) => o.option === option)?.values;
+    const optIn = info.optIn?.[option as keyof typeof info.options] ?? [];
+    const values = all.filter((v) => (chosen ? chosen.includes(v) || v === "None" : !optIn.includes(v)));
+    if (values.some((v) => v !== "None")) result[option] = values;
+  }
+  return result;
 }
 
 export const productOf = (id: PodProduct) => PRODUCTS.find((p) => p.id === id)!;

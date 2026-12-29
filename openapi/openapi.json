@@ -189147,6 +189147,13 @@
                                       "items": {
                                         "type": "string"
                                       }
+                                    },
+                                    "optIn": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "description": "Values customers see only once the shop offers them"
                                     }
                                   },
                                   "additionalProperties": false
@@ -189809,6 +189816,32 @@
                                                 "minimum": 1,
                                                 "maximum": 10000000,
                                                 "description": "Extra paise per unit, or per page for documents"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "offered": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "option",
+                                              "values"
+                                            ],
+                                            "properties": {
+                                              "option": {
+                                                "type": "string",
+                                                "maxLength": 20
+                                              },
+                                              "values": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "maxLength": 60
+                                                },
+                                                "maxItems": 60,
+                                                "uniqueItems": true
                                               }
                                             },
                                             "additionalProperties": false
@@ -190919,6 +190952,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -191757,6 +191816,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -192769,6 +192854,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -193310,6 +193421,34 @@
                             "additionalProperties": false
                           },
                           "maxItems": 60
+                        },
+                        "offered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "option",
+                              "values"
+                            ],
+                            "properties": {
+                              "option": {
+                                "type": "string",
+                                "maxLength": 20
+                              },
+                              "values": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "maxItems": 60,
+                                "uniqueItems": true
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 10,
+                          "description": "What customers can choose, for each option named. Left out, the shop's earlier choice stays"
                         },
                         "tiers": {
                           "type": "array",
@@ -193938,6 +194077,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -194782,6 +194947,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -195640,6 +195831,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -196479,6 +196696,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -197328,6 +197571,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -198167,6 +198436,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -406453,6 +406748,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -407448,6 +407769,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -407896,6 +408243,34 @@
                             "additionalProperties": false
                           },
                           "maxItems": 60
+                        },
+                        "offered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "option",
+                              "values"
+                            ],
+                            "properties": {
+                              "option": {
+                                "type": "string",
+                                "maxLength": 20
+                              },
+                              "values": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "maxItems": 60,
+                                "uniqueItems": true
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 10,
+                          "description": "What customers can choose, for each option named. Left out, the shop's earlier choice stays"
                         },
                         "tiers": {
                           "type": "array",
@@ -408524,6 +408899,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -409368,6 +409769,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -410226,6 +410653,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -411070,6 +411523,32 @@
                                           "additionalProperties": false
                                         }
                                       },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "tiers": {
                                         "type": "array",
                                         "items": {
@@ -411909,6 +412388,32 @@
                                               "minimum": 1,
                                               "maximum": 10000000,
                                               "description": "Extra paise per unit, or per page for documents"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "offered": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "option",
+                                            "values"
+                                          ],
+                                          "properties": {
+                                            "option": {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "maxItems": 60,
+                                              "uniqueItems": true
                                             }
                                           },
                                           "additionalProperties": false
@@ -445387,6 +445892,32 @@
                                                 "additionalProperties": false
                                               }
                                             },
+                                            "offered": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "required": [
+                                                  "option",
+                                                  "values"
+                                                ],
+                                                "properties": {
+                                                  "option": {
+                                                    "type": "string",
+                                                    "maxLength": 20
+                                                  },
+                                                  "values": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "maxLength": 60
+                                                    },
+                                                    "maxItems": 60,
+                                                    "uniqueItems": true
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              }
+                                            },
                                             "tiers": {
                                               "type": "array",
                                               "items": {
@@ -446317,6 +446848,32 @@
                                                   "minimum": 1,
                                                   "maximum": 10000000,
                                                   "description": "Extra paise per unit, or per page for documents"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "offered": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "option",
+                                                "values"
+                                              ],
+                                              "properties": {
+                                                "option": {
+                                                  "type": "string",
+                                                  "maxLength": 20
+                                                },
+                                                "values": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "maxLength": 60
+                                                  },
+                                                  "maxItems": 60,
+                                                  "uniqueItems": true
                                                 }
                                               },
                                               "additionalProperties": false
@@ -447357,6 +447914,32 @@
                                               "additionalProperties": false
                                             }
                                           },
+                                          "offered": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "option",
+                                                "values"
+                                              ],
+                                              "properties": {
+                                                "option": {
+                                                  "type": "string",
+                                                  "maxLength": 20
+                                                },
+                                                "values": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "maxLength": 60
+                                                  },
+                                                  "maxItems": 60,
+                                                  "uniqueItems": true
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
                                           "tiers": {
                                             "type": "array",
                                             "items": {
@@ -448365,6 +448948,32 @@
                                                   "minimum": 1,
                                                   "maximum": 10000000,
                                                   "description": "Extra paise per unit, or per page for documents"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "offered": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "option",
+                                                "values"
+                                              ],
+                                              "properties": {
+                                                "option": {
+                                                  "type": "string",
+                                                  "maxLength": 20
+                                                },
+                                                "values": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "maxLength": 60
+                                                  },
+                                                  "maxItems": 60,
+                                                  "uniqueItems": true
                                                 }
                                               },
                                               "additionalProperties": false

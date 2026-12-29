@@ -128,9 +128,12 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
           };
         }),
         states: INDIA.map(([name, cities]) => ({ name, cities: [...cities] })),
-        podProducts: PRODUCTS.map(({ options, ...product }) => ({
+        podProducts: PRODUCTS.map(({ options, optIn, ...product }) => ({
           ...product,
-          options: Object.entries(options).map(([option, values]) => ({ option, values: [...values] })),
+          options: Object.entries(options).map(([option, values]) => {
+            const off = optIn?.[option as keyof typeof options];
+            return { option, values: [...values], ...(off && { optIn: [...off] }) };
+          }),
         })),
         limits: {
           businesses: MAX_BUSINESSES,

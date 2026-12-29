@@ -98,7 +98,7 @@ export function toLocation(body: Static<typeof Location>): BusinessLocation {
   };
 }
 
-function toPrice(body: Static<typeof PodPriceBody>, index: number): PodPrice {
+function toPrice(body: Static<typeof PodPriceBody>, index: number, before: PodPrice | undefined): PodPrice {
   const info = productOf(body.product);
   const at = `body/prices/${index}`;
   const extras = new Map<string, PodPrice["extras"][number]>();
@@ -107,6 +107,15 @@ function toPrice(body: Static<typeof PodPriceBody>, index: number): PodPrice {
     if (!values) throw invalid(`${at}/extras/${i}/option`, `${info.label} has no ${extra.option} option.`);
     if (!values.includes(extra.value)) throw invalid(`${at}/extras/${i}/value`, `${extra.value} is not a ${extra.option} for ${info.label}.`);
     extras.set(`${extra.option}\u0000${extra.value}`, extra);
+  }
+  // Apps from before this don't send it, so what the shop chose stays.
+  const offered = body.offered ?? before?.offered;
+  for (const [i, { option, values }] of (body.offered ?? []).entries()) {
+    const all = info.options[option as keyof typeof info.options];
+    if (!all) throw invalid(`${at}/offered/${i}/option`, `${info.label} has no ${option} option.`);
+    const wrong = values.find((v) => !all.includes(v));
+    if (wrong) throw invalid(`${at}/offered/${i}/values`, `${wrong} is not a ${option} for ${info.label}.`);
+    if (!values.length && (option === "size" || option === "paperSize")) throw invalid(`${at}/offered/${i}/values`, "Offer at least one size.");
   }
   const tiers = new Map<number, PodPrice["tiers"][number]>();
   for (const tier of body.tiers ?? []) tiers.set(tier.from, tier);
@@ -120,6 +129,7 @@ function toPrice(body: Static<typeof PodPriceBody>, index: number): PodPrice {
     bw: perPage ? (body.bw ?? null) : null,
     color: perPage ? (body.color ?? null) : null,
     extras: [...extras.values()],
+    ...(offered && { offered }),
     tiers: [...tiers.values()].sort((a, b) => a.from - b.from),
   };
 }
@@ -137,7 +147,7 @@ export function nextPod(current: PodSetup | null, body: Static<typeof PodSetupBo
   if (body.prices !== undefined) {
     const sent = body.prices.map((price, i) => {
       if (!pod.products.includes(price.product)) throw invalid(`body/prices/${i}/product`, `Add ${productOf(price.product).label} to your products first.`);
-      return toPrice(price, i);
+      return toPrice(price, i, pod.prices.find((p) => p.product === price.product));
     });
     const replaced = new Set<PodProduct>(sent.map((p) => p.product));
     pod.prices = [...pod.prices.filter((p) => !replaced.has(p.product)), ...sent];

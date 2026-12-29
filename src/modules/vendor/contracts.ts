@@ -72,6 +72,10 @@ const Extra = Strict({
   value: Type.String({ maxLength: 60, description: "One of the product's values for that option" }),
   price: Type.Integer({ minimum: 1, maximum: MAX_PRICE, description: "Extra paise per unit, or per page for documents" }),
 });
+const Offered = Strict({
+  option: Type.String({ maxLength: 20 }),
+  values: Type.Array(Type.String({ maxLength: 60 }), { maxItems: 60, uniqueItems: true }),
+});
 const Tier = Strict({
   from: Type.Integer({ minimum: 2, maximum: 1_000_000, description: "Units, or pages for documents" }),
   unitPrice: Type.Integer({ minimum: 1, maximum: MAX_PRICE, description: "Paise per unit (or page) from this many" }),
@@ -86,6 +90,9 @@ export const PodPriceBody = Strict({
   bw: Type.Optional(Nullable(Price)),
   color: Type.Optional(Nullable(Price)),
   extras: Type.Optional(Type.Array(Extra, { maxItems: 60 })),
+  offered: Type.Optional(
+    Type.Array(Offered, { maxItems: 10, description: "What customers can choose, for each option named. Left out, the shop's earlier choice stays" }),
+  ),
   tiers: Type.Optional(Type.Array(Tier, { maxItems: MAX_PRICE_TIERS })),
 });
 const PodPriceView = Strict({
@@ -97,6 +104,7 @@ const PodPriceView = Strict({
   bw: Nullable(Paise),
   color: Nullable(Paise),
   extras: Type.Array(Extra),
+  offered: Type.Optional(Type.Array(Offered)),
   tiers: Type.Array(Tier),
 });
 export const DeliveryFeeView = Strict(
@@ -265,7 +273,13 @@ export const Catalog = Envelope(
         description: Type.String(),
         pricing: Type.Union([Type.Literal("per_unit"), Type.Literal("per_page")]),
         minQuantity: Type.Integer(),
-        options: Type.Array(Strict({ option: Type.String(), values: Type.Array(Type.String()) })),
+        options: Type.Array(
+          Strict({
+            option: Type.String(),
+            values: Type.Array(Type.String()),
+            optIn: Type.Optional(Type.Array(Type.String(), { description: "Values customers see only once the shop offers them" })),
+          }),
+        ),
       }),
     ),
     limits: Strict({
