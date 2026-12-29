@@ -22,6 +22,8 @@ export interface DeliveryRules {
   areas: string[];
   /** Print and local shop orders may go by courier company. */
   couriers: boolean;
+  /** Couriers that get no new parcels. */
+  paused: { courier: string; area: string | null }[];
   /** Ruxstar partners can be picked: the delivery module is live and print orders have delivery switched on. */
   partners: boolean;
   /** The same for local shops' orders: the delivery module is live and the shop module has delivery switched on. */
@@ -41,6 +43,7 @@ export const rulesOf = (
   offerMinutes: delivery?.offerMinutes ?? DEFAULT_OFFER_MINUTES,
   areas: delivery?.areas ?? DEFAULT_AREAS,
   couriers: Boolean(delivery?.live && delivery.couriers),
+  paused: delivery?.pausedCouriers ?? [],
   partners: Boolean(delivery?.live && pod?.deliveryEnabled),
   shopPartners: Boolean(delivery?.live && shop?.deliveryEnabled),
   groceryPartners: Boolean(delivery?.live && grocery?.deliveryEnabled),
@@ -56,6 +59,10 @@ export async function deliveryRules(db: Database): Promise<DeliveryRules> {
 export const inAreas = (rules: Pick<DeliveryRules, "areas">, to: { city?: string | undefined; pincode?: string | undefined } | null | undefined) =>
   rules.areas.some((area) => area === to?.pincode || area === to?.city?.trim().toLowerCase());
 
+/** The Ruxstar team stopped sending this courier new parcels to this address. */
+export const isPaused = (rules: Pick<DeliveryRules, "paused">, courier: string, to: { city?: string | undefined; pincode?: string | undefined } | null | undefined) =>
+  rules.paused.some((p) => courier.toLowerCase().includes(p.courier.toLowerCase()) && (p.area === null || p.area === to?.pincode || p.area === to?.city?.trim().toLowerCase()));
+
 export const AREA_REASON = "Ruxstar delivery partners don't cover this address yet.";
 
 /** The parcel's real size is only known once it is packed, so an address is checked with an ordinary small one. */
@@ -64,27 +71,27 @@ const SERVED_MS = 10 * 60_000;
 const SERVED_MAX = 5000;
 /** A customer is waiting at checkout, so a slow answer counts as none. */
 const ANSWER_MS = 8000;
-const served = new WeakMap<CourierDesk, Map<string, { yes: boolean; until: number }>>();
+const served = new WeakMap<CourierDesk, Map<string, { names: string[]; until: number }>>();
 
-/** Whether any courier goes from one pincode to the other; null when Shiprocket didn't answer. Remembered for ten minutes. */
-async function courierServes(desk: CourierDesk, from: string, to: string): Promise<boolean | null> {
-  const known = served.get(desk) ?? new Map<string, { yes: boolean; until: number }>();
+/** The couriers that go from one pincode to the other; null when Shiprocket didn't answer. Remembered for ten minutes. */
+async function courierServes(desk: CourierDesk, from: string, to: string): Promise<string[] | null> {
+  const known = served.get(desk) ?? new Map<string, { names: string[]; until: number }>();
   served.set(desk, known);
   const key = `${from}:${to}`;
   const seen = known.get(key);
-  if (seen && seen.until > Date.now()) return seen.yes;
+  if (seen && seen.until > Date.now()) return seen.names;
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new CourierError("Shiprocket was too slow", false)), ANSWER_MS);
   });
   try {
-    const yes = (await Promise.race([desk.quotes(from, to, USUAL_PARCEL), late])).length > 0;
+    const names = (await Promise.race([desk.quotes(from, to, USUAL_PARCEL), late])).map((q) => q.name);
     if (known.size >= SERVED_MAX) known.clear();
-    known.set(key, { yes, until: Date.now() + SERVED_MS });
-    return yes;
+    known.set(key, { names, until: Date.now() + SERVED_MS });
+    return names;
   } catch (err) {
     if (!(err instanceof CourierError)) throw err;
-    return err.sure ? false : null;
+    return err.sure ? [] : null;
   } finally {
     clearTimeout(timer);
   }
@@ -109,8 +116,8 @@ export async function undeliverable(
   const couriers = desk !== null && rules.couriers && partners !== "groceryPartners";
   if (couriers) {
     if (!to?.pincode) return null;
-    const serves = shop.pincode ? await courierServes(desk, shop.pincode, to.pincode) : false;
-    if (serves) return null;
+    const serves = shop.pincode ? await courierServes(desk, shop.pincode, to.pincode) : [];
+    if (serves?.some((name) => !isPaused(rules, name, to))) return null;
     if (serves === null) return `We couldn't check delivery to this address. Try again in a minute${shop.pickup ? ", or choose pickup" : ""}.`;
   }
   const here = rules[partners] || couriers;

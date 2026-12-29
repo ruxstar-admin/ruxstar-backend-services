@@ -1,3 +1,4 @@
+import { deliveryRatingFields } from "../delivery/feedback.js";
 import { Type, type Static, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Strict } from "../../contracts/common.js";
 import { AppliedCoupon, Offer } from "../coupons/contracts.js";
@@ -343,6 +344,7 @@ export const ShopOrder = Strict({
     Strict({ ...deliveryCore, dropCode: Nullable(Type.String({ description: "Give it to the rider at the door; null once delivered or cancelled" })) }),
     { description: "Null while the shop delivers it itself" },
   ),
+  ...deliveryRatingFields,
   canCancel: Type.Boolean({ description: "Unpaid, or paid and not packed yet: a full refund" }),
   canReturn: Type.Boolean({ description: "Delivered, the shop takes returns and the window is open" }),
   reviewable: Type.Array(

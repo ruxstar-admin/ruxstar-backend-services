@@ -10,7 +10,7 @@ import { itemsText, moveShopOrder, orderLink } from "../shop/orders.js";
 import { eventOf, moduleOfDoc, riderHeldOf, sourceTypeOf, vendorLeftOf } from "../shop/rules.js";
 import { assignShopTrip } from "../shop/trips.js";
 import { rankCouriers, RANKING_VERSION, type RankedCourier } from "./rank.js";
-import { deliveryRules } from "./rates.js";
+import { deliveryRules, isPaused } from "./rates.js";
 import { courierBusy, OPEN_TRIP, tripActive } from "./stop.js";
 import { assignTrip, riderProfile, tellShop } from "./trips.js";
 
@@ -160,21 +160,24 @@ const pickupName = (shop: BusinessDoc, line: string) => {
 export async function courierOffers(app: FastifyInstance, db: Database, order: Order, parcel = order.o.parcel): Promise<{ ranked: RankedCourier[]; left: number } | string> {
   const desk = app.couriers;
   if (order.kind === "grocery") return "Groceries don't go by courier.";
-  if (!desk || !(await deliveryRules(db)).couriers) return "Couriers are switched off.";
+  const rules = await deliveryRules(db);
+  if (!desk || !rules.couriers) return "Couriers are switched off.";
   const { o } = order;
   if (!parcel) return "The parcel's weight and size are missing.";
   const shop = await db.businesses.findOne({ _id: shopIdOf(order) });
   const to = o.address?.pincode;
   if (!shop?.location?.pincode) return "The shop's address has no PIN code.";
   if (!to) return "The customer's address has no PIN code.";
-  let ranked;
+  let quotes;
   try {
-    ranked = rankCouriers(await desk.quotes(shop.location.pincode, to, parcel));
+    quotes = await desk.quotes(shop.location.pincode, to, parcel);
   } catch (err) {
     if (!(err instanceof CourierError)) throw err;
     return "Shiprocket didn't give prices.";
   }
-  return ranked.length ? { ranked, left: leftOf(order) } : "No courier serves this address.";
+  const ranked = rankCouriers(quotes.filter((q) => !isPaused(rules, q.name, o.address)));
+  if (ranked.length) return { ranked, left: leftOf(order) };
+  return quotes.length ? "Every courier that serves this address is paused." : "No courier serves this address.";
 }
 
 /** Picks the best courier the shop's share covers and books it. Answers with why not, when nothing was booked. */

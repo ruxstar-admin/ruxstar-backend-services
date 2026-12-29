@@ -232,6 +232,15 @@ export const GigsRules = Strict(
   { description: "The freelancers (gigs) module only" },
 );
 
+/** A word in the name matches every service of a courier: "Delhivery" stops Surface and Air. */
+const PausedCouriers = Type.Array(
+  Strict({
+    courier: Type.String({ minLength: 3, maxLength: 60 }),
+    area: Type.Union([Type.String({ minLength: 2, maxLength: 60 }), Type.Null()], { description: "A city or 6-digit pincode; null for everywhere" }),
+  }),
+  { maxItems: 100, description: "Delivery only. Replaces the list: couriers that get no new parcels. Parcels they have go on" },
+);
+
 export const ModuleSettings = Strict({
   module: ModuleName,
   live: Type.Boolean(),
@@ -257,6 +266,7 @@ export const ModuleSettings = Strict({
         offerMinutes: Type.Integer({ minimum: 1, description: "A Ruxstar partner offer nobody accepts is cancelled after this" }),
         areas: Type.Array(Type.String(), { description: "Cities (lower case) and pincodes Ruxstar delivers in" }),
         couriers: Type.Boolean({ description: "Shops on Automatic may be sent couriers, paid from Ruxstar's Shiprocket wallet and taken from the shop's share" }),
+        pausedCouriers: Type.Optional(PausedCouriers),
         couriersReady: Type.Boolean({ description: "The server has a Shiprocket login, so couriers can be switched on" }),
       },
       { description: "The delivery module only" },
@@ -311,6 +321,7 @@ export const ModuleSettingsPatch = Strict(
     ),
     offerMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 120 })),
     couriers: Type.Optional(Type.Boolean({ description: "Delivery only. Off stops new courier bookings; those made go on" })),
+    pausedCouriers: Type.Optional(PausedCouriers),
     areas: Type.Optional(
       Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: 500, description: "Delivery only. Replaces the list: cities or 6-digit pincodes. Empty stops Ruxstar delivery everywhere" }),
     ),

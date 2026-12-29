@@ -39,6 +39,7 @@ import payouts from "./payouts.js";
 import peopleReports from "./people-reports.js";
 import { notifyAreaOpened } from "../notifications/notify.js";
 import deliveries from "./deliveries.js";
+import deliveryReport from "./delivery-report.js";
 import refunds from "./refunds.js";
 import reports from "./reports.js";
 import reviewReports from "./review-reports.js";
@@ -74,6 +75,7 @@ const view = (doc: ModuleSettingsDoc, couriersReady: boolean): ModuleSettings =>
           offerMinutes: doc.offerMinutes ?? DEFAULT_OFFER_MINUTES,
           areas: doc.areas ?? DEFAULT_AREAS,
           couriers: Boolean(doc.couriers),
+          pausedCouriers: doc.pausedCouriers ?? [],
           couriersReady,
         }
       : null,
@@ -103,6 +105,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(payouts);
   await app.register(refunds);
   await app.register(deliveries);
+  await app.register(deliveryReport);
   await app.register(coupons);
   await app.register(users);
   await app.register(staff);
@@ -176,7 +179,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (changes.gstinRequired !== undefined && !BUSINESS_MODULES.includes(module)) {
           throw new AppError("VALIDATION_FAILED", "GSTIN is set on business modules.", [{ path: "body/gstinRequired", message: "Business modules only" }]);
         }
-        const deliveryField = (["riderRate", "shopFeeMax", "offerMinutes", "areas", "couriers"] as const).find((k) => changes[k] !== undefined);
+        const deliveryField = (["riderRate", "shopFeeMax", "offerMinutes", "areas", "couriers", "pausedCouriers"] as const).find((k) => changes[k] !== undefined);
         if (deliveryField && module !== "delivery") {
           throw new AppError("VALIDATION_FAILED", "Delivery rates are set on the delivery module.", [
             { path: `body/${deliveryField}`, message: "Delivery only" },
@@ -266,8 +269,13 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         const areas = rest.areas && [...new Set(rest.areas.map((a) => a.trim().toLowerCase()).filter(Boolean))];
         const badPin = areas?.find((a) => /^\d/.test(a) && !/^[1-9]\d{5}$/.test(a));
         if (badPin) throw new AppError("VALIDATION_FAILED", `${badPin} isn't a 6-digit pincode.`, [{ path: "body/areas", message: "Check the pincode" }]);
+        const pausedCouriers = rest.pausedCouriers?.map((p) => ({ courier: p.courier.trim(), area: p.area?.trim().toLowerCase() || null }));
+        if (pausedCouriers?.some((p) => p.courier.length < 3)) throw new AppError("VALIDATION_FAILED", "Give the courier's name.", [{ path: "body/pausedCouriers", message: "At least 3 letters" }]);
+        const badArea = pausedCouriers?.find((p) => p.area && /^\d/.test(p.area) && !/^[1-9]\d{5}$/.test(p.area))?.area;
+        if (badArea) throw new AppError("VALIDATION_FAILED", `${badArea} isn't a 6-digit pincode.`, [{ path: "body/pausedCouriers", message: "Check the pincode" }]);
         const next = {
           ...rest,
+          ...(pausedCouriers ? { pausedCouriers } : {}),
           ...(areas ? { areas } : {}),
           ...(hallsRules ? { hallsRules } : {}),
           ...(apptKey && apptRules ? { [apptKey]: apptRules } : {}),

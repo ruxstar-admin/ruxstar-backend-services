@@ -1,3 +1,4 @@
+import { DeliveryRatingBody, rateDelivery } from "../delivery/feedback.js";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyRequest } from "fastify";
 import { ObjectId, type Filter, type WithId } from "mongodb";
@@ -327,6 +328,27 @@ export function shopRoutes(module: ShopModule, options: ShopRoutesOptions = {}):
         if (o.status !== "awaiting_payment") throw new AppError("ORDER_STATE", o.status === "cancelled" ? "This order was cancelled." : "This order is paid.");
         assertNotPending(o.payment);
         return ok(request, { checkoutUrl: shopCheckoutUrl(app, request, o, back) });
+      },
+    );
+
+    app.put(
+      "/orders/:id/delivery-rating",
+      {
+        preHandler: requireAuth,
+        config: { rateLimit: { max: 30, timeWindow: 60 * 60_000 } },
+        schema: {
+          tags,
+          summary: t("Rate how an order was delivered, or change it"),
+          description: "Apart from product reviews: for 30 days after delivery. Only you and the Ruxstar team see it.",
+          params: IdParams,
+          body: DeliveryRatingBody,
+          response: { 200: ShopOrderOne, ...Errors },
+          security,
+        },
+      },
+      async (request) => {
+        const me = request.auth!.userId;
+        return ok(request, await one(await rateDelivery(db(), "shop", await mine(me, request.params.id), me, request.body)));
       },
     );
 

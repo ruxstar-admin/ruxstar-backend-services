@@ -1,3 +1,4 @@
+import { DeliveryRatingBody, rateDelivery } from "../delivery/feedback.js";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ObjectId } from "mongodb";
 import type { CourierDesk } from "../../adapters/couriers.js";
@@ -384,6 +385,28 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const order = await syncPayment(app, db(), await mine(request.auth!.userId, request.params.id));
       return ok(request, orderView(await applyDue(app, db(), order), photoLinks(app, request)));
+    },
+  );
+
+  app.put(
+    "/orders/:id/delivery-rating",
+    {
+      preHandler: requireAuth,
+      config: { rateLimit: { max: 30, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["pod"],
+        summary: "Rate how an order was delivered, or change it",
+        description: "Apart from the shop's review: for 30 days after delivery. Only you and the Ruxstar team see it.",
+        params: OrderParams,
+        body: DeliveryRatingBody,
+        response: { 200: OrderOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const me = request.auth!.userId;
+      const order = await applyDue(app, db(), await mine(me, request.params.id));
+      return ok(request, orderView(await rateDelivery(db(), "print", order, me, request.body), photoLinks(app, request)));
     },
   );
 

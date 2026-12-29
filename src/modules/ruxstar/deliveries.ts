@@ -5,7 +5,7 @@ import { DateTime, Envelope, Errors, ListEnvelope, ObjectIdString, Strict } from
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { DeliveryJobDoc, OrderCourier, PodOrderDoc, ShopOrderDoc } from "../../platform/db.js";
+import type { CourierClaim, DeliveryJobDoc, OrderCourier, PodOrderDoc, ShopOrderDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -66,6 +66,19 @@ const rowFields = {
   hasParcel: Type.Optional(Type.Boolean({ description: "The parcel's weight and size are known" })),
   handler: Nullable(Strict({ id: ObjectIdString, name: Type.String(), at: DateTime }), { description: "Who on the Ruxstar team is looking after it" }),
 };
+const ClaimKind = Type.Union([Type.Literal("lost"), Type.Literal("damaged")]);
+const Claim = Strict({
+  id: ObjectIdString,
+  kind: ClaimKind,
+  courier: Type.String(),
+  reference: Type.String({ description: "The tracking (AWB) number" }),
+  note: Type.String(),
+  status: Type.Union([Type.Literal("open"), Type.Literal("paid"), Type.Literal("refused")]),
+  at: DateTime,
+  by: Type.String(),
+  amount: Nullable(Type.Integer({ description: "Paise the courier paid" })),
+  closed: Nullable(Strict({ at: DateTime, by: Type.String(), note: Type.String() })),
+});
 const Row = Strict(rowFields);
 const Detail = Strict({
   ...rowFields,
@@ -81,6 +94,9 @@ const Detail = Strict({
     }),
   ),
   options: DeliveryOptions.properties.data,
+  rating: Type.Optional(Nullable(Strict({ stars: Type.Integer(), text: Nullable(Type.String()) }), { description: "The customer's rating of the delivery" })),
+  claims: Type.Optional(Type.Array(Claim, { description: "What the courier was asked to pay for, newest first" })),
+  canClaim: Type.Optional(Type.Boolean({ description: "A courier had this parcel" })),
 });
 const Params = Strict({ kind: Kind, id: ObjectIdString });
 const Offers = Strict({
@@ -115,6 +131,13 @@ const Charge = Strict({
   noProof: Type.Optional(Type.Boolean({ description: "Delivered, but the courier has shown no photo or code for it" })),
   at: DateTime,
 });
+
+/** The courier that has the parcel, or had it last. */
+const courierOf = ({ o }: { o: PodOrderDoc | ShopOrderDoc }) => {
+  if (o.courier) return { name: o.courier.name, reference: o.courier.reference };
+  const s = o.shipment;
+  return s?.awb && !["booking", "cancelled", "failed"].includes(s.state) ? { name: s.options[s.at]!.name, reference: s.awb } : null;
+};
 
 type Order = { kind: "print"; o: PodOrderDoc } | { kind: "shop" | "grocery"; o: ShopOrderDoc };
 
@@ -222,7 +245,11 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
     const s = order.o.shipment;
     const attempt = failed ? { canRetry: failed.attempt < MAX_ATTEMPTS } : null;
     const proof = s?.state === "delivered" && s.proof !== undefined ? (s.proof ?? { how: "none" as const, url: null }) : null;
-    return { ...row!, trips: jobs.map((j) => tripView(j, names)), partnerTriesLeft: left, next, attempt, proof, options: { ...options, partner } };
+    return { ...row!, trips: jobs.map((j) => tripView(j, names)), partnerTriesLeft: left, next, attempt, proof, options: { ...options, partner },
+      rating: order.o.deliveryRating ? { stars: order.o.deliveryRating.stars, text: order.o.deliveryRating.text } : null,
+      claims: (order.o.courierClaims ?? []).map((c) => ({ ...c, id: c.id.toHexString(), at: c.at.toISOString(), closed: c.closed ? { ...c.closed, at: c.closed.at.toISOString() } : null })).reverse(),
+      canClaim: !!courierOf(order),
+    };
   }
 
   /** Tells the shop, and the customer when `customer` is given. */
@@ -689,6 +716,97 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const reason = request.body.reason.trim();
       await move(order, "back", request, "delivery.courier_back", { courier: null }, ["Delivery is being arranged again", "The courier couldn't deliver it. You pay nothing more."], `${courier.name} ${courier.reference}: ${reason}`);
       await tell(order, request.auth!.userId, [`Courier stopped: #${order.o.orderNo}`, `Ruxstar took it back from ${courier.name}: ${reason}`]);
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  const nameOf = async (id: ObjectId) => {
+    const user = await db().users.findOne({ _id: id }, { projection: { name: 1, username: 1 } });
+    return user?.name || (user?.username ? `@${user.username}` : "Someone");
+  };
+
+  /** Changes an order's claims and records it, together. False when the order moved on meanwhile. */
+  const saveClaim = (order: Order, filter: Record<string, unknown>, update: Record<string, unknown>, action: string, change: { from: string | null; to: string }, request: Parameters<typeof actorOf>[0]) =>
+    db().transaction(async (session) => {
+      const where = { _id: order.o._id, ...filter } as never;
+      const res = order.kind === "print" ? await db().podOrders.updateOne(where, update as never, { session }) : await db().shopOrders.updateOne(where, update as never, { session });
+      if (!res.matchedCount) return false;
+      await writeAudit(
+        db(),
+        {
+          actor: actorOf(request),
+          scope: { module: "delivery", businessId: order.kind === "print" ? order.o.shopId : order.o.businessId },
+          action,
+          target: { type: order.kind === "print" ? "pod_order" : "shop_order", id: order.o._id },
+          diff: { claim: change },
+          ip: request.ip,
+        },
+        session,
+      );
+      return true;
+    });
+
+  app.post(
+    "/deliveries/:kind/:id/claims",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Record a claim against the courier for a lost or damaged parcel",
+        description: "A record only: nothing is sent to the courier or paid, and the customer's own report and refund never wait for it. One open claim of each kind. Audited.",
+        params: Params,
+        body: Strict({ kind: ClaimKind, note: Type.String({ minLength: 5, maxLength: 500, description: "What happened, and the evidence" }) }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      const order = await load(kind, id);
+      const courier = courierOf(order);
+      if (!courier) throw new AppError("ORDER_STATE", "No courier had this parcel.");
+      const claim: CourierClaim = {
+        id: new ObjectId(), kind: request.body.kind, courier: courier.name, reference: courier.reference, note: request.body.note.trim(), status: "open", at: new Date(), by: await nameOf(request.auth!.userId), amount: null, closed: null,
+      };
+      const done = await saveClaim(order, { courierClaims: { $not: { $elemMatch: { kind: claim.kind, status: "open" } } } }, { $push: { courierClaims: claim } }, "delivery.claim", { from: null, to: `${claim.kind}: ${courier.name} ${courier.reference}` }, request);
+      if (!done) throw new AppError("ORDER_STATE", `A claim for a ${claim.kind} parcel is already open.`);
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/claims/:claimId/close",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Close a courier claim with what the courier answered",
+        description: "`paid` needs the amount. A record only. Audited.",
+        params: Strict({ ...Params.properties, claimId: ObjectIdString }),
+        body: Strict({
+          result: Type.Union([Type.Literal("paid"), Type.Literal("refused")]),
+          amount: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000_000, description: "Paise" })),
+          note: Type.String({ minLength: 5, maxLength: 500 }),
+        }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id, claimId } = request.params;
+      const { result, amount } = request.body;
+      if (result === "paid" && !amount) throw new AppError("VALIDATION_FAILED", "Give the amount the courier paid.", [{ path: "body/amount", message: "Needed" }]);
+      const order = await load(kind, id);
+      const closed = { at: new Date(), by: await nameOf(request.auth!.userId), note: request.body.note.trim() };
+      const done = await saveClaim(
+        order,
+        { courierClaims: { $elemMatch: { id: new ObjectId(claimId), status: "open" } } },
+        { $set: { "courierClaims.$.status": result, "courierClaims.$.amount": result === "paid" ? amount : null, "courierClaims.$.closed": closed } },
+        "delivery.claim_closed",
+        { from: "open", to: result === "paid" ? `paid ${amount} paise` : result },
+        request,
+      );
+      if (!done) throw new AppError("ORDER_STATE", "This claim is closed already.");
       return ok(request, await detail(await load(kind, id)));
     },
   );

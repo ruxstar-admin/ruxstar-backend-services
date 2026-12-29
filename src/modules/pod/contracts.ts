@@ -1,3 +1,4 @@
+import { deliveryRatingFields } from "../delivery/feedback.js";
 import { Type, type Static, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Strict } from "../../contracts/common.js";
 import { AppliedCoupon, Offer } from "../coupons/contracts.js";
@@ -392,6 +393,7 @@ export const Order = Strict({
     }),
     { description: "Null while the shop delivers it itself" },
   ),
+  ...deliveryRatingFields,
 });
 export type Order = Static<typeof Order>;
 export const OrderOne = Envelope(Order);

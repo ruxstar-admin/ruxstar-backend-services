@@ -52,7 +52,7 @@ describe("automatic delivery", () => {
     );
     await stack.db.moduleSettings.updateOne(
       { module: "delivery" },
-      { $set: { live: true, couriers: true }, $unset: { riderRate: "", shopFeeMax: "", offerMinutes: "", areas: "", payoutFee: "", minPayout: "" } },
+      { $set: { live: true, couriers: true }, $unset: { riderRate: "", shopFeeMax: "", offerMinutes: "", areas: "", payoutFee: "", minPayout: "", pausedCouriers: "" } },
     );
     forgetModuleState();
     await stack.db.shopOrders.deleteMany({});
@@ -60,7 +60,7 @@ describe("automatic delivery", () => {
     Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), asked: 0, noPrices: null, assigns: 0, cancelled: [], status: null, due: null, failed: null, proof: null, answers: [], charged: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
   });
 
-  const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, token: string, payload?: object) =>
+  const call = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, token: string, payload?: object) =>
     stack.app.inject({
       method,
       url: `/v1${url}`,
@@ -582,6 +582,98 @@ describe("automatic delivery", () => {
     expect(await doc(second.id)).toMatchObject({ status: "ready", shipment: { state: "failed" } });
     expect(await taken(owner)).toBe(6000);
     await balanced();
+  }, 120_000);
+
+  it("sends a paused courier nothing new, while its parcels go on", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const first = await paid(customer, shopId, FAR);
+    await makeReady(owner, first.id);
+    const { awb, options, at } = (await doc(first.id)).shipment!;
+    expect(options[at]!.name).toBe("Courier 1");
+    const save = (pausedCouriers: object[], token = admin.token) => call("PATCH", "/ruxstar/modules/delivery", token, { pausedCouriers });
+    expect((await save([{ courier: "Courier 1", area: null }], owner.token)).json().error.code).toBe("FORBIDDEN");
+    expect((await save([{ courier: "Courier 1", area: "4110" }])).json().error.code).toBe("VALIDATION_FAILED");
+    expect((await call("PATCH", "/ruxstar/modules/pod", admin.token, { pausedCouriers: [] })).json().error.code).toBe("VALIDATION_FAILED");
+    // Paused in Pune only.
+    const saved = await save([{ courier: " courier 1 ", area: "Pune" }]);
+    expect(saved.json().data.delivery.pausedCouriers).toEqual([{ courier: "courier 1", area: "pune" }]);
+    const second = await paid(customer, shopId, FAR);
+    await makeReady(owner, second.id);
+    expect((await doc(second.id)).courier!.name).toBe("Courier 2");
+    desk.status = 7;
+    await update(awb!);
+    expect((await doc(first.id)).status).toBe("delivered");
+    const shop = { name: "Rao", ownDelivery: false, pickup: true, pincode: "500081" };
+    const to = (pincode: string, city: string) => undeliverable(stack.db, shop, "shopPartners", { city, pincode }, couriers);
+    await save([{ courier: "courier", area: "pune" }]);
+    expect(await to("411002", "Pune")).toContain("can't deliver to this address");
+    expect(await to("560002", "Bengaluru")).toBeNull();
+    const third = await paid(customer, shopId, { ...FAR, city: "Bengaluru", pincode: "560001" });
+    await save([{ courier: "courier", area: "560001" }]);
+    expect((await makeReady(owner, third.id)).sending).toMatchObject({ state: "stuck", why: "Every courier that serves this address is paused." });
+    await save([]);
+    expect(await to("411002", "Pune")).toBeNull();
+    expect(await stack.db.auditLogs.countDocuments({ action: "module_settings.update", "diff.pausedCouriers": { $exists: true } })).toBeGreaterThanOrEqual(4);
+  }, 120_000);
+
+  it("keeps claims against a courier apart from the customer's case, one open of each kind", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const order = await paid(customer, shopId, FAR);
+    const path = `/ruxstar/deliveries/print/${order.id}/claims`;
+    const claim = (kind: string, token = admin.token) => call("POST", path, token, { kind, note: "The box was open at the door." });
+    expect((await claim("lost")).json().error.message).toBe("No courier had this parcel.");
+    await makeReady(owner, order.id);
+    const awb = (await doc(order.id)).shipment!.awb!;
+    expect((await claim("lost", owner.token)).json().error.code).toBe("FORBIDDEN");
+    const two = await Promise.all([claim("damaged"), claim("damaged")]);
+    expect(two.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await claim("lost")).json().data.claims).toMatchObject([{ kind: "lost", status: "open" }, { kind: "damaged", status: "open", courier: "Courier 1", reference: awb }]);
+    // The customer reports and is answered while the claim is open.
+    desk.status = 7;
+    await update(awb);
+    expect((await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.canReport).toBe(true);
+    const [lost, damaged] = (await call("GET", `/ruxstar/deliveries/print/${order.id}`, admin.token)).json().data.claims as { id: string }[];
+    const close = (id: string, body: object) => call("POST", `${path}/${id}/close`, admin.token, { note: "Their answer by email.", ...body });
+    expect((await close(damaged!.id, { result: "paid" })).json().error.code).toBe("VALIDATION_FAILED");
+    const entries = await stack.db.ledgerEntries.countDocuments({});
+    expect((await close(damaged!.id, { result: "paid", amount: 50_000 })).statusCode).toBe(200);
+    expect((await close(damaged!.id, { result: "refused" })).json().error.code).toBe("ORDER_STATE");
+    expect((await close(lost!.id, { result: "refused" })).json().data.claims).toMatchObject([{ kind: "lost", status: "refused", amount: null }, { kind: "damaged", status: "paid", amount: 50_000 }]);
+    expect(await stack.db.ledgerEntries.countDocuments({})).toBe(entries);
+    expect((await claim("damaged")).statusCode).toBe(200);
+  }, 120_000);
+
+  it("takes one delivery rating from the buyer, and reports each order once under who delivered it", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const [sent, own, waiting] = [await paid(customer, shopId, FAR), await paid(customer, shopId), await paid(customer, shopId)];
+    const rate = (id: string, stars: number, user = customer, text?: string) => call("PUT", `/pod/orders/${id}/delivery-rating`, user.token, { stars, ...(text ? { text } : {}) });
+    expect((await rate(sent.id, 5)).json().error.code).toBe("ORDER_STATE");
+    await makeReady(owner, sent.id);
+    desk.status = 7;
+    await update((await doc(sent.id)).shipment!.awb!);
+    expect((await rate(sent.id, 5, owner)).json().error.code).toBe("NOT_FOUND");
+    expect((await rate(sent.id, 6)).statusCode).toBe(400);
+    expect((await rate(sent.id, 2, customer, "Late")).json().data).toMatchObject({ deliveryRating: { stars: 2, text: "Late" }, rateDeliveryUntil: expect.any(String) });
+    expect((await rate(sent.id, 4)).json().data.deliveryRating).toEqual({ stars: 4, text: null });
+    // The shop doesn't see it.
+    expect((await call("GET", `/vendor/orders/${sent.id}`, owner.token)).json().data.deliveryRating).toBeUndefined();
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.ownDelivery": true } });
+    await makeReady(owner, own.id, null);
+    for (const status of ["out_for_delivery", "delivered"]) expect((await call("POST", `/vendor/orders/${own.id}/status`, owner.token, { status })).statusCode).toBe(200);
+    await makeReady(owner, waiting.id, null);
+
+    const report = (query = "", token = admin.token) => call("GET", `/ruxstar/delivery-report${query}`, token);
+    expect((await report("", owner.token)).json().error.code).toBe("FORBIDDEN");
+    const all = (await report()).json().data;
+    expect(all).toMatchObject({ days: 30, orders: 2, cities: ["hyderabad", "pune"], capped: false });
+    expect(all.lines.find((l: { way: string }) => l.way === "courier")).toMatchObject({ courier: "Courier 1", automatic: true, orders: 1, delivered: 1, moving: 0, other: 0, failures: 0, returns: 0, cost: 6000, stars: 4, ratings: 1, assignMinutes: 0 });
+    expect(all.lines.find((l: { way: string }) => l.way === "shop")).toMatchObject({ automatic: false, orders: 1, delivered: 1, cost: 0, stars: null, assignMinutes: null, deliveryMinutes: 0 });
+    expect((await report("?city=Pune")).json().data.lines).toHaveLength(1);
+    // The rating closes after 30 days; a pickup has no delivery to rate.
+    await stack.db.podOrders.updateOne({ _id: new ObjectId(sent.id) }, { $set: { deliveredAt: new Date(Date.now() - 31 * 86_400_000) } });
+    expect((await rate(sent.id, 1)).json().error.message).toBe("Ratings close 30 days after delivery.");
+    await stack.db.podOrders.updateOne({ _id: new ObjectId(own.id) }, { $set: { method: "pickup" } });
+    expect((await rate(own.id, 1)).json().error.code).toBe("ORDER_STATE");
   }, 120_000);
 
   it("refuses an address no courier goes to before anything is paid", async () => {

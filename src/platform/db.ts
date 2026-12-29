@@ -1305,6 +1305,8 @@ export interface ModuleSettingsDoc extends Stamped {
   areas?: string[];
   /** The delivery module only: shops on Automatic may be sent couriers, paid from Ruxstar's Shiprocket wallet. Missing is no. */
   couriers?: boolean;
+  /** The delivery module only: couriers that get no new parcels, by a word in their name, in one city or pincode or (null) everywhere. */
+  pausedCouriers?: { courier: string; area: string | null }[];
   /** The events module only. Missing: the defaults in the events module. */
   eventRules?: EventRules;
   /** The coaching module only. Missing: the defaults in the coaching module. */
@@ -1823,6 +1825,20 @@ export interface CourierChargeDoc {
   createdAt: Date;
 }
 
+export interface CourierClaim {
+  id: ObjectId;
+  kind: "lost" | "damaged";
+  courier: string;
+  reference: string;
+  note: string;
+  status: "open" | "paid" | "refused";
+  at: Date;
+  by: string;
+  /** Paise the courier paid Ruxstar, once `paid`. */
+  amount: number | null;
+  closed: { at: Date; by: string; note: string } | null;
+}
+
 /** Automatic delivery's part of an order. */
 export interface OrderSending {
   /** Grams, and centimetres, from the shop when it packed it. */
@@ -1831,6 +1847,10 @@ export interface OrderSending {
   shipment?: OrderShipment | null;
   /** Paise the courier cost so far, out of the shop's share. */
   courierCost?: number;
+  /** The customer's rating of the delivery itself, apart from reviews. */
+  deliveryRating?: { stars: number; text: string | null; at: Date } | null;
+  /** What Ruxstar asked courier companies to pay for, apart from the customer's own case. A record only; it moves no money. */
+  courierClaims?: CourierClaim[];
 }
 
 /** Who on the Ruxstar team is looking after an order's delivery. */

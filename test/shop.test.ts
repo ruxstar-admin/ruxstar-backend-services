@@ -599,6 +599,10 @@ describe("shop", () => {
     expect((await step("deliver", { code })).json().data.status).toBe("delivered");
     const done = await orderDoc(order.id);
     expect(done).toMatchObject({ status: "delivered", delivery: { status: "delivered" } });
+    expect((await call("GET", `/shop/orders/${order.id}`, customer.token)).json().data).toMatchObject({ deliveryRating: null, rateDeliveryUntil: expect.any(String) });
+    const rate = (token: string, stars: number) => call("PUT", `/shop/orders/${order.id}/delivery-rating`, token, { stars });
+    expect((await rate(owner.token, 5)).json().error.code).toBe("NOT_FOUND");
+    for (const stars of [5, 3]) expect((await rate(customer.token, stars)).json().data.deliveryRating).toEqual({ stars, text: null });
     expect(done.releaseAt).not.toBeNull();
     const riderLedger = await stack.db.ledgerEntries.find({ txnId: `rider_pay:${order.id}` }).toArray();
     expect(riderLedger.map((e) => [e.accountId, e.signedPaise]).sort()).toEqual([[`rider:${rider.userId.toHexString()}`, pay], [`vendor:${owner.userId.toHexString()}`, -pay]].sort());

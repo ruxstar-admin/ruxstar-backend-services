@@ -1,3 +1,4 @@
+import { deliveryRatingView } from "../delivery/feedback.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { ObjectId, type ClientSession } from "mongodb";
@@ -972,6 +973,7 @@ export const orderView = (doc: PodOrderDoc, links: PhotoLinks): Order => ({
   ...core(doc, links),
   price: customerPrice(doc.price),
   delivery: doc.delivery ? { ...deliveryCore(doc.delivery), dropCode: tripOpen(doc.delivery) ? doc.delivery.dropCode : null } : null,
+  ...deliveryRatingView(doc),
 });
 
 export const shopDeliveryView = (d: OrderDelivery | null | undefined) =>

@@ -1,3 +1,4 @@
+import { deliveryRatingView } from "../delivery/feedback.js";
 import type { ObjectId } from "mongodb";
 import type { BusinessDoc, BusinessLocation, Database, OrderDelivery, PostPhoto, ShopOrderDoc, ShopProductDoc } from "../../platform/db.js";
 import { appliedView } from "../coupons/coupons.js";
@@ -220,6 +221,7 @@ export async function orderViews(db: Database, docs: ShopOrderDoc[]): Promise<Sh
     return {
       ...core(o, shops.get(o.businessId.toHexString())),
       delivery: o.delivery ? { ...deliveryCore(o.delivery), dropCode: tripOpen(o.delivery) ? o.delivery.dropCode : null } : null,
+      ...deliveryRatingView(o),
       canCancel: !cancelProblem(o, "customer"),
       canReturn: !returnProblem(o),
       reviewable: per,
