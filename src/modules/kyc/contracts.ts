@@ -51,6 +51,8 @@ export const DeliveryPhotoKind = Type.Union([Type.Literal("licence"), Type.Liter
 
 export const DeliveryCase = Strict({
   ...Decision,
+  reference: Nullable(Type.String({ description: "The application's number, for example DP-1A2B3C4D. Null until it is started" })),
+  waitingFor: Nullable(Type.String({ description: "The city you asked to be told about when Ruxstar partners start there" })),
   identityVerified: Type.Boolean({ description: "Identity verification comes first; this track opens once it is approved" }),
   licence: Strict({ number: Nullable(Type.String()), photo: Type.Boolean({ description: "A photo was added" }) }),
   vehicle: Strict({ type: Nullable(VehicleType), number: Nullable(Type.String()), photo: Type.Boolean() }),
@@ -64,6 +66,14 @@ export const DeliveryBody = Strict(
     vehicleNumber: Type.Optional(Type.String({ minLength: 6, maxLength: 16, description: "The number plate; spaces and dashes are fine" })),
   },
   { minProperties: 1 },
+);
+export const DeliveryAreaBody = Strict({
+  city: Type.String({ minLength: 2, maxLength: 60 }),
+  pincode: Type.String({ pattern: "^[1-9][0-9]{5}$" }),
+  updates: Type.Optional(Type.Boolean({ description: "Tell me when partners start here. Ignored where they already deliver" })),
+});
+export const DeliveryAreaResult = Envelope(
+  Strict({ covered: Type.Boolean({ description: "Ruxstar partners deliver here" }), updates: Type.Boolean({ description: "You will be told when they start here" }) }),
 );
 export const DeliveryPhotoParams = Strict({ kind: DeliveryPhotoKind });
 
@@ -104,6 +114,7 @@ export const ReviewQuery = Strict({
 export const ReviewCase = Strict({
   id: ObjectIdString,
   track: ReviewTrack,
+  reference: Nullable(Type.String({ description: "A delivery application's number, as the applicant sees it" })),
   status: CaseStatus,
   rejections: Type.Integer(),
   user: Strict({

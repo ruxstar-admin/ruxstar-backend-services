@@ -9546,6 +9546,122 @@
         }
       }
     },
+    "/v1/kyc/delivery/area": {
+      "post": {
+        "summary": "Whether Ruxstar partners deliver in a city or pincode, and asking to be told when they start there",
+        "tags": [
+          "kyc"
+        ],
+        "description": "Works before identity is verified. Someone in an area that isn't covered can still apply, to deliver for a shop they work for.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "city",
+                  "pincode"
+                ],
+                "properties": {
+                  "city": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 60
+                  },
+                  "pincode": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{5}$"
+                  },
+                  "updates": {
+                    "type": "boolean",
+                    "description": "Tell me when partners start here. Ignored where they already deliver"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "covered",
+                        "updates"
+                      ],
+                      "properties": {
+                        "covered": {
+                          "type": "boolean",
+                          "description": "Ruxstar partners deliver here"
+                        },
+                        "updates": {
+                          "type": "boolean",
+                          "description": "You will be told when they start here"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kyc/delivery/": {
       "patch": {
         "summary": "Add your driving licence number and your vehicle",
@@ -9914,6 +10030,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -9990,6 +10108,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -10468,6 +10608,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -10544,6 +10686,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -10998,6 +11162,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -11074,6 +11240,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -11527,6 +11715,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -11603,6 +11793,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -12138,6 +12350,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -12214,6 +12428,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -12689,6 +12925,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -12765,6 +13003,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -13219,6 +13479,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -13295,6 +13557,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -13749,6 +14033,8 @@
                             "rejectionsLeft",
                             "submittedAt",
                             "decidedAt",
+                            "reference",
+                            "waitingFor",
                             "identityVerified",
                             "licence",
                             "vehicle"
@@ -13825,6 +14111,28 @@
                                 {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reference": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The application's number, for example DP-1A2B3C4D. Null until it is started"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "waitingFor": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "The city you asked to be told about when Ruxstar partners start there"
                                 },
                                 {
                                   "type": "null"
@@ -435889,6 +436197,7 @@
                         "required": [
                           "id",
                           "track",
+                          "reference",
                           "status",
                           "rejections",
                           "user",
@@ -435919,6 +436228,17 @@
                               }
                             ],
                             "description": "`base` is identity; `delivery` is a delivery partner's licence and vehicle"
+                          },
+                          "reference": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "A delivery application's number, as the applicant sees it"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "status": {
                             "anyOf": [
@@ -436337,6 +436657,7 @@
                       "required": [
                         "id",
                         "track",
+                        "reference",
                         "status",
                         "rejections",
                         "user",
@@ -436367,6 +436688,17 @@
                             }
                           ],
                           "description": "`base` is identity; `delivery` is a delivery partner's licence and vehicle"
+                        },
+                        "reference": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "A delivery application's number, as the applicant sees it"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "anyOf": [
@@ -436774,6 +437106,7 @@
                       "required": [
                         "id",
                         "track",
+                        "reference",
                         "status",
                         "rejections",
                         "user",
@@ -436804,6 +437137,17 @@
                             }
                           ],
                           "description": "`base` is identity; `delivery` is a delivery partner's licence and vehicle"
+                        },
+                        "reference": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "A delivery application's number, as the applicant sees it"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "anyOf": [
@@ -437233,6 +437577,7 @@
                       "required": [
                         "id",
                         "track",
+                        "reference",
                         "status",
                         "rejections",
                         "user",
@@ -437263,6 +437608,17 @@
                             }
                           ],
                           "description": "`base` is identity; `delivery` is a delivery partner's licence and vehicle"
+                        },
+                        "reference": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "A delivery application's number, as the applicant sees it"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "anyOf": [
@@ -437670,6 +438026,7 @@
                       "required": [
                         "id",
                         "track",
+                        "reference",
                         "status",
                         "rejections",
                         "user",
@@ -437700,6 +438057,17 @@
                             }
                           ],
                           "description": "`base` is identity; `delivery` is a delivery partner's licence and vehicle"
+                        },
+                        "reference": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "A delivery application's number, as the applicant sees it"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "anyOf": [

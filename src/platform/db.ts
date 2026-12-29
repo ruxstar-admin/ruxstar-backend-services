@@ -1813,6 +1813,14 @@ export interface DeliveryRouteDoc {
 }
 
 /** A delivery partner's working state; one per partner, made the first time they go online. */
+/** Someone who asked to be told when Ruxstar partners start delivering where they are. `_id` is the user. Removed once they are told. */
+export interface DeliveryWaitDoc {
+  _id: ObjectId;
+  city: string;
+  pincode: string;
+  at: Date;
+}
+
 export interface RiderStateDoc {
   _id: ObjectId;
   online: boolean;
@@ -4124,6 +4132,9 @@ export class Database {
   }
   get deliveryJobs() {
     return this.db.collection<DeliveryJobDoc>("delivery_jobs");
+  }
+  get deliveryWaits() {
+    return this.db.collection<DeliveryWaitDoc>("delivery_waits");
   }
   get riderStates() {
     return this.db.collection<RiderStateDoc>("rider_states");

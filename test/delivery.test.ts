@@ -220,6 +220,35 @@ describe("delivery", () => {
     expect(rider).toMatchObject({ name: "Suresh Rao", vehicle: { type: "bike", number: "TS09AB1234" }, online: false, partnerOffers: true, active: null });
   }, 60_000);
 
+  it("numbers an application, checks an area, and tells the people waiting once when partners start there", async () => {
+    const user = await person({ verified: true });
+    const mine = async () => (await call("GET", "/kyc", user.token)).json().data.delivery;
+    const area = (city: string, pincode: string, updates?: boolean) => call("POST", "/kyc/delivery/area", user.token, { city, pincode, ...(updates ? { updates } : {}) });
+    expect(await mine()).toMatchObject({ reference: null, waitingFor: null });
+
+    await call("PATCH", "/kyc/delivery", user.token, { licenceNumber: "TS09 20190001234" });
+    const { reference } = await mine();
+    expect(reference).toMatch(/^DP-[0-9A-F]{8}$/);
+    await call("PATCH", "/kyc/delivery", user.token, { vehicleType: "bike" });
+    expect(await mine()).toMatchObject({ reference, status: "in_progress", licence: { number: "TS0920190001234" }, vehicle: { type: "bike" } });
+
+    expect((await area("Hyderabad", "500081", true)).json().data).toEqual({ covered: true, updates: false });
+    expect((await area("Warangal", "506002")).json().data).toEqual({ covered: false, updates: false });
+    expect((await mine()).waitingFor).toBeNull();
+    expect((await area("Warangal", "506002", true)).json().data).toEqual({ covered: false, updates: true });
+    expect((await mine()).waitingFor).toBe("Warangal");
+    expect((await area("Warangal", "5060")).statusCode).toBe(400);
+
+    const open = (areas: string[]) => call("PATCH", "/ruxstar/modules/delivery", admin.token, { areas });
+    expect((await open(["Hyderabad", "Vijayawada"])).statusCode).toBe(200);
+    expect((await open(["Hyderabad", "Warangal"])).statusCode).toBe(200);
+    await expect.poll(() => sent(user, "delivery.updated")).toEqual(["Deliveries have started in Warangal"]);
+    await open(["Hyderabad"]);
+    await open(["Hyderabad", "Warangal"]);
+    expect((await mine()).waitingFor).toBeNull();
+    expect(await sent(user, "delivery.updated")).toHaveLength(1);
+  });
+
   it("lets Ruxstar ask for a GSTIN per category and cap what shops charge for delivery", async () => {
     const patch = (module: string, body: object) => call("PATCH", `/ruxstar/modules/${module}`, admin.token, body);
     expect((await patch("pod", { gstinRequired: true })).json().data.gstinRequired).toBe(true);

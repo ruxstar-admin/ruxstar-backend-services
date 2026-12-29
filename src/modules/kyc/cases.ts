@@ -54,10 +54,15 @@ export function baseView(doc: KycCaseDoc | null): BaseCase {
   };
 }
 
-export function deliveryView(doc: KycCaseDoc | null, identityVerified: boolean): DeliveryCase {
+/** The number a delivery applicant quotes. It comes from the case, so applying again keeps it. */
+export const referenceOf = (doc: Pick<KycCaseDoc, "_id">) => `DP-${doc._id.toHexString().slice(-8).toUpperCase()}`;
+
+export function deliveryView(doc: KycCaseDoc | null, identityVerified: boolean, waitingFor: string | null = null): DeliveryCase {
   const { licence, vehicle } = doc?.steps ?? {};
   return {
     ...decision(doc),
+    reference: doc ? referenceOf(doc) : null,
+    waitingFor,
     identityVerified,
     licence: { number: licence?.number ?? null, photo: !!licence?.photo },
     vehicle: { type: vehicle?.type ?? null, number: vehicle?.number ?? null, photo: !!vehicle?.photo },
@@ -65,8 +70,8 @@ export function deliveryView(doc: KycCaseDoc | null, identityVerified: boolean):
 }
 
 export async function overview(db: Database, userId: ObjectId) {
-  const [base, delivery] = await Promise.all([loadCase(db, userId, "base"), loadCase(db, userId, "delivery")]);
-  return { base: baseView(base), delivery: deliveryView(delivery, base?.status === "approved") };
+  const [base, delivery, wait] = await Promise.all([loadCase(db, userId, "base"), loadCase(db, userId, "delivery"), db.deliveryWaits.findOne({ _id: userId })]);
+  return { base: baseView(base), delivery: deliveryView(delivery, base?.status === "approved", wait?.city ?? null) };
 }
 
 /** The key of a delivery case's photo in the private bucket. A new photo gets a new key, so a review never sees a stale copy. */
@@ -114,6 +119,7 @@ export function reviewView(doc: KycCaseDoc, user: ReviewUser | undefined, links?
   return {
     id,
     track: doc.track === "delivery" ? "delivery" : "base",
+    reference: doc.track === "delivery" ? referenceOf(doc) : null,
     status: doc.status,
     rejections: doc.rejections,
     user: {

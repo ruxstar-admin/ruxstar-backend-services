@@ -8,7 +8,8 @@ import { ok } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { PRIVATE_PHOTO_MAX_BYTES, toPrivateJpeg } from "../../platform/private-photo.js";
 import { deliveryPhotoKey, loadCase, openCase, overview } from "./cases.js";
-import { DeliveryBody, DeliveryPhotoParams, LICENCE_PATTERN, OverviewResult, PLATE_PATTERN } from "./contracts.js";
+import { deliveryRules, inAreas } from "../delivery/rates.js";
+import { DeliveryAreaBody, DeliveryAreaResult, DeliveryBody, DeliveryPhotoParams, LICENCE_PATTERN, OverviewResult, PLATE_PATTERN } from "./contracts.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const limit = (perMinutes: number, max: number) => ({ rateLimit: { max, timeWindow: perMinutes * 60_000 } });
@@ -50,6 +51,30 @@ const deliveryKyc: FastifyPluginAsyncTypebox = async (app) => {
     );
     if (res.matchedCount === 0) throw new AppError("CONFLICT");
   };
+
+  app.post(
+    "/area",
+    {
+      preHandler: requireAuth,
+      config: limit(60, 30),
+      schema: {
+        tags: ["kyc"],
+        summary: "Whether Ruxstar partners deliver in a city or pincode, and asking to be told when they start there",
+        description: "Works before identity is verified. Someone in an area that isn't covered can still apply, to deliver for a shop they work for.",
+        body: DeliveryAreaBody,
+        response: { 200: DeliveryAreaResult, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const _id = request.auth!.userId;
+      const { city, pincode, updates } = request.body;
+      const covered = inAreas(await deliveryRules(db()), { city, pincode });
+      const wait = !covered && updates === true;
+      if (wait) await db().deliveryWaits.updateOne({ _id }, { $set: { city: city.trim(), pincode, at: new Date() } }, { upsert: true });
+      return ok(request, { covered, updates: wait });
+    },
+  );
 
   app.patch(
     "/",

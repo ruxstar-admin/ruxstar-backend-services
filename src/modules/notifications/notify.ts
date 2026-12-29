@@ -511,6 +511,30 @@ export async function notifyKycReopened(
   }
 }
 
+/** Tells everyone who asked that Ruxstar partners now deliver where they are, once each. */
+export async function notifyAreaOpened(db: Database, log: FastifyBaseLogger, areas: string[], actor: ObjectId): Promise<void> {
+  try {
+    const waits = await db.deliveryWaits.find({}).toArray();
+    for (const w of waits.filter((x) => areas.includes(x.pincode) || areas.includes(x.city.toLowerCase()))) {
+      // Whoever removes it tells them, so two saves at once can't send it twice.
+      if (!(await db.deliveryWaits.findOneAndDelete({ _id: w._id }))) continue;
+      await save(db, {
+        _id: new ObjectId(),
+        userId: w._id,
+        type: "delivery.updated",
+        actorId: actor,
+        title: clip(`Deliveries have started in ${w.city}`, 60),
+        body: "Finish your delivery partner application to start getting offers.",
+        link: { screen: "verification", id: "delivery" },
+        readAt: null,
+        createdAt: new Date(),
+      });
+    }
+  } catch (err) {
+    log.warn({ err: (err as Error).message, type: "delivery" }, "Notification not saved");
+  }
+}
+
 /** Tells a user their verification was decided. Logged, never thrown: the decision is already saved. */
 export async function notifyKycDecision(
   db: Database,

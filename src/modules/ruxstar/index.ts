@@ -37,6 +37,7 @@ import shareRules from "./share-rules.js";
 import orderProblems from "./order-problems.js";
 import payouts from "./payouts.js";
 import peopleReports from "./people-reports.js";
+import { notifyAreaOpened } from "../notifications/notify.js";
 import deliveries from "./deliveries.js";
 import refunds from "./refunds.js";
 import reports from "./reports.js";
@@ -295,6 +296,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
 
       if (changed.length) {
         forgetModuleState(module);
+        if (changed.includes("areas")) void notifyAreaOpened(db, app.log, updated.areas ?? [], request.auth!.userId);
         app.events.emit("module.settings.changed", { module, changes: changed, by: actor.id?.toHexString() ?? "system" });
       }
       return ok(request, view(updated));
