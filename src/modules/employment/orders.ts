@@ -26,7 +26,7 @@ import { applyDue, dueApplied, refundPart } from "../pod/order-rules.js";
 import { fileLink, filesGone, moveOrder, photoLinks, shopCanMove, shopOrderView, signingKey, type PhotoLinks } from "../pod/orders.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
 import { riderHasIt } from "../delivery/stop.js";
-import { assignTrip, cancelTrip, deliveryOptions } from "../delivery/trips.js";
+import { assignTrip, cancelTrip, deliveryOptions, offerWhenReady } from "../delivery/trips.js";
 import { WorkParams } from "../team/contracts.js";
 import { teamAccess } from "../team/team.js";
 
@@ -129,7 +129,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       if (status === "rejected" && !reason?.trim()) {
         throw new AppError("VALIDATION_FAILED", "Tell the customer why.", [{ path: "body/reason", message: "Tell the customer why." }]);
       }
-      const moved = await moveOrder(app, db(), doc, status, { kind: "vendor", actor: actorOf(request), ip: request.ip }, { reason: reason?.trim() ?? null });
+      const by = { actor: actorOf(request), ip: request.ip };
+      const moved = await offerWhenReady(app, db(), await moveOrder(app, db(), doc, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), by);
       await notifyTeamMove(db(), app.log, { owner: moved.vendorId, member: request.auth!.userId, orderId: moved._id, orderNo: moved.orderNo, status });
       return ok(request, teamOrderView(moved, photoLinks(app, request), place));
     },

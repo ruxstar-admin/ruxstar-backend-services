@@ -9,12 +9,11 @@ import { notifyOrder, notifyRider } from "../notifications/notify.js";
 import { HOLD_MS, moveOrder, riderHeld, riderPayLedger, rupees, shopShareLeft } from "../pod/orders.js";
 import { shopDelivered, shopPickedUp, shopTripBack, sweepShopOffers, tellStore } from "../shop/trips.js";
 import type { Job } from "./contracts.js";
+import { firstRiders, myTurn, openOffers, tellFirst } from "./offers.js";
 import { AREA_REASON, deliveryRules, inAreas, rateFor, roadKm, type DeliveryRules } from "./rates.js";
 import { OPEN_TRIP, tripActive } from "./stop.js";
 
 const MAX_CODE_TRIES = 5;
-/** Partner offers go to at most this many riders at once. */
-export const OFFER_FANOUT = 100;
 
 type Rider = NonNullable<OrderDelivery["rider"]>;
 type By = { actor: AuditLogDoc["actor"]; ip: string | null; /** Set when the Ruxstar team does it. */ staffReason?: string };
@@ -177,6 +176,7 @@ export async function assignTrip(
     pay,
     dropCode: dropCode(),
     proof: null,
+    ...(choice.carrier === "partner" ? await firstRiders(db, city, location?.point ?? null, order.vendorId, now) : {}),
     passedBy: [],
     codeTries: 0,
     cancel: null,
@@ -228,15 +228,7 @@ export async function assignTrip(
       body: `Order #${order.orderNo} to ${order.address.city}. Accept it in the Ruxstar Delivery app.`,
     });
   } else {
-    const riders = await db.riderStates.find({ online: true, city }, { projection: { _id: 1 } }).limit(OFFER_FANOUT).toArray();
-    await notifyRider(db, app.log, {
-      to: riders.map((r) => r._id).filter((id) => !id.equals(order.vendorId)),
-      actor,
-      type: "delivery.offer",
-      jobId: job._id,
-      title: `New delivery: ${rupees(pay)}`,
-      body: `${shop.name} to ${order.address.city}${distanceKm ? `, about ${distanceKm} km` : ""}. First to accept gets it.`,
-    });
+    await tellFirst(app, db, job);
   }
   return updated;
 }
@@ -263,6 +255,22 @@ export async function endBeforePickup(
   };
   if (extra.session) await run(extra.session);
   else await db.transaction(run);
+}
+
+/**
+ * A shop that doesn't deliver itself relies on Ruxstar partners, so marking its order ready offers it to them at once. Others pick who
+ * delivers. When it can't be offered the order just stays ready, with the reason shown to the shop and the Ruxstar team.
+ */
+export async function offerWhenReady(app: FastifyInstance, db: Database, order: PodOrderDoc, by: By): Promise<PodOrderDoc> {
+  if (order.status !== "ready" || order.method === "pickup") return order;
+  const shop = await db.businesses.findOne({ _id: order.shopId }, { projection: { "pod.ownDelivery": 1 } });
+  if (shop?.pod?.ownDelivery !== false) return order;
+  try {
+    return await assignTrip(app, db, order, { carrier: "partner" }, by);
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message, order: order._id.toHexString() }, "Ready order not offered to partners");
+    return order;
+  }
 }
 
 /** The shop takes the delivery back before it is picked up. */
@@ -388,7 +396,7 @@ export async function offersFor(db: Database, riderId: ObjectId, now = new Date(
   const kinds = rules.partners && stores ? {} : rules.partners ? { orderType: { $exists: false } } : { orderType: "shop_order" as const };
   const partner =
     state?.online && state.city && (rules.partners || stores)
-      ? { carrier: "partner" as const, status: "offered" as const, city: state.city, offerUntil: { $gt: now }, passedBy: { $ne: riderId }, ...kinds }
+      ? { carrier: "partner" as const, status: "offered" as const, city: state.city, offerUntil: { $gt: now }, passedBy: { $ne: riderId }, ...kinds, ...myTurn(riderId, now) }
       : null;
   const team = { carrier: "team" as const, status: "offered" as const, riderId };
   return db.deliveryJobs
@@ -428,7 +436,7 @@ export async function acceptJob(app: FastifyInstance, db: Database, job: Deliver
   const filter =
     job.carrier === "team"
       ? { _id: job._id, status: "offered" as const, riderId }
-      : { _id: job._id, status: "offered" as const, carrier: "partner" as const, offerUntil: { $gt: now }, passedBy: { $ne: riderId } };
+      : { _id: job._id, status: "offered" as const, carrier: "partner" as const, offerUntil: { $gt: now }, passedBy: { $ne: riderId }, ...myTurn(riderId, now) };
   let accepted: DeliveryJobDoc | null;
   try {
     accepted = await db.transaction(async (session) => {
@@ -457,7 +465,12 @@ export async function acceptJob(app: FastifyInstance, db: Database, job: Deliver
 export async function passJob(app: FastifyInstance, db: Database, job: DeliveryJobDoc, riderId: ObjectId): Promise<DeliveryJobDoc> {
   if (job.status !== "offered") throw new AppError("JOB_TAKEN");
   if (job.carrier === "partner") {
-    await db.deliveryJobs.updateOne({ _id: job._id }, { $addToSet: { passedBy: riderId } });
+    const after = await db.deliveryJobs.findOneAndUpdate({ _id: job._id }, { $addToSet: { passedBy: riderId } }, { returnDocument: "after" });
+    // Nobody near wants it, so the rest needn't wait.
+    if (after?.openAt && after.first?.every((id) => after.passedBy.some((p) => p.equals(id)))) {
+      await db.deliveryJobs.updateOne({ _id: job._id, openAt: { $exists: true } }, { $set: { openAt: new Date() } });
+      await openOffers(app, db, job.city);
+    }
     return (await db.deliveryJobs.findOne({ _id: job._id }))!;
   }
   const at = new Date();
@@ -614,6 +627,7 @@ export async function sweepOffers(app: FastifyInstance, db: Database, now = new 
       app.log.error({ err: (err as Error).message, order: order._id.toHexString() }, "Offer expiry failed; it is retried on the next run");
     }
   }
+  await openOffers(app, db, undefined, now);
   const shops = await sweepShopOffers(app, db, now);
   return { checked: due.length + shops.checked, expired: expired + shops.expired };
 }

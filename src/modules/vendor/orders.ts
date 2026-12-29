@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ObjectId, type Filter } from "mongodb";
-import { Errors } from "../../contracts/common.js";
+import { Type } from "typebox";
+import { DateTime, Errors, ListEnvelope, ObjectIdString, Strict } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { PodOrderDoc, PodOrderStatus } from "../../platform/db.js";
@@ -22,7 +23,8 @@ import { applyDue, dueApplied, refundPart } from "../pod/order-rules.js";
 import { fileLink, filesGone, moveOrder, photoLinks, shopCanMove, shopOrderView, signingKey } from "../pod/orders.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
 import { riderHasIt } from "../delivery/stop.js";
-import { assignTrip, cancelTrip, deliveryOptions } from "../delivery/trips.js";
+import { assignTrip, cancelTrip, deliveryOptions, offerWhenReady } from "../delivery/trips.js";
+import { moduleOfDoc } from "../shop/rules.js";
 import { requireVendor } from "./businesses.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -32,6 +34,14 @@ const VIEWS: Record<"new" | "active" | "past", PodOrderStatus[]> = {
   active: ["accepted", "printing", "ready", "out_for_delivery"],
   past: ["delivered", "rejected", "cancelled", "refunded"],
 };
+
+const WaitingOrder = Strict({
+  id: ObjectIdString,
+  kind: Type.Union([Type.Literal("print"), Type.Literal("shop"), Type.Literal("grocery")]),
+  orderNo: Type.Integer(),
+  shop: Type.String(),
+  acceptBy: DateTime,
+});
 
 /** Orders to a vendor's shops. Orders still waiting for payment, or cancelled before it, are the customer's alone. */
 const orders: FastifyPluginAsyncTypebox = async (app) => {
@@ -66,6 +76,32 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const { items, nextCursor } = await findPage(db().podOrders, { filter, sortField: "createdAt", cursor, limit });
       const links = photoLinks(app, request);
       return page(request, (await dueApplied(app, db(), items)).map((o) => shopOrderView(o, links)), nextCursor);
+    },
+  );
+
+  app.get(
+    "/orders/waiting",
+    {
+      preHandler: requireVendor,
+      schema: {
+        tags: ["vendor"],
+        summary: "Paid orders you haven't accepted yet, across print, shops and groceries, the soonest to run out first",
+        description: "Up to 20. The vendor portal asks every few seconds while it is open, to ring for a new one.",
+        response: { 200: ListEnvelope(WaitingOrder), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const mine = { vendorId: request.auth!.userId, acceptBy: { $gt: new Date() } };
+      const [print, shop] = await Promise.all([
+        db().podOrders.find({ ...mine, status: "placed" }).sort({ acceptBy: 1 }).limit(20).toArray(),
+        db().shopOrders.find({ ...mine, status: "paid" }).sort({ acceptBy: 1 }).limit(20).toArray(),
+      ]);
+      const list = [
+        ...print.map((o) => ({ id: o._id.toHexString(), kind: "print" as const, orderNo: o.orderNo, shop: o.shopName, acceptBy: o.acceptBy!.toISOString() })),
+        ...shop.map((o) => ({ id: o._id.toHexString(), kind: moduleOfDoc(o), orderNo: o.orderNo, shop: o.businessName, acceptBy: o.acceptBy!.toISOString() })),
+      ];
+      return page(request, list.sort((a, b) => a.acceptBy.localeCompare(b.acceptBy)).slice(0, 20), null);
     },
   );
 
@@ -108,7 +144,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         const shop = await database.businesses.findOne({ _id: order.shopId }, { projection: { suspension: 1 } });
         if (shop?.suspension) throw new AppError("BUSINESS_SUSPENDED");
       }
-      const moved = await moveOrder(app, database, order, status, { kind: "vendor", actor: actorOf(request), ip: request.ip }, { reason: reason?.trim() ?? null });
+      const by = { actor: actorOf(request), ip: request.ip };
+      const moved = await offerWhenReady(app, database, await moveOrder(app, database, order, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), by);
       return ok(request, shopOrderView(moved, photoLinks(app, request)));
     },
   );

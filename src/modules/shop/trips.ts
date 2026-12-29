@@ -5,7 +5,8 @@ import { stamp, type AuditLogDoc, type Database, type DeliveryJobDoc, type Order
 import { AppError } from "../../platform/errors.js";
 import { AREA_REASON, deliveryRules, inAreas, rateFor, roadKm, type DeliveryRules } from "../delivery/rates.js";
 import { OPEN_TRIP, tripActive } from "../delivery/stop.js";
-import { cityKey, dropCode, endBeforePickup, OFFER_FANOUT, riderProfile } from "../delivery/trips.js";
+import { firstRiders, tellFirst } from "../delivery/offers.js";
+import { cityKey, dropCode, endBeforePickup, riderProfile } from "../delivery/trips.js";
 import { notifyRider, notifyShop } from "../notifications/notify.js";
 import { HOLD_MS, rupees } from "../pod/orders.js";
 import { itemsText, moveShopOrder, shopPeople, unitsOf } from "./orders.js";
@@ -145,6 +146,7 @@ export async function assignShopTrip(app: FastifyInstance, db: Database, o: Shop
     pay,
     dropCode: dropCode(),
     proof: null,
+    ...(choice.carrier === "partner" ? await firstRiders(db, city, location?.point ?? null, o.vendorId, now) : {}),
     passedBy: [],
     codeTries: 0,
     cancel: null,
@@ -187,17 +189,22 @@ export async function assignShopTrip(app: FastifyInstance, db: Database, o: Shop
       body: `Order #${o.orderNo} to ${address.city}. Accept it in the Ruxstar Delivery app.`,
     });
   } else {
-    const riders = await db.riderStates.find({ online: true, city }, { projection: { _id: 1 } }).limit(OFFER_FANOUT).toArray();
-    await notifyRider(db, app.log, {
-      to: riders.map((r) => r._id).filter((id) => !id.equals(o.vendorId)),
-      actor,
-      type: "delivery.offer",
-      jobId: job._id,
-      title: `New delivery: ${rupees(pay)}`,
-      body: `${shop.name} to ${address.city}${distanceKm ? `, about ${distanceKm} km` : ""}. First to accept gets it.`,
-    });
+    await tellFirst(app, db, job);
   }
   return updated;
+}
+
+/** Offers a packed order to Ruxstar partners at once when the shop doesn't deliver itself, as for print orders. */
+export async function offerWhenPacked(app: FastifyInstance, db: Database, o: ShopOrderDoc, by: By): Promise<ShopOrderDoc> {
+  if (o.status !== "packed" || o.method !== "delivery") return o;
+  const shop = await db.businesses.findOne({ _id: o.businessId }, { projection: { "shop.ownDelivery": 1 } });
+  if (shop?.shop?.ownDelivery !== false) return o;
+  try {
+    return await assignShopTrip(app, db, o, { carrier: "partner" }, by);
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message, order: o._id.toHexString() }, "Packed order not offered to partners");
+    return o;
+  }
 }
 
 /** The shop takes the delivery back before it is picked up. */

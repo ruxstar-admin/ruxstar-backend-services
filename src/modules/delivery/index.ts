@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { ObjectId } from "mongodb";
-import { Errors } from "../../contracts/common.js";
+import { Type } from "typebox";
+import { Envelope, Errors, Strict } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireDeliveryKyc } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
@@ -30,10 +31,12 @@ import {
   RouteQuery,
   TripRoute,
   type RiderStatementLine,
+  HereBody,
 } from "./contracts.js";
 import { heldRiderPay, releaseRiderPayFor, riderPayHeld } from "./pay.js";
 import { deliveryRules } from "./rates.js";
 import { tripRoute, usable } from "./routing.js";
+import { openOffers } from "./offers.js";
 import { acceptJob, addProof, deliver, jobFor, jobView, kindOf, mustHave, offersFor, passJob, pickUp, riderCancel, riderProfile } from "./trips.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -141,6 +144,26 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
+  app.post(
+    "/here",
+    {
+      preHandler: requireDeliveryKyc,
+      config: { rateLimit: { max: 10, timeWindow: 60_000, keyGenerator: (request) => request.auth?.userId.toHexString() ?? request.ip } },
+      schema: {
+        tags: ["delivery"],
+        summary: "Where you are now, so the nearest offers reach you first",
+        description: "Sent by the app while it is open and you are online, about once a minute. Ignored while you are offline.",
+        body: HereBody,
+        response: { 200: Envelope(Strict({ done: Type.Literal(true) })), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      await db().riderStates.updateOne({ _id: request.auth!.userId, online: true }, { $set: { point: request.body.point, updatedAt: new Date() } });
+      return ok(request, { done: true as const });
+    },
+  );
+
   app.get(
     "/offers",
     {
@@ -155,6 +178,8 @@ const delivery: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const riderId = request.auth!.userId;
+      const state = await db().riderStates.findOne({ _id: riderId, online: true }, { projection: { city: 1 } });
+      if (state?.city) await openOffers(app, db(), state.city);
       const jobs = await offersFor(db(), riderId);
       return page(request, jobs.map((j) => jobView(j, riderId)), null);
     },

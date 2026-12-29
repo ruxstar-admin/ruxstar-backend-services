@@ -12,7 +12,7 @@ import { createPaymentGateway, type PaymentGateway } from "./adapters/payments.j
 import { createPayoutGateway, type PayoutGateway } from "./adapters/payouts.js";
 import { createMediaStore, createPhotoStore, type PhotoStore } from "./adapters/photos.js";
 import { createPrintFileStore, type PrintFileStore } from "./adapters/print-files.js";
-import { createPushSender, type PushSender } from "./adapters/push.js";
+import { createPushSender, createRiderPush, type PushSender } from "./adapters/push.js";
 import { createSmsSender, type SmsSender } from "./adapters/sms.js";
 import { createVerifier, type Verifier } from "./adapters/verification.js";
 import type { Config } from "./config.js";
@@ -101,6 +101,7 @@ export interface AppOptions {
   chatPhotos?: ChatPhotoStore;
   /** Tests record phone notifications instead of sending them. */
   push?: PushSender;
+  riderPush?: PushSender;
   /** Tests accept their own token for the scheduler's routes. */
   jobAuth?: JobAuth;
   /** Tests send every request from one address, so most of them switch per-IP limits off. */
@@ -122,6 +123,7 @@ export async function buildApp({
   printFiles,
   chatPhotos,
   push,
+  riderPush,
   jobAuth,
   rateLimit: limitByIp = true,
 }: AppOptions) {
@@ -152,7 +154,7 @@ export async function buildApp({
   app.decorate("printFiles", printFiles ?? createPrintFileStore(config, app.log));
   app.decorate("chatPhotos", chatPhotos ?? createChatPhotoStore(config, app.log));
   app.decorate("push", push ?? createPushSender(config.push, app.log));
-  if (db) usePush(db, app.push, app.log);
+  if (db) usePush(db, app.push, app.log, riderPush ?? createRiderPush(app.log));
 
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);

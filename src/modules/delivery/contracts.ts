@@ -106,6 +106,8 @@ export const OnlineBody = Strict({
   city: Type.Optional(Type.String({ minLength: 2, maxLength: 60, description: "When the phone's location isn't shared" })),
 });
 
+export const HereBody = Strict({ point: Point });
+
 export const RouteQuery = Strict({
   lat: Type.Optional(Type.Number({ minimum: -90, maximum: 90, description: "Where you are, with lng" })),
   lng: Type.Optional(Type.Number({ minimum: -180, maximum: 180, description: "Where you are, with lat" })),

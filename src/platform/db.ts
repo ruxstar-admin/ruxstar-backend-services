@@ -1784,6 +1784,9 @@ export interface DeliveryJobDoc extends Stamped {
   /** The customer reads it out at the door. */
   dropCode: string;
   proof: { key: string; bytes: number; at: Date } | null;
+  /** The nearest free riders when a partner offer was made. Only they see it until `openAt`, which goes once everyone has been told. */
+  first?: ObjectId[];
+  openAt?: Date;
   /** Partners who passed on the offer, so it stops showing to them. */
   passedBy: ObjectId[];
   /** Set while accepted or picked up, so a rider has one trip at a time. */

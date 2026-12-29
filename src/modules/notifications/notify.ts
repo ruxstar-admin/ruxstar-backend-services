@@ -22,11 +22,12 @@ export async function save(db: Database, doc: NotificationDoc): Promise<void> {
 }
 
 /** The phone notification for one on the notifications screen; tapping it opens what `link` points at. */
-function announce(doc: Pick<NotificationDoc, "_id" | "userId" | "title" | "body" | "link">): void {
+function announce(doc: Pick<NotificationDoc, "_id" | "userId" | "title" | "body" | "link"> & { type?: NotificationDoc["type"] }): void {
   void pushTo([doc.userId], {
     title: doc.title,
     body: doc.body,
     data: { notificationId: doc._id.toHexString(), screen: doc.link.screen, id: doc.link.id },
+    ...(doc.type === "delivery.offer" ? { urgent: true } : {}),
   });
 }
 

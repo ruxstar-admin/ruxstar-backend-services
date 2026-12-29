@@ -34,7 +34,7 @@ import {
 import { cancelShopOrder, decideReturn, freshShop, markUnavailable, refundReturn, shopMove, type By } from "./orders.js";
 import { editProduct, setStock } from "./products.js";
 import { ofModule, permissionOf, say, shopSettings } from "./rules.js";
-import { assignShopTrip, cancelShopTrip, shopDeliveryOptions } from "./trips.js";
+import { assignShopTrip, cancelShopTrip, offerWhenPacked, shopDeliveryOptions } from "./trips.js";
 import { deskOrderViews, vendorProduct } from "./views.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -209,7 +209,7 @@ export function shopDesk(module: ShopModule, extend?: (app: Parameters<FastifyPl
       },
       async (request) => {
         const o = await orderAccess(request, request.params.id, can("move"));
-        return ok(request, await one(await shopMove(app, db(), o, request.body.status, byOf(request))));
+        return ok(request, await one(await offerWhenPacked(app, db(), await shopMove(app, db(), o, request.body.status, byOf(request)), { actor: actorOf(request), ip: request.ip })));
       },
     );
 

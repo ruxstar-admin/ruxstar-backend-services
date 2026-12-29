@@ -7,6 +7,8 @@ export interface PushMessage {
   title: string;
   body: string;
   data: Record<string, string>;
+  /** Rings until noticed: a new delivery offer. Only the rider app uses it. */
+  urgent?: boolean;
 }
 
 export interface PushSender {
@@ -87,6 +89,53 @@ class OneSignalPush implements PushSender {
     }
   }
 }
+
+const EXPO_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_BATCH = 100;
+
+/** The Ruxstar Delivery app's phones, through Expo's push service. Its tokens carry no secret and need no key here. */
+class ExpoPush implements PushSender {
+  constructor(private readonly log: FastifyBaseLogger) {}
+
+  async send(messages: PushMessage[]): Promise<string[]> {
+    const mine = messages.filter((m) => m.to.startsWith("ExponentPushToken["));
+    const gone: string[] = [];
+    for (let i = 0; i < mine.length; i += EXPO_BATCH) gone.push(...(await this.post(mine.slice(i, i + EXPO_BATCH))));
+    return gone;
+  }
+
+  private async post(batch: PushMessage[]): Promise<string[]> {
+    try {
+      const response = await fetch(EXPO_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(
+          batch.map(({ to, title, body, data, urgent }) => ({
+            to,
+            title,
+            body,
+            data,
+            priority: "high",
+            ...(urgent ? { channelId: "offers", sound: "offer.wav", ttl: 600 } : { channelId: "default", sound: "default" }),
+          })),
+        ),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const answer = (await response.json().catch(() => null)) as { data?: { status: string; details?: { error?: string } }[] } | null;
+      if (!response.ok || !Array.isArray(answer?.data)) {
+        this.log.warn({ status: response.status }, "Rider notifications not accepted");
+        return [];
+      }
+      // Tickets come back in the order the messages were sent.
+      return answer.data.flatMap((t, i) => (t.details?.error === "DeviceNotRegistered" && batch[i] ? [batch[i].to] : []));
+    } catch (err) {
+      this.log.warn({ err: (err as Error).message }, "Rider notifications not sent");
+      return [];
+    }
+  }
+}
+
+export const createRiderPush = (log: FastifyBaseLogger): PushSender => new ExpoPush(log);
 
 /** Without OneSignal keys, phones get nothing; everything else works the same. */
 class NoPush implements PushSender {

@@ -607,6 +607,57 @@ describe("delivery", () => {
     expect((await stack.db.auditLogs.find({ action: { $in: ["delivery.cancel", "delivery.ask_shop"] }, "target.id": new ObjectId(order.id) }).toArray()).length).toBe(3);
   }, 90_000);
 
+  it("offers to the five nearest free riders first, then to everyone, and rings their Ruxstar Delivery app", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const riders: User[] = [];
+    for (let i = 0; i < 7; i++) {
+      const r = await partner(`Rider ${i}`);
+      expect((await call("POST", "/delivery/here", r.token, { point: { lat: SHOP_POINT.lat + 0.01 * (i + 1), lng: SHOP_POINT.lng } })).statusCode).toBe(200);
+      await stack.db.sessions.updateMany({ userId: r.userId }, { $set: { client: "delivery", pushToken: `ExponentPushToken[r${i}]` } });
+      riders.push(r);
+    }
+    const seen = async (r: User) => (await call("GET", "/delivery/offers", r.token)).json().data.length;
+    const rung = () => stack.pushes.sent.filter((m) => m.urgent).map((m) => m.to).sort();
+    // The nearest rider is already on a trip, so they aren't counted among the five.
+    await stack.db.deliveryJobs.insertOne({ _id: new ObjectId(), riderId: riders[0]!.userId, busy: true, status: "accepted", orderId: new ObjectId() } as never);
+
+    const order = await paid(customer, shopId);
+    await ready(owner, order.id);
+    stack.pushes.sent.length = 0;
+    expect((await call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" })).statusCode).toBe(200);
+    const jobId = (await stack.db.podOrders.findOne({ _id: new ObjectId(order.id) }))!.delivery!.jobId;
+    await expect.poll(rung).toEqual([1, 2, 3, 4, 5].map((i) => `ExponentPushToken[r${i}]`));
+    expect(await seen(riders[1]!)).toBe(1);
+    expect(await seen(riders[6]!)).toBe(0);
+    expect((await step(riders[6]!, jobId.toHexString(), "accept")).json().error.code).toBe("JOB_TAKEN");
+
+    await stack.db.deliveryJobs.updateOne({ _id: jobId }, { $set: { openAt: new Date(Date.now() - 1000) } });
+    expect(await Promise.all([seen(riders[6]!), seen(riders[1]!)])).toEqual([1, 1]);
+    await expect.poll(rung).toHaveLength(7);
+    expect(await seen(riders[6]!)).toBe(1);
+    expect(rung()).toHaveLength(7);
+    expect((await step(riders[6]!, jobId.toHexString(), "accept")).statusCode).toBe(200);
+  }, 120_000);
+
+  it("offers an order to partners as soon as it is ready when the shop doesn't deliver itself", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const shopId = await teeShop(owner);
+    await partner("Asha");
+    const customer = await signIn(stack);
+    const [own, handed] = [await paid(customer, shopId), await paid(customer, shopId)];
+    const waiting = async () => (await call("GET", "/vendor/orders/waiting", owner.token)).json().data;
+    expect((await waiting()).map((o: { id: string }) => o.id)).toEqual([own.id, handed.id]);
+    expect((await waiting())[0]).toMatchObject({ kind: "print", orderNo: own.orderNo, shop: "Rao Prints" });
+    await ready(owner, own.id);
+    expect(await waiting()).toHaveLength(1);
+    expect((await stack.db.podOrders.findOne({ _id: new ObjectId(own.id) }))!.delivery ?? null).toBeNull();
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.ownDelivery": false } });
+    await ready(owner, handed.id);
+    expect((await stack.db.podOrders.findOne({ _id: new ObjectId(handed.id) }))!.delivery).toMatchObject({ carrier: "partner", status: "offered" });
+  }, 90_000);
+
   it("sends the order back to the shop when an offer runs out, the shop cancels, or the rider gives it up", async () => {
     const owner = await person({ vendor: true, verified: true });
     const shopId = await teeShop(owner);

@@ -159,6 +159,7 @@ export async function startStack(
     printFiles: printStore,
     chatPhotos: chatStore,
     push,
+    riderPush: push,
     jobAuth: async (token) => token === JOB_TOKEN,
     rateLimit,
     verifier: verifier ?? new FakeVerifier(),
