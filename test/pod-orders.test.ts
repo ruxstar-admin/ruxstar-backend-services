@@ -192,6 +192,37 @@ describe("print orders", () => {
     expect(notSold.json().error.details[0].path).toBe("body/product");
   });
 
+  it("asks for a width and height on a custom size, checks the limit and shows it to the shop", async () => {
+    const owner = await vendor();
+    const shopId = await shop(owner, {
+      products: ["posters", "flex_banners"],
+      cities: ["Hyderabad"],
+      prices: [
+        { product: "posters", basePrice: 10_000, extras: [{ option: "size", value: "Custom", price: 2_000 }] },
+        { product: "flex_banners", basePrice: 50_000 },
+      ],
+    });
+    const customer = await signIn(stack);
+    const quote = (product: string, customSize?: object, size = "Custom") =>
+      call("POST", "/pod/quote", customer.token, { shopId, product, options: { size }, quantity: 1, fileIds: [], ...(customSize && { customSize }) });
+
+    expect((await quote("posters")).json().error).toMatchObject({ code: "ORDER_INVALID", details: [{ path: "body/customSize" }] });
+    expect((await quote("posters", { width: 30, height: 40.5, unit: "cm" })).json().data).toMatchObject({ extrasPerUnit: 2_000, items: 12_000 });
+    expect((await quote("posters", { width: 118.9, height: 84.1, unit: "cm" })).statusCode).toBe(200);
+    expect((await quote("posters", { width: 90, height: 118, unit: "cm" })).json().error.code).toBe("ORDER_INVALID");
+    expect((await quote("posters", { width: 0.2, height: 40, unit: "in" })).json().error.code).toBe("ORDER_INVALID");
+    expect((await quote("posters", { width: 0, height: 40, unit: "cm" })).statusCode).toBe(400);
+    expect((await quote("flex_banners", { width: 20, height: 10, unit: "ft" })).statusCode).toBe(200);
+    expect((await quote("flex_banners", { width: 240, height: 120, unit: "in" })).statusCode).toBe(200);
+    expect((await quote("flex_banners", { width: 21, height: 10, unit: "ft" })).json().error.code).toBe("ORDER_INVALID");
+    // A named size ignores it.
+    expect((await quote("posters", undefined, "A4")).json().data).toMatchObject({ extrasPerUnit: 0, items: 10_000 });
+
+    const { order, checkoutUrl } = await placed(customer, shopId, { product: "posters", options: { size: "Custom" }, quantity: 1, customSize: { width: 30, height: 40.5, unit: "cm" } });
+    await pay(checkoutUrl);
+    expect((await call("GET", `/vendor/orders/${order.id}`, owner.token)).json().data.options).toEqual({ size: "Custom (30 × 40.5 cm)" });
+  });
+
   it("takes payment, then the shop accepts, prints and delivers, and its share becomes available 48 hours later", async () => {
     const owner = await vendor();
     const shopId = await teeShop(owner);

@@ -139,6 +139,16 @@ const OrderChoice = {
   colour: Type.Optional(Type.Union([Type.Literal("bw"), Type.Literal("color")], { description: "Documents only, and required for them" })),
   quantity: Type.Integer({ minimum: 1, maximum: MAX_QUANTITY, description: "Pieces, or copies of the files for documents" }),
   couponCode: Type.Optional(Type.String({ minLength: 1, maxLength: 20, description: "A coupon to take off the items; any case" })),
+  customSize: Type.Optional(
+    Strict(
+      {
+        width: Type.Number({ exclusiveMinimum: 0, maximum: 10_000 }),
+        height: Type.Number({ exclusiveMinimum: 0, maximum: 10_000 }),
+        unit: Type.Union([Type.Literal("cm"), Type.Literal("in"), Type.Literal("ft")]),
+      },
+      { description: "Required when the size (or paper size) is Custom. The order keeps it in that option, like `Custom (30 × 40 cm)`" },
+    ),
+  ),
 };
 
 const Pincode = Type.String({ pattern: "^[1-9][0-9]{5}$" });

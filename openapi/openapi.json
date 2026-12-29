@@ -198604,6 +198604,50 @@
                     "maxLength": 20,
                     "description": "A coupon to take off the items; any case"
                   },
+                  "customSize": {
+                    "type": "object",
+                    "required": [
+                      "width",
+                      "height",
+                      "unit"
+                    ],
+                    "properties": {
+                      "width": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000
+                      },
+                      "height": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000
+                      },
+                      "unit": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cm"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "in"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "ft"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Required when the size (or paper size) is Custom. The order keeps it in that option, like `Custom (30 × 40 cm)`"
+                  },
                   "fileIds": {
                     "type": "array",
                     "items": {
@@ -199040,6 +199084,50 @@
                     "minLength": 1,
                     "maxLength": 20,
                     "description": "A coupon to take off the items; any case"
+                  },
+                  "customSize": {
+                    "type": "object",
+                    "required": [
+                      "width",
+                      "height",
+                      "unit"
+                    ],
+                    "properties": {
+                      "width": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000
+                      },
+                      "height": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000
+                      },
+                      "unit": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cm"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "in"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "ft"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Required when the size (or paper size) is Custom. The order keeps it in that option, like `Custom (30 × 40 cm)`"
                   },
                   "fileIds": {
                     "type": "array",

@@ -26,7 +26,7 @@ import { notifyOrder } from "../notifications/notify.js";
 import { askPayment, catchLatePayment, LATE_REASON, paymentPending, revive } from "../payments/track.js";
 import { reviewUntil } from "../reviews/reviews.js";
 import { unpricedOf } from "../vendor/businesses.js";
-import { productOf, type PodProduct } from "../vendor/catalog.js";
+import { customSizeProblem, isCustomSize, productOf, type PodProduct, type SizeUnit } from "../vendor/catalog.js";
 import type { Order, ShopOrder } from "./contracts.js";
 import { visibleShops } from "./shops.js";
 
@@ -123,7 +123,10 @@ export interface Choice {
   options: Record<string, string>;
   colour?: "bw" | "color" | undefined;
   quantity: number;
+  customSize?: { width: number; height: number; unit: SizeUnit } | undefined;
 }
+
+const twoPlaces = (n: number) => Math.round(n * 100) / 100;
 
 export async function chargesOf(db: Database): Promise<{ commissionBps: number; platformFee: number }> {
   const settings = await db.moduleSettings.findOne({ module: "pod" });
@@ -160,6 +163,13 @@ export function priceOf(
   const required = perPage ? "paperSize" : "size";
   if (info.options[required] && !options[required]) throw invalid(`body/options/${required}`, perPage ? "Choose a paper size." : "Choose a size.");
 
+  const custom = isCustomSize(options[required]);
+  if (custom) {
+    if (!choice.customSize) throw invalid("body/customSize", "Enter the width and height for the custom size.");
+    const problem = customSizeProblem(choice.product, choice.customSize);
+    if (problem) throw invalid("body/customSize", problem);
+  }
+
   let rate = price.basePrice ?? 0;
   let colour: "bw" | "color" | null = null;
   if (perPage) {
@@ -187,7 +197,8 @@ export function priceOf(
   return {
     label: info.label,
     pricing: info.pricing,
-    options,
+    // Kept in the option itself, so the shop, the invoice and older apps all show it.
+    options: custom ? { ...options, [required]: `${options[required]} (${twoPlaces(choice.customSize!.width)} × ${twoPlaces(choice.customSize!.height)} ${choice.customSize!.unit})` } : options,
     colour,
     turnaroundDays: price.turnaroundDays ?? pod.turnaroundDays,
     minOrder: pod.minOrder,

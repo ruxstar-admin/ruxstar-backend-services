@@ -515,6 +515,22 @@ export const PRODUCTS: readonly PodProductInfo[] = [
   },
 ];
 
+/** "Custom" or "Custom shape": the customer gives the width and height. */
+export const isCustomSize = (value: string | undefined) => !!value?.startsWith("Custom");
+const CM_PER = { cm: 1, in: 2.54, ft: 30.48 } as const;
+export type SizeUnit = keyof typeof CM_PER;
+/** The largest custom size, either way round: 10 × 20 ft for banners, A0 for the rest. */
+const customMax = (id: PodProduct) => (id === "flex_banners" ? { short: 304.8, long: 609.6, label: "10 × 20 ft (about 3 × 6 m)" } : { short: 84.1, long: 118.9, label: "A0 (84.1 × 118.9 cm)" });
+
+/** Why a custom size can't be printed, or null when it can. */
+export function customSizeProblem(id: PodProduct, size: { width: number; height: number; unit: SizeUnit }): string | null {
+  const [short, long] = [size.width * CM_PER[size.unit], size.height * CM_PER[size.unit]].sort((a, b) => a - b) as [number, number];
+  const max = customMax(id);
+  if (short < 1) return "Each side must be at least 1 cm.";
+  // A hair of room, so 10 ft typed in inches isn't refused for rounding.
+  return short > max.short + 0.01 || long > max.long + 0.01 ? `The largest custom size is ${max.label}.` : null;
+}
+
 export const productOf = (id: PodProduct) => PRODUCTS.find((p) => p.id === id)!;
 
 export const MAX_POD_CITIES = 50;
