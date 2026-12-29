@@ -1646,6 +1646,8 @@ export interface PodOrderDoc extends Stamped {
     units: number;
     unitPrice: number;
     extrasPerUnit: number;
+    /** The chosen options `extrasPerUnit` adds up. Missing on orders before 29 Dec 2026. */
+    extras?: { option: string; value: string; price: number }[];
     items: number;
     platformFee: number;
     /** Taken off `items` by the coupon. Missing on older orders: 0. */

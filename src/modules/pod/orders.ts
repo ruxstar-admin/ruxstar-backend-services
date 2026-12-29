@@ -175,7 +175,8 @@ export function priceOf(
 
   const tier = [...price.tiers].sort((a, b) => b.from - a.from).find((t) => t.from <= units);
   const unitPrice = tier && tier.unitPrice > 0 ? Math.min(rate, tier.unitPrice) : rate;
-  const extrasPerUnit = price.extras.filter((e) => options[e.option] === e.value).reduce((sum, e) => sum + e.price, 0);
+  const extras = price.extras.filter((e) => e.price > 0 && options[e.option] === e.value).map((e) => ({ option: e.option as string, value: e.value, price: e.price }));
+  const extrasPerUnit = extras.reduce((sum, e) => sum + e.price, 0);
   const items = units * (unitPrice + extrasPerUnit);
   if (items < pod.minOrder) throw invalid("body/quantity", `${shop.name}'s smallest order is ${rupees(pod.minOrder)}.`);
   const deliveryKm = roadKm(shop.location?.point, drop);
@@ -194,6 +195,7 @@ export function priceOf(
       units,
       unitPrice,
       extrasPerUnit,
+      extras,
       items,
       platformFee: charges.platformFee,
       delivery,
@@ -790,10 +792,11 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   updatedAt: doc.updatedAt.toISOString(),
 });
 
-const customerPrice = ({ units, unitPrice, extrasPerUnit, items, discount, coupon, platformFee, delivery, deliveryKm, total }: PodOrderDoc["price"]) => ({
+const customerPrice = ({ units, unitPrice, extrasPerUnit, extras, items, discount, coupon, platformFee, delivery, deliveryKm, total }: PodOrderDoc["price"]) => ({
   units,
   unitPrice,
   extrasPerUnit,
+  ...(extras && { extras }),
   items,
   discount: discount ?? 0,
   coupon: appliedView(coupon),

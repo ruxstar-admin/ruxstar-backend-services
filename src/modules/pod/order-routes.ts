@@ -152,7 +152,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
       const ctx = couponContext(shop, userId, priced.price.items);
       const [check, offers] = await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]);
-      const { units, unitPrice, extrasPerUnit, items, discount, coupon, platformFee, delivery, deliveryKm, total } = withCoupon(
+      const { units, unitPrice, extrasPerUnit, extras, items, discount, coupon, platformFee, delivery, deliveryKm, total } = withCoupon(
         priced.price,
         check?.coupon ?? null,
       );
@@ -160,6 +160,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         units,
         unitPrice,
         extrasPerUnit,
+        ...(extras && { extras }),
         items,
         discount: discount ?? 0,
         coupon: appliedView(coupon),

@@ -190,6 +190,11 @@ const Price = Strict({
   units: Type.Integer({ description: "Pieces, or pages times copies for documents" }),
   unitPrice: Paise,
   extrasPerUnit: Paise,
+  extras: Type.Optional(
+    Type.Array(Strict({ option: Type.String(), value: Type.String(), price: Paise }), {
+      description: "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders",
+    }),
+  ),
   items: Paise,
   discount: PaiseNote("Taken off the items by the coupon."),
   coupon: Nullable(AppliedCoupon),

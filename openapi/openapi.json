@@ -87711,6 +87711,32 @@
                                 "minimum": 0,
                                 "description": "Amount in paise"
                               },
+                              "extras": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "option",
+                                    "value",
+                                    "price"
+                                  ],
+                                  "properties": {
+                                    "option": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Amount in paise"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                              },
                               "items": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -88976,6 +89002,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -90294,6 +90346,32 @@
                               "minimum": 0,
                               "description": "Amount in paise"
                             },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
                             "items": {
                               "type": "integer",
                               "minimum": 0,
@@ -91576,6 +91654,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -93111,6 +93215,32 @@
                               "minimum": 0,
                               "description": "Amount in paise"
                             },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
                             "items": {
                               "type": "integer",
                               "minimum": 0,
@@ -94362,6 +94492,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -198566,6 +198722,32 @@
                           "minimum": 0,
                           "description": "Amount in paise"
                         },
+                        "extras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "option",
+                              "value",
+                              "price"
+                            ],
+                            "properties": {
+                              "option": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              },
+                              "price": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                        },
                         "items": {
                           "type": "integer",
                           "minimum": 0,
@@ -199853,6 +200035,32 @@
                                   "minimum": 0,
                                   "description": "Amount in paise"
                                 },
+                                "extras": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "option",
+                                      "value",
+                                      "price"
+                                    ],
+                                    "properties": {
+                                      "option": {
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "type": "string"
+                                      },
+                                      "price": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "Amount in paise"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                                },
                                 "items": {
                                   "type": "integer",
                                   "minimum": 0,
@@ -201057,6 +201265,32 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "Amount in paise"
+                              },
+                              "extras": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "option",
+                                    "value",
+                                    "price"
+                                  ],
+                                  "properties": {
+                                    "option": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Amount in paise"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                               },
                               "items": {
                                 "type": "integer",
@@ -202371,6 +202605,32 @@
                               "minimum": 0,
                               "description": "Amount in paise"
                             },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
                             "items": {
                               "type": "integer",
                               "minimum": 0,
@@ -203559,6 +203819,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -204913,6 +205199,32 @@
                               "minimum": 0,
                               "description": "Amount in paise"
                             },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
                             "items": {
                               "type": "integer",
                               "minimum": 0,
@@ -206101,6 +206413,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -395608,6 +395946,32 @@
                                 "minimum": 0,
                                 "description": "Amount in paise"
                               },
+                              "extras": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "option",
+                                    "value",
+                                    "price"
+                                  ],
+                                  "properties": {
+                                    "option": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Amount in paise"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                              },
                               "items": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -397252,6 +397616,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -398949,6 +399339,32 @@
                               "minimum": 0,
                               "description": "Amount in paise"
                             },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
                             "items": {
                               "type": "integer",
                               "minimum": 0,
@@ -400610,6 +401026,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -402524,6 +402966,32 @@
                               "minimum": 0,
                               "description": "Amount in paise"
                             },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                            },
                             "items": {
                               "type": "integer",
                               "minimum": 0,
@@ -404155,6 +404623,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -434740,6 +435234,32 @@
                                 "minimum": 0,
                                 "description": "Amount in paise"
                               },
+                              "extras": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "option",
+                                    "value",
+                                    "price"
+                                  ],
+                                  "properties": {
+                                    "option": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Amount in paise"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
+                              },
                               "items": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -436054,6 +436574,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",
@@ -437409,6 +437955,32 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "Amount in paise"
+                            },
+                            "extras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "option",
+                                  "value",
+                                  "price"
+                                ],
+                                "properties": {
+                                  "option": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Amount in paise"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders"
                             },
                             "items": {
                               "type": "integer",

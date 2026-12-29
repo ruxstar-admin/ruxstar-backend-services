@@ -172,7 +172,7 @@ describe("print orders", () => {
     const file = (await upload(customer.token, pdf3, "application/pdf")).json().data;
 
     const tees = await call("POST", "/pod/quote", customer.token, { shopId, product: "tshirts", options: { size: "XXL" }, quantity: 12, fileIds: [] });
-    expect(tees.json().data).toMatchObject({ units: 12, unitPrice: 25_000, extrasPerUnit: 5_000, items: 360_000, platformFee: 500, total: 360_500 });
+    expect(tees.json().data).toMatchObject({ units: 12, unitPrice: 25_000, extrasPerUnit: 5_000, extras: [{ option: "size", value: "XXL", price: 5_000 }], items: 360_000, platformFee: 500, total: 360_500 });
 
     const docs = await call("POST", "/pod/quote", customer.token, {
       shopId,
@@ -182,7 +182,7 @@ describe("print orders", () => {
       quantity: 2,
       fileIds: [file.id],
     });
-    expect(docs.json().data).toMatchObject({ pages: 3, units: 6, unitPrice: 1_000, extrasPerUnit: 100, items: 6_600, total: 7_100 });
+    expect(docs.json().data).toMatchObject({ pages: 3, units: 6, unitPrice: 1_000, extrasPerUnit: 100, extras: [{ option: "binding", value: "Spiral bind", price: 100 }], items: 6_600, total: 7_100 });
 
     const noSize = await call("POST", "/pod/quote", customer.token, { shopId, product: "tshirts", options: {}, quantity: 1, fileIds: [] });
     expect(noSize.json().error).toMatchObject({ code: "ORDER_INVALID", details: [{ path: "body/options/size" }] });
