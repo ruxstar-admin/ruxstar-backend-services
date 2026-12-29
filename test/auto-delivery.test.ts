@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CourierError, type CourierDesk, type CourierQuote } from "../src/adapters/couriers.js";
+import { CourierError, type CourierDesk, type CourierQuote, type DeliveryProof } from "../src/adapters/couriers.js";
 import { startAuto } from "../src/modules/delivery/auto.js";
 import { undeliverable } from "../src/modules/delivery/rates.js";
 import { shopDeliveryOptions } from "../src/modules/shop/trips.js";
@@ -57,7 +57,7 @@ describe("automatic delivery", () => {
     forgetModuleState();
     await stack.db.shopOrders.deleteMany({});
     await stack.db.courierCharges.deleteMany({});
-    Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), asked: 0, noPrices: null, assigns: 0, cancelled: [], status: null, due: null, failed: null, charged: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
+    Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), asked: 0, noPrices: null, assigns: 0, cancelled: [], status: null, due: null, failed: null, proof: null, answers: [], charged: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
   });
 
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, token: string, payload?: object) =>
@@ -178,6 +178,8 @@ describe("automatic delivery", () => {
     status: null as number | null,
     due: null as string | null,
     failed: null as { attempt: number; reason: string | null } | null,
+    proof: null as DeliveryProof | null,
+    answers: [] as object[],
     charged: null as number | null,
     /** Courier ids that say no. */
     refuse: new Set<number>(),
@@ -219,8 +221,12 @@ describe("automatic delivery", () => {
       if (desk.noCancel) throw new CourierError("No answer", false);
       desk.cancelled.push(id);
     },
-    track: async () => (desk.status ? { status: desk.status, label: "x", due: desk.due } : null),
+    track: async () => (desk.status ? { status: desk.status, label: "x", due: desk.due, proof: desk.proof } : null),
     failedAttempt: async () => desk.failed,
+    answerFailed: async (_awb, answer) => {
+      if (desk.silent) throw new CourierError("No answer", false);
+      desk.answers.push(answer);
+    },
     charged: async () => desk.charged,
   };
   const quote = (id: number, charge: number, returnCharge = 4000): CourierQuote => ({ id, name: `Courier ${id}`, charge, returnCharge, hours: 48, pickup: null, onTime: null, returns: null, rating: null });
@@ -438,6 +444,65 @@ describe("automatic delivery", () => {
     expect(await told()).toBe(4);
     expect(await taken(owner)).toBe(6000);
   }, 120_000);
+
+  it("lets the team ask for another try or a return, once for each failed attempt", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const order = await paid(customer, shopId, FAR);
+    await makeReady(owner, order.id);
+    const answer = (what: string, token = admin.token) => call("POST", `/ruxstar/deliveries/print/${order.id}/courier-attempt`, token, { do: what, reason: "The customer is home now" });
+    const detail = async () => (await call("GET", `/ruxstar/deliveries/print/${order.id}`, admin.token)).json().data;
+    const awb = (await doc(order.id)).shipment!.awb!;
+    const fails = async (attempt: number) => {
+      Object.assign(desk, { status: 21, failed: { attempt, reason: "Customer not available" } });
+      await update(awb);
+    };
+    expect((await answer("retry")).statusCode).toBe(409);
+    await fails(1);
+    expect((await detail()).attempt).toEqual({ canRetry: true });
+    expect((await answer("retry", owner.token)).statusCode).toBeGreaterThanOrEqual(403);
+
+    // No answer from Shiprocket: nothing is recorded, so it can be asked again.
+    desk.silent = true;
+    expect((await answer("retry")).statusCode).toBe(409);
+    desk.silent = false;
+    const both = await Promise.all([answer("retry"), answer("retry")]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(desk.answers).toHaveLength(1);
+    const { date } = desk.answers[0] as { date: string };
+    expect(new Date(date).getUTCDay()).not.toBe(0);
+    expect(Date.parse(date)).toBeGreaterThan(Date.now() - 12 * 60 * 60_000);
+    expect((await detail()).attempt).toBeNull();
+    expect((await doc(order.id)).status).toBe("out_for_delivery");
+
+    await fails(3);
+    expect((await detail()).attempt).toEqual({ canRetry: false });
+    expect((await answer("retry")).statusCode).toBe(409);
+    expect((await answer("return")).statusCode).toBe(200);
+    expect(desk.answers[1]).toEqual({ do: "return", note: "The customer is home now" });
+    // The return itself is charged only when the parcel is back.
+    expect(await taken(owner)).toBe(6000);
+  });
+
+  it("keeps the courier's proof, and lists a delivery without any until it comes", async () => {
+    const { owner, shopId, customer } = await autoShop();
+    const order = await paid(customer, shopId, FAR);
+    await makeReady(owner, order.id);
+    const list = async () => (await call("GET", "/ruxstar/courier-charges", admin.token)).json().data;
+    const proof = async () => (await call("GET", `/ruxstar/deliveries/print/${order.id}`, admin.token)).json().data.proof;
+    expect(await proof()).toBeNull();
+    desk.status = 7;
+    await update((await doc(order.id)).shipment!.awb!);
+    expect((await doc(order.id)).status).toBe("delivered");
+    expect(await proof()).toEqual({ how: "none", url: null });
+    expect(await list()).toMatchObject([{ orderId: order.id, noProof: true }]);
+
+    desk.proof = { how: "photo", url: "https://courier.test/1.png" };
+    await stack.db.courierCharges.updateMany({}, { $set: { checkedAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+    await sweep();
+    expect(await proof()).toEqual(desk.proof);
+    expect(await list()).toEqual([]);
+    await balanced();
+  });
 
   it("lists what Shiprocket charged differently from the shop, and moves no money", async () => {
     const { owner, shopId, customer } = await autoShop();

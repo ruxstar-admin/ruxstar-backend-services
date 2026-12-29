@@ -396,7 +396,7 @@ export async function followParcel(app: FastifyInstance, db: Database, from: Ord
     }
     if (order.o.status === readyOf(order) && !s.labelUrl) await pickupAndLabel(app, db, order);
     const seen = await desk.track(s.awb!);
-    await note(db, order, { lease: null, checkedAt: new Date(), ...(seen ? { status: seen.status, statusLabel: seen.label, due: seen.due ?? null } : {}) });
+    await note(db, order, { lease: null, checkedAt: new Date(), ...(seen ? { status: seen.status, statusLabel: seen.label, due: seen.due ?? null, ...(seen.status === DELIVERED ? { proof: seen.proof ?? null } : {}) } : {}) });
     if (seen) await applyStatus(app, db, await fresh(db, order), seen.status);
   } catch (err) {
     await note(db, order, { lease: null, checkedAt: new Date() });
@@ -422,7 +422,7 @@ async function applyStatus(app: FastifyInstance, db: Database, order: Order, sta
     return applyStatus(app, db, await fresh(db, order), status);
   }
   if (out && status === DELIVERED) {
-    await step(app, db, order, "delivered", { set: { "shipment.state": "delivered" }, news: ["Delivered", `${option.name} delivered your order. If it didn't arrive, tell us from the order.`] });
+    await step(app, db, order, "delivered", { set: { "shipment.state": "delivered" }, inside: async (session) => void (s.proof || (await db.courierCharges.updateOne({ _id: s.key }, { $set: { noProof: true } }, { session }))), news: ["Delivered", `${option.name} delivered your order. If it didn't arrive, tell us from the order.`] });
     await tell(app, db, order, [`${no} was delivered`, `${option.name} delivered it.`]);
   } else if (out && status === UNDELIVERED && s.state === "booked") {
     await attemptFailed(app, db, order);
@@ -470,6 +470,50 @@ async function attemptFailed(app: FastifyInstance, db: Database, order: Order) {
   await tell(app, db, order, [`Delivery attempt failed: ${no}`, `${why} Ruxstar is looking into it.`], [`Delivery attempt failed: ${no}`, `${why} Keep your phone on so the courier can reach you.`]);
 }
 
+/** After this many failed tries the courier brings it back anyway. */
+export const MAX_ATTEMPTS = 3;
+/** The next day couriers deliver on, in India: not today, and not a Sunday. */
+export function nextTryDay(now = new Date()) {
+  const day = new Date(now.getTime() + 5.5 * 60 * 60_000 + 24 * 60 * 60_000);
+  if (day.getUTCDay() === 0) day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+}
+/** The failed attempt still waiting for the team's answer, or null. */
+export const unanswered = (o: Pick<PodOrderDoc | ShopOrderDoc, "status" | "shipment">) => {
+  const s = o.shipment;
+  if (o.status !== "out_for_delivery" || s?.state !== "booked" || s.status !== UNDELIVERED || !s.failed) return null;
+  return (s.answer?.attempt ?? 0) < s.failed.attempt ? s.failed : null;
+};
+
+/** The Ruxstar team answers a failed attempt: try again on the next day, or bring it back. Asked once for each attempt. */
+export async function answerAttempt(app: FastifyInstance, db: Database, order: Order, what: "retry" | "return", note: string, actor: AuditLogDoc["actor"], ip: string | null) {
+  const s = order.o.shipment;
+  const failed = unanswered(order.o);
+  if (!app.couriers || !s || !failed) throw new AppError("ORDER_STATE", "There is no failed attempt waiting for an answer.");
+  if (what === "retry" && failed.attempt >= MAX_ATTEMPTS) throw new AppError("ORDER_STATE", `The courier has tried ${failed.attempt} times already. Send it back.`);
+  const now = new Date();
+  const answer = { attempt: failed.attempt, do: what, date: what === "retry" ? nextTryDay(now) : null, at: now };
+  const mine = { "shipment.key": s.key, "shipment.state": "booked", "shipment.failed.attempt": failed.attempt };
+  if (!(await change(db, order, { ...mine, "shipment.answer.attempt": { $not: { $gte: failed.attempt } } }, { $set: { "shipment.answer": answer, updatedAt: now } }))) throw new AppError("ORDER_STATE", "Someone answered this attempt already.");
+  try {
+    await app.couriers.answerFailed(s.awb!, answer.date ? { do: "retry", date: answer.date, note } : { do: "return", note });
+  } catch (err) {
+    // Asking twice is harmless there, so an unclear answer is simply asked again.
+    await change(db, order, { ...mine, "shipment.answer.at": now }, { $set: { "shipment.answer": s.answer ?? null } });
+    if (!(err instanceof CourierError)) throw err;
+    throw new AppError("ORDER_STATE", err.sure ? "Shiprocket refused it. Look at the parcel in Shiprocket." : "Shiprocket didn't answer. Try again in a minute.");
+  }
+  await writeAudit(db, { actor, scope: { module: "delivery", businessId: shopIdOf(order) }, action: `delivery.courier_${what}`, target: { type: targetOf(order), id: order.o._id }, diff: { attempt: { from: null, to: failed.attempt }, date: { from: null, to: answer.date }, reason: { from: null, to: note } }, ip });
+  const no = `#${order.o.orderNo}`;
+  const name = s.options[s.at]!.name;
+  if (answer.date) {
+    const day = new Date(`${answer.date}T06:00:00Z`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+    await tell(app, db, order, [`Another try: ${no}`, `Ruxstar asked ${name} to deliver it again on ${day}.`], [`Another try: ${no}`, `We asked ${name} to deliver it again on ${day}. Keep your phone on.`]);
+  } else {
+    await tell(app, db, order, [`${no} is being sent back`, `Ruxstar asked ${name} to bring it back to you: ${note}`]);
+  }
+}
+
 /** What Shiprocket charged in the end, against what the shop paid. Only noted for the team; no money moves. */
 async function checkCharges(app: FastifyInstance, db: Database, now: Date) {
   const due = await db.courierCharges.find({ checkedAt: { $lte: new Date(now.getTime() - CHARGE_LOOK_MS) }, createdAt: { $gte: new Date(now.getTime() - CHARGE_DAYS_MS) } }).limit(50).toArray();
@@ -482,6 +526,13 @@ async function checkCharges(app: FastifyInstance, db: Database, now: Date) {
       await db.courierCharges.updateOne({ _id: row._id }, { $set: { checkedAt: now } });
       app.log.warn({ err: (err as Error).message, order: row.orderId.toHexString() }, "Courier charge not looked up; it is asked for again tomorrow");
     }
+    if (!row.noProof) continue;
+    // Couriers often add the photo a day later.
+    const proof = (await app.couriers!.track(row.awb).catch(() => null))?.proof;
+    if (!proof) continue;
+    const orders = (row.kind === "print" ? db.podOrders : db.shopOrders) as unknown as Database["podOrders"];
+    await orders.updateOne({ _id: row.orderId, "shipment.key": row._id }, { $set: { "shipment.proof": proof } });
+    await db.courierCharges.updateOne({ _id: row._id }, { $set: { noProof: false } });
   }
 }
 

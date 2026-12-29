@@ -71,7 +71,7 @@ it("tells a refusal from not knowing", async () => {
 it("reads the arrival day, the failed attempt and the final charge, and guesses none of them", async () => {
   const track = (more: object) => ({ tracking_data: { track_status: 1, shipment_status: 21, shipment_track: [{ current_status: "Undelivered", edd: null }], ...more } });
   stub(() => [200, track({ etd: "2026-12-31 19:28:00" })]);
-  expect(await desk().track("A1")).toEqual({ status: 21, label: "Undelivered", due: "2026-12-31" });
+  expect(await desk().track("A1")).toEqual({ status: 21, label: "Undelivered", due: "2026-12-31", proof: null });
   stub(() => [200, track({ etd: "" })]);
   expect((await desk().track("A1"))!.due).toBeNull();
   stub(() => [200, { data: [{ history: [{ ndr_attempt: 1, ndr_reason: "Address incomplete" }, { ndr_attempt: 2, ndr_reason: "Customer refused" }] }] }]);
@@ -82,4 +82,23 @@ it("reads the arrival day, the failed attempt and the final charge, and guesses 
   expect(await desk().charged(7)).toBe(8550);
   stub(() => [200, { data: { charges: { applied_weight_amount: "N/A", charged_weight_amount: "" } } }]);
   expect(await desk().charged(7)).toBeNull();
+});
+
+it("reads the courier's proof, and sends the answer to a failed attempt as Shiprocket wants it", async () => {
+  const track = (pod_status: string) => () => [200, { tracking_data: { track_status: 1, shipment_status: 7, shipment_track: [{ current_status: "Delivered", pod_status }] } }] as [number, unknown];
+  const proof = async (given: string) => {
+    stub(track(given));
+    return (await desk().track("A1"))!.proof;
+  };
+  expect(await proof("https://pods.test/1.png")).toEqual({ how: "photo", url: "https://pods.test/1.png" });
+  expect(await proof("OTP Based Delivery")).toEqual({ how: "code", url: null });
+  expect(await proof("")).toBeNull();
+
+  const calls = stub(() => [200, { status: true }]);
+  await desk().answerFailed("A1", { do: "retry", date: "2027-01-04", note: "Home now" });
+  await desk().answerFailed("A1", { do: "return", note: "Not wanted" });
+  expect(calls.filter((c) => c.path === "/ndr/A1/action").map((c) => c.body)).toEqual([
+    { action: "re-attempt", deferred_date: "2027-01-04", comments: "Home now" },
+    { action: "return", comments: "Not wanted" },
+  ]);
 });

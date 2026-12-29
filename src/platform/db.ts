@@ -1791,6 +1791,10 @@ export interface OrderShipment {
   due?: string | null;
   /** The last failed delivery attempt everyone was told about. */
   failed?: { attempt: number; reason: string | null } | null;
+  /** What the Ruxstar team told the courier after that attempt, once for each. */
+  answer?: { attempt: number; do: "retry" | "return"; date: string | null; at: Date } | null;
+  /** How the courier shows it was handed over. Null: delivered without any. */
+  proof?: { how: "photo" | "code"; url: string | null } | null;
   /** One worker at a time. */
   lease: Date | null;
   checkedAt: Date | null;
@@ -1813,6 +1817,8 @@ export interface CourierChargeDoc {
   charged: number | null;
   /** `charged` less `taken`; null until Shiprocket says. */
   gap: number | null;
+  /** Delivered, and the courier has shown no photo or code for it yet. */
+  noProof?: boolean;
   checkedAt: Date;
   createdAt: Date;
 }

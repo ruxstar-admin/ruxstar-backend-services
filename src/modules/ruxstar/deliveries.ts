@@ -16,7 +16,7 @@ import { notifyOrder, notifyShop } from "../notifications/notify.js";
 import { eventOf, moduleOfDoc } from "../shop/rules.js";
 import { courierView, moveOrder, sendingView } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
-import { advance, cancelCourier, courierOffers, fresh as freshOrder, sendByCourier } from "../delivery/auto.js";
+import { advance, answerAttempt, cancelCourier, courierOffers, fresh as freshOrder, MAX_ATTEMPTS, sendByCourier, unanswered } from "../delivery/auto.js";
 import { hasHistory, topCouriers } from "../delivery/rank.js";
 import { COURIER_HAS_IT, courierBusy } from "../delivery/stop.js";
 import { CourierView, ParcelBody, SendingView } from "../pod/contracts.js";
@@ -72,6 +72,14 @@ const Detail = Strict({
   trips: Type.Array(Trip, { description: "Every trip, newest first" }),
   partnerTriesLeft: Type.Integer({ minimum: 0, description: "Ruxstar partners the team can still send for this order" }),
   next: Type.String({ description: "What to do next, in one sentence" }),
+  attempt: Type.Optional(
+    Nullable(Strict({ canRetry: Type.Boolean({ description: "False after 3 tries" }) }), { description: "The courier couldn't deliver it, and nobody has told it what to do yet" }),
+  ),
+  proof: Type.Optional(
+    Nullable(Strict({ how: Type.Union([Type.Literal("photo"), Type.Literal("code"), Type.Literal("none")]), url: Nullable(Type.String()) }), {
+      description: "How the courier shows it was handed over, once delivered. none: it has shown nothing yet",
+    }),
+  ),
   options: DeliveryOptions.properties.data,
 });
 const Params = Strict({ kind: Kind, id: ObjectIdString });
@@ -103,7 +111,8 @@ const Charge = Strict({
   courier: Type.String(),
   reference: Type.String({ description: "The tracking (AWB) number" }),
   taken: Type.Integer({ description: "Paise taken from the shop's share" }),
-  charged: Type.Integer({ description: "Paise Shiprocket charged in the end" }),
+  charged: Type.Integer({ description: "Paise Shiprocket charged in the end; the same as `taken` until it says" }),
+  noProof: Type.Optional(Type.Boolean({ description: "Delivered, but the courier has shown no photo or code for it" })),
   at: DateTime,
 });
 
@@ -190,7 +199,11 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       ? order.o.shipment!.state === "returning"
         ? "The courier couldn’t deliver it and is bringing it back. Call the customer, then send it again when it is back at the shop."
         : courierView(order.o).courier?.failed
-        ? "The courier couldn’t deliver it. Call the customer, then ask for another try in Shiprocket. Without an answer, the courier brings it back."
+        ? unanswered(order.o)
+          ? "The courier couldn’t deliver it. Call the customer, then ask for another try or have it sent back. Without an answer, the courier brings it back."
+          : order.o.shipment!.answer?.do === "return"
+            ? "The courier was asked to bring it back. Nothing to do until it is at the shop."
+            : "The courier was asked to try again. Nothing to do yet."
         : "The courier was booked automatically and updates the order itself. You can cancel it until it is collected."
       : auto
       ? "Automatic delivery is finding someone. Nothing to do yet."
@@ -205,7 +218,11 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
         : team
           ? "Send someone on the shop's team, or ask the shop to deliver it."
           : "Ask the shop to deliver it itself. If it can't, cancel and refund the order.";
-    return { ...row!, trips: jobs.map((j) => tripView(j, names)), partnerTriesLeft: left, next, options: { ...options, partner } };
+    const failed = unanswered(order.o);
+    const s = order.o.shipment;
+    const attempt = failed ? { canRetry: failed.attempt < MAX_ATTEMPTS } : null;
+    const proof = s?.state === "delivered" && s.proof !== undefined ? (s.proof ?? { how: "none" as const, url: null }) : null;
+    return { ...row!, trips: jobs.map((j) => tripView(j, names)), partnerTriesLeft: left, next, attempt, proof, options: { ...options, partner } };
   }
 
   /** Tells the shop, and the customer when `customer` is given. */
@@ -225,15 +242,15 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: requireRuxstar("orders.view"),
       schema: {
         tags: ["ruxstar"],
-        summary: "Parcels Shiprocket charged differently from what the shop paid, newest first",
+        summary: "Courier parcels to check: charged differently from what the shop paid, or delivered without proof. Newest first",
         description: "Up to 100. Couriers weigh parcels again, so the final charge can differ. Looked up daily for 30 days after booking. A report only: nothing is taken or given back.",
         response: { 200: ListEnvelope(Charge), ...Errors },
         security,
       },
     },
     async (request) => {
-      const list = await db().courierCharges.find({ gap: { $nin: [null, 0] } }).sort({ createdAt: -1 }).limit(LIMIT).toArray();
-      const items = list.map((c) => ({ id: c._id, kind: c.kind, orderId: c.orderId.toHexString(), orderNo: c.orderNo, business: c.business, courier: c.courier, reference: c.awb, taken: c.taken, charged: c.charged!, at: c.createdAt.toISOString() }));
+      const list = await db().courierCharges.find({ $or: [{ gap: { $nin: [null, 0] } }, { noProof: true }] }).sort({ createdAt: -1 }).limit(LIMIT).toArray();
+      const items = list.map((c) => ({ id: c._id, kind: c.kind, orderId: c.orderId.toHexString(), orderNo: c.orderNo, business: c.business, courier: c.courier, reference: c.awb, taken: c.taken, charged: c.charged ?? c.taken, noProof: !!c.noProof, at: c.createdAt.toISOString() }));
       return page(request, items, null);
     },
   );
@@ -603,6 +620,27 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const reason = request.body.reason.trim();
       await cancelCourier(app, db(), order, actorOf(request), reason);
       await tell(order, request.auth!.userId, [`Courier cancelled: #${order.o.orderNo}`, `Ruxstar cancelled it: ${reason} The charge is back in your share.`], [`Delivery is being arranged again: #${order.o.orderNo}`, "You pay nothing more."]);
+      return ok(request, await detail(await load(kind, id)));
+    },
+  );
+
+  app.post(
+    "/deliveries/:kind/:id/courier-attempt",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Tell the courier what to do after a failed delivery attempt",
+        description: "`retry`: again on the next day that isn't a Sunday, up to 3 tries in all. `return`: back to the shop, which pays the return charge once it arrives. Once for each attempt. Audited.",
+        params: Params,
+        body: Strict({ do: Type.Union([Type.Literal("retry"), Type.Literal("return")]), reason: Type.String({ minLength: 5, maxLength: 200, description: "The courier and the shop read it" }) }),
+        response: { 200: Envelope(Detail), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { kind, id } = request.params;
+      await answerAttempt(app, db(), await load(kind, id), request.body.do, request.body.reason.trim(), actorOf(request), request.ip);
       return ok(request, await detail(await load(kind, id)));
     },
   );

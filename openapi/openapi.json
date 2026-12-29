@@ -463070,7 +463070,7 @@
     },
     "/v1/ruxstar/courier-charges": {
       "get": {
-        "summary": "Parcels Shiprocket charged differently from what the shop paid, newest first",
+        "summary": "Courier parcels to check: charged differently from what the shop paid, or delivered without proof. Newest first",
         "tags": [
           "ruxstar"
         ],
@@ -463161,7 +463161,11 @@
                           },
                           "charged": {
                             "type": "integer",
-                            "description": "Paise Shiprocket charged in the end"
+                            "description": "Paise Shiprocket charged in the end; the same as `taken` until it says"
+                          },
+                          "noProof": {
+                            "type": "boolean",
+                            "description": "Delivered, but the courier has shown no photo or code for it"
                           },
                           "at": {
                             "type": "string",
@@ -464741,6 +464745,77 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -465804,6 +465879,77 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -466841,6 +466987,77 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -467856,6 +468073,77 @@
                         "next": {
                           "type": "string",
                           "description": "What to do next, in one sentence"
+                        },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
                         },
                         "options": {
                           "type": "object",
@@ -468913,6 +469201,77 @@
                         "next": {
                           "type": "string",
                           "description": "What to do next, in one sentence"
+                        },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
                         },
                         "options": {
                           "type": "object",
@@ -470227,6 +470586,77 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -471290,6 +471720,77 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -472327,6 +472828,1203 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
+                        "options": {
+                          "type": "object",
+                          "required": [
+                            "orderStatus",
+                            "canAssign",
+                            "reason",
+                            "team",
+                            "partner"
+                          ],
+                          "properties": {
+                            "orderStatus": {
+                              "type": "string"
+                            },
+                            "canAssign": {
+                              "type": "boolean",
+                              "description": "The order is ready and nobody has it, so a rider can be picked now"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "Why a rider can't be picked now"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "askParcel": {
+                              "type": "boolean",
+                              "description": "The shop is on Automatic and a courier may take this order, so ask for the parcel's weight and size when it is marked ready"
+                            },
+                            "team": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "placeId",
+                                  "name",
+                                  "avatarUrl",
+                                  "vehicle",
+                                  "ready"
+                                ],
+                                "properties": {
+                                  "placeId": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "avatarUrl": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "vehicle": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "type",
+                                          "number"
+                                        ],
+                                        "properties": {
+                                          "type": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "bike"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "scooter"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "number": {
+                                            "type": "string",
+                                            "description": "The number plate"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "ready": {
+                                    "type": "boolean",
+                                    "description": "Delivery verified, so they can take it in the Ruxstar Delivery app"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "People on the team with \"Deliver orders\""
+                            },
+                            "partner": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "reason",
+                                "pay",
+                                "distanceKm",
+                                "online"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Why Ruxstar partners can't take this one"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "pay": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                "distanceKm": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "online": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Partners online in the shop's city now"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/deliveries/{kind}/{id}/courier-attempt": {
+      "post": {
+        "summary": "Tell the courier what to do after a failed delivery attempt",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "`retry`: again on the next day that isn't a Sunday, up to 3 tries in all. `return`: back to the shop, which pays the return charge once it arrives. Once for each attempt. Audited.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "do",
+                  "reason"
+                ],
+                "properties": {
+                  "do": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "retry"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "return"
+                        ]
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 200,
+                    "description": "The courier and the shop read it"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "print"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "shop"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "grocery"
+                  ]
+                }
+              ]
+            },
+            "in": "path",
+            "name": "kind",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "kind",
+                        "orderNo",
+                        "item",
+                        "orderStatus",
+                        "business",
+                        "customer",
+                        "to",
+                        "trip",
+                        "since",
+                        "late",
+                        "courier",
+                        "handler",
+                        "trips",
+                        "partnerTriesLeft",
+                        "next",
+                        "options"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "print"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "shop"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "grocery"
+                              ]
+                            }
+                          ]
+                        },
+                        "orderNo": {
+                          "type": "integer"
+                        },
+                        "item": {
+                          "type": "string"
+                        },
+                        "orderStatus": {
+                          "type": "string",
+                          "description": "The order's own status; the trip's is separate"
+                        },
+                        "business": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "customer": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "City and pincode"
+                        },
+                        "trip": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "carrier",
+                                "status",
+                                "rider",
+                                "cancel",
+                                "timeline"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "carrier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "team"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "partner"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "`team`: the shop's own people. `partner`: a Ruxstar partner"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "offered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "accepted"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "picked_up"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "delivered"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cancelled"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "rider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cancel": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "by",
+                                        "reason",
+                                        "at"
+                                      ],
+                                      "properties": {
+                                        "by": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "rider"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "shop"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "system"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "staff"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "reason": {
+                                          "type": "string"
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "timeline": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "status",
+                                      "at"
+                                    ],
+                                    "properties": {
+                                      "status": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "offered"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "accepted"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "picked_up"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "delivered"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "cancelled"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The latest trip, or null when nobody has been sent yet"
+                        },
+                        "since": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "late": {
+                          "type": "boolean",
+                          "description": "Waiting over an hour to be accepted or sent"
+                        },
+                        "courier": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "reference",
+                                "trackingUrl",
+                                "at"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "reference": {
+                                  "type": "string",
+                                  "description": "The tracking (AWB) number"
+                                },
+                                "trackingUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The day the courier expects to deliver, YYYY-MM-DD. Left out or null while it gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "failed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "attempt",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "attempt": {
+                                          "type": "integer"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The courier tried to deliver and couldn't. Null once the parcel moves again"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier company that has it"
+                        },
+                        "sending": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "turn",
+                                "why",
+                                "hasParcel",
+                                "courier"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "finding"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "courier"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "returning"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stuck"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "finding: being offered to the next one who can take it. courier: a courier company is booked. returning: it couldn't deliver. stuck: nobody could take it"
+                                },
+                                "turn": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "team"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "partner"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "courier"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Who was asked last"
+                                },
+                                "why": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Why the last one couldn't"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "hasParcel": {
+                                  "type": "boolean",
+                                  "description": "The parcel's weight and size are known"
+                                },
+                                "courier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "name",
+                                        "charge",
+                                        "status",
+                                        "labelUrl",
+                                        "canCancel"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "charge": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Amount in paise. Out of the shop's share"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The courier's latest update"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "labelUrl": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The label to print and stick on the parcel"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "canCancel": {
+                                          "type": "boolean",
+                                          "description": "The Ruxstar team can still cancel it: the courier hasn't collected it"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Automatic delivery, while it is at work"
+                        },
+                        "hasParcel": {
+                          "type": "boolean",
+                          "description": "The parcel's weight and size are known"
+                        },
+                        "handler": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "at"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Who on the Ruxstar team is looking after it"
+                        },
+                        "trips": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "carrier",
+                              "status",
+                              "rider",
+                              "cancel",
+                              "timeline"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "carrier": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "team"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "partner"
+                                    ]
+                                  }
+                                ],
+                                "description": "`team`: the shop's own people. `partner`: a Ruxstar partner"
+                              },
+                              "status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "offered"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "accepted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "picked_up"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "delivered"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "cancelled"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "rider": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cancel": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "by",
+                                      "reason",
+                                      "at"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "rider"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "shop"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "system"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "staff"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "reason": {
+                                        "type": "string"
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "timeline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "status",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "offered"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "accepted"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "picked_up"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "delivered"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "cancelled"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Every trip, newest first"
+                        },
+                        "partnerTriesLeft": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Ruxstar partners the team can still send for this order"
+                        },
+                        "next": {
+                          "type": "string",
+                          "description": "What to do next, in one sentence"
+                        },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -473342,6 +475040,77 @@
                         "next": {
                           "type": "string",
                           "description": "What to do next, in one sentence"
+                        },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
                         },
                         "options": {
                           "type": "object",
@@ -474380,6 +476149,77 @@
                           "type": "string",
                           "description": "What to do next, in one sentence"
                         },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
+                        },
                         "options": {
                           "type": "object",
                           "required": [
@@ -475414,6 +477254,77 @@
                         "next": {
                           "type": "string",
                           "description": "What to do next, in one sentence"
+                        },
+                        "attempt": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "canRetry"
+                              ],
+                              "properties": {
+                                "canRetry": {
+                                  "type": "boolean",
+                                  "description": "False after 3 tries"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The courier couldn't deliver it, and nobody has told it what to do yet"
+                        },
+                        "proof": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "how",
+                                "url"
+                              ],
+                              "properties": {
+                                "how": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "code"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "How the courier shows it was handed over, once delivered. none: it has shown nothing yet"
                         },
                         "options": {
                           "type": "object",

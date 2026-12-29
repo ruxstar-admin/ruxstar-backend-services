@@ -44,6 +44,12 @@ export interface CourierOrder {
   at: Date;
 }
 
+/** How the courier shows it was handed over: a photo, or the customer's code. */
+export interface DeliveryProof {
+  how: "photo" | "code";
+  url: string | null;
+}
+
 export interface CourierDesk {
   quotes(from: string, to: string, parcel: Parcel): Promise<CourierQuote[]>;
   stateOf(pincode: string): Promise<string>;
@@ -56,9 +62,11 @@ export interface CourierDesk {
   label(shipmentId: number): Promise<string | null>;
   cancel(orderId: number): Promise<void>;
   /** Shiprocket's shipment status number, or null before the first scan. `due` is the courier's own arrival date (YYYY-MM-DD), when it gives one. */
-  track(awb: string): Promise<{ status: number; label: string; due?: string | null } | null>;
+  track(awb: string): Promise<{ status: number; label: string; due?: string | null; proof?: DeliveryProof | null } | null>;
   /** The latest failed delivery attempt and why, or null when Shiprocket has none. */
   failedAttempt(awb: string): Promise<{ attempt: number; reason: string | null } | null>;
+  /** After a failed attempt: try again on `date` (YYYY-MM-DD, after today and not a Sunday), or send it back. */
+  answerFailed(awb: string, answer: { do: "retry"; date: string; note: string } | { do: "return"; note: string }): Promise<void>;
   /** Paise Shiprocket has charged for the parcel in the end, there and back, or null while it doesn't say. */
   charged(shipmentId: number): Promise<number | null>;
 }
@@ -255,7 +263,9 @@ class Shiprocket implements CourierDesk {
     const data = body.tracking_data;
     if (!data?.track_status || !Number(data.shipment_status)) return null;
     const due = /^\d{4}-\d{2}-\d{2}/.exec(String(data.shipment_track?.[0]?.edd || data.etd || ""))?.[0] ?? null;
-    return { status: Number(data.shipment_status), label: String(data.shipment_track?.[0]?.current_status ?? "").slice(0, 60), due };
+    const given = String(data.shipment_track?.[0]?.pod_status ?? "").trim();
+    const proof: DeliveryProof | null = /^https:\/\/\S+$/.test(given) ? { how: "photo", url: given } : /otp/i.test(given) ? { how: "code", url: null } : null;
+    return { status: Number(data.shipment_status), label: String(data.shipment_track?.[0]?.current_status ?? "").slice(0, 60), due, proof };
   }
 
   async failedAttempt(awb: string) {
@@ -263,6 +273,13 @@ class Shiprocket implements CourierDesk {
     const history = (Array.isArray(body.data) ? body.data : []).flatMap((d: Json) => (Array.isArray(d.history) ? d.history : [])) as Json[];
     const last = history.reduce<Json | null>((top, h) => (Number(h.ndr_attempt) > Number(top?.ndr_attempt ?? 0) ? h : top), null);
     return last ? { attempt: Number(last.ndr_attempt), reason: String(last.ndr_reason ?? "").trim().slice(0, 120) || null } : null;
+  }
+
+  async answerFailed(awb: string, answer: Parameters<CourierDesk["answerFailed"]>[1]) {
+    await this.call("POST", `/ndr/${encodeURIComponent(awb)}/action`, {
+      comments: answer.note,
+      ...(answer.do === "retry" ? { action: "re-attempt", deferred_date: answer.date } : { action: "return" }),
+    });
   }
 
   async charged(shipmentId: number) {

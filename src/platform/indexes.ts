@@ -226,6 +226,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // Courier charges to look up again, and those that differ from what the shop paid.
     db.courierCharges.createIndex({ checkedAt: 1 }),
     db.courierCharges.createIndex({ gap: 1, createdAt: -1 }),
+    db.courierCharges.createIndex({ createdAt: -1 }, { partialFilterExpression: { noProof: true } }),
     db.podOrders.createIndex({ "delivery.status": 1, "delivery.offerUntil": 1 }, { partialFilterExpression: { "delivery.status": "offered" } }),
     // Automatic delivery: turns to give, parcels to follow, and the order a tracking update is about.
     ...[db.podOrders, db.shopOrders].flatMap((orders) => [
