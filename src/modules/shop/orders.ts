@@ -24,7 +24,7 @@ import { askRefunds, refundsToAsk } from "../payments/refunds.js";
 import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/track.js";
 import { MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
-import { rateFor, roadKm } from "../delivery/rates.js";
+import { rateFor, roadKm, undeliverable } from "../delivery/rates.js";
 import { stopTrip, tripActive } from "../delivery/stop.js";
 import { creditOrder, invoiceShopOrder } from "../invoices/issue.js";
 import { notifyRider, notifyShop } from "../notifications/notify.js";
@@ -175,6 +175,13 @@ export async function priceCart(app: FastifyInstance, db: Database, shop: WithId
     if (input.address?.city && city && input.address.city.trim().toLowerCase() !== city.trim().toLowerCase()) {
       throw invalid("body/address/city", `${shop.name} delivers in ${city} only.`);
     }
+    const blocked = await undeliverable(
+      db,
+      { name: shop.name, ownDelivery: setup.ownDelivery ?? true, pickup: setup.pickup },
+      settings.module === "grocery" ? "groceryPartners" : "shopPartners",
+      input.address,
+    );
+    if (blocked) throw invalid("body/address", blocked);
     point = await dropPoint(app, input.address);
     if (addressAsksLocation(input.address) && !point) throw invalid("body/address", LOCATION_NEEDED);
     deliveryKm = roadKm(shop.location?.point, point);

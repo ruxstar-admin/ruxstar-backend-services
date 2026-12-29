@@ -48,9 +48,11 @@ export async function checkFee(db: Database, fee: ShopSetup["deliveryFee"]) {
 
 /** The setup a body asks for, over what the store has. */
 export function nextSetup(before: ShopSetup, body: Partial<Omit<ShopSetup, "deliveryFee">> & { deliveryFee?: ShopSetup["deliveryFee"] | undefined }): ShopSetup {
+  const own = body.ownDelivery ?? before.ownDelivery;
   const next: ShopSetup = {
     delivery: body.delivery ?? before.delivery,
     pickup: body.pickup ?? before.pickup,
+    ...(own === undefined ? {} : { ownDelivery: own }),
     radiusKm: body.radiusKm !== undefined ? body.radiusKm : before.radiusKm,
     deliveryFee: body.deliveryFee ? { ...body.deliveryFee } : before.deliveryFee,
     minOrder: body.minOrder ?? before.minOrder,
@@ -91,7 +93,7 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
     if (extend) await extend(app, { db, who, business, owned, view });
 
     if (module === "shop") {
-      const setupOf = async (doc: BusinessDoc) => ({ ...(doc.shop ?? emptyShop()), returnDays: (await shopSettings(db())).returnDays });
+      const setupOf = async (doc: BusinessDoc) => ({ ...(doc.shop ?? emptyShop()), ownDelivery: doc.shop?.ownDelivery ?? true, returnDays: (await shopSettings(db())).returnDays });
 
       app.get(
         "/businesses/:id/shop",

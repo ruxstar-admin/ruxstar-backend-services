@@ -12,7 +12,7 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { forgetModuleState } from "../../platform/module-switch.js";
-import { BUSINESS_MODULES, DEFAULT_OFFER_MINUTES, DEFAULT_RIDER_RATE, DEFAULT_SHOP_FEE_MAX } from "../delivery/rates.js";
+import { BUSINESS_MODULES, DEFAULT_AREAS, DEFAULT_OFFER_MINUTES, DEFAULT_RIDER_RATE, DEFAULT_SHOP_FEE_MAX } from "../delivery/rates.js";
 import { DEFAULT_MIN_PAYOUT, DEFAULT_PAYOUT_FEE } from "../vendor/payouts.js";
 import { DEFAULT_EVENT_RULES } from "../events/rules.js";
 import { DEFAULT_COACHING_RULES } from "../coaching/rules.js";
@@ -70,6 +70,7 @@ const view = (doc: ModuleSettingsDoc): ModuleSettings => ({
           riderRate: doc.riderRate ?? DEFAULT_RIDER_RATE,
           shopFeeMax: doc.shopFeeMax ?? DEFAULT_SHOP_FEE_MAX,
           offerMinutes: doc.offerMinutes ?? DEFAULT_OFFER_MINUTES,
+          areas: doc.areas ?? DEFAULT_AREAS,
         }
       : null,
   eventRules: doc.module === "events" ? { ...DEFAULT_EVENT_RULES, ...doc.eventRules } : null,
@@ -170,7 +171,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
         if (changes.gstinRequired !== undefined && !BUSINESS_MODULES.includes(module)) {
           throw new AppError("VALIDATION_FAILED", "GSTIN is set on business modules.", [{ path: "body/gstinRequired", message: "Business modules only" }]);
         }
-        const deliveryField = (["riderRate", "shopFeeMax", "offerMinutes"] as const).find((k) => changes[k] !== undefined);
+        const deliveryField = (["riderRate", "shopFeeMax", "offerMinutes", "areas"] as const).find((k) => changes[k] !== undefined);
         if (deliveryField && module !== "delivery") {
           throw new AppError("VALIDATION_FAILED", "Delivery rates are set on the delivery module.", [
             { path: `body/${deliveryField}`, message: "Delivery only" },
@@ -256,8 +257,12 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
           gymRules: _gym,
           ...rest
         } = changes;
+        const areas = rest.areas && [...new Set(rest.areas.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+        const badPin = areas?.find((a) => /^\d/.test(a) && !/^[1-9]\d{5}$/.test(a));
+        if (badPin) throw new AppError("VALIDATION_FAILED", `${badPin} isn't a 6-digit pincode.`, [{ path: "body/areas", message: "Check the pincode" }]);
         const next = {
           ...rest,
+          ...(areas ? { areas } : {}),
           ...(hallsRules ? { hallsRules } : {}),
           ...(apptKey && apptRules ? { [apptKey]: apptRules } : {}),
           ...(gymRules ? { gymRules } : {}),

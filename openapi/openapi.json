@@ -134589,6 +134589,7 @@
                         "minOrder",
                         "returns",
                         "notes",
+                        "ownDelivery",
                         "returnDays"
                       ],
                       "properties": {
@@ -134658,6 +134659,10 @@
                             }
                           ]
                         },
+                        "ownDelivery": {
+                          "type": "boolean",
+                          "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
+                        },
                         "returnDays": {
                           "type": "integer",
                           "description": "Ruxstar's return days, when returns are on"
@@ -134720,6 +134725,10 @@
                 "properties": {
                   "delivery": {
                     "type": "boolean"
+                  },
+                  "ownDelivery": {
+                    "type": "boolean",
+                    "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                   },
                   "pickup": {
                     "type": "boolean"
@@ -134834,6 +134843,7 @@
                         "minOrder",
                         "returns",
                         "notes",
+                        "ownDelivery",
                         "returnDays"
                       ],
                       "properties": {
@@ -134902,6 +134912,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "ownDelivery": {
+                          "type": "boolean",
+                          "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -138417,6 +138431,7 @@
                         "minOrder",
                         "returns",
                         "notes",
+                        "ownDelivery",
                         "returnDays",
                         "slots",
                         "cutoffMinutes",
@@ -138489,6 +138504,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "ownDelivery": {
+                          "type": "boolean",
+                          "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -138623,6 +138642,10 @@
                 "properties": {
                   "delivery": {
                     "type": "boolean"
+                  },
+                  "ownDelivery": {
+                    "type": "boolean",
+                    "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                   },
                   "pickup": {
                     "type": "boolean"
@@ -138811,6 +138834,7 @@
                         "minOrder",
                         "returns",
                         "notes",
+                        "ownDelivery",
                         "returnDays",
                         "slots",
                         "cutoffMinutes",
@@ -138883,6 +138907,10 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "ownDelivery": {
+                          "type": "boolean",
+                          "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -190249,7 +190277,8 @@
                                   "prices",
                                   "unpriced",
                                   "deliveryFee",
-                                  "pickup"
+                                  "pickup",
+                                  "ownDelivery"
                                 ],
                                 "properties": {
                                   "products": {
@@ -190527,6 +190556,10 @@
                                   "pickup": {
                                     "type": "boolean",
                                     "description": "Customers can collect from the shop, and see its street address"
+                                  },
+                                  "ownDelivery": {
+                                    "type": "boolean",
+                                    "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                   }
                                 },
                                 "additionalProperties": false
@@ -191385,7 +191418,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -191663,6 +191697,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -192259,7 +192297,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -192537,6 +192576,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -193297,7 +193340,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -193575,6 +193619,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -193902,6 +193950,10 @@
                   },
                   "serveAll": {
                     "type": "boolean"
+                  },
+                  "ownDelivery": {
+                    "type": "boolean",
+                    "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                   },
                   "pickup": {
                     "type": "boolean",
@@ -194534,7 +194586,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -194812,6 +194865,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -195409,7 +195466,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -195687,6 +195745,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -196293,7 +196355,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -196571,6 +196634,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -197168,7 +197235,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -197446,6 +197514,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -198043,7 +198115,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -198321,6 +198394,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -198918,7 +198995,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -199196,6 +199274,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -412314,7 +412396,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -412592,6 +412675,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -413340,7 +413427,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -413618,6 +413706,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -413852,6 +413944,10 @@
                   },
                   "serveAll": {
                     "type": "boolean"
+                  },
+                  "ownDelivery": {
+                    "type": "boolean",
+                    "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                   },
                   "pickup": {
                     "type": "boolean",
@@ -414484,7 +414580,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -414762,6 +414859,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -415359,7 +415460,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -415637,6 +415739,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -416243,7 +416349,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -416521,6 +416628,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -417118,7 +417229,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -417396,6 +417508,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -417993,7 +418109,8 @@
                                 "prices",
                                 "unpriced",
                                 "deliveryFee",
-                                "pickup"
+                                "pickup",
+                                "ownDelivery"
                               ],
                               "properties": {
                                 "products": {
@@ -418271,6 +418388,10 @@
                                 "pickup": {
                                   "type": "boolean",
                                   "description": "Customers can collect from the shop, and see its street address"
+                                },
+                                "ownDelivery": {
+                                  "type": "boolean",
+                                  "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                 }
                               },
                               "additionalProperties": false
@@ -452734,7 +452855,8 @@
                                       "prices",
                                       "unpriced",
                                       "deliveryFee",
-                                      "pickup"
+                                      "pickup",
+                                      "ownDelivery"
                                     ],
                                     "properties": {
                                       "products": {
@@ -453012,6 +453134,10 @@
                                       "pickup": {
                                         "type": "boolean",
                                         "description": "Customers can collect from the shop, and see its street address"
+                                      },
+                                      "ownDelivery": {
+                                        "type": "boolean",
+                                        "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                       }
                                     },
                                     "additionalProperties": false
@@ -453700,7 +453826,8 @@
                                     "prices",
                                     "unpriced",
                                     "deliveryFee",
-                                    "pickup"
+                                    "pickup",
+                                    "ownDelivery"
                                   ],
                                   "properties": {
                                     "products": {
@@ -453978,6 +454105,10 @@
                                     "pickup": {
                                       "type": "boolean",
                                       "description": "Customers can collect from the shop, and see its street address"
+                                    },
+                                    "ownDelivery": {
+                                      "type": "boolean",
+                                      "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                     }
                                   },
                                   "additionalProperties": false
@@ -454766,7 +454897,8 @@
                                     "prices",
                                     "unpriced",
                                     "deliveryFee",
-                                    "pickup"
+                                    "pickup",
+                                    "ownDelivery"
                                   ],
                                   "properties": {
                                     "products": {
@@ -455044,6 +455176,10 @@
                                     "pickup": {
                                       "type": "boolean",
                                       "description": "Customers can collect from the shop, and see its street address"
+                                    },
+                                    "ownDelivery": {
+                                      "type": "boolean",
+                                      "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                     }
                                   },
                                   "additionalProperties": false
@@ -455810,7 +455946,8 @@
                                     "prices",
                                     "unpriced",
                                     "deliveryFee",
-                                    "pickup"
+                                    "pickup",
+                                    "ownDelivery"
                                   ],
                                   "properties": {
                                     "products": {
@@ -456088,6 +456225,10 @@
                                     "pickup": {
                                       "type": "boolean",
                                       "description": "Customers can collect from the shop, and see its street address"
+                                    },
+                                    "ownDelivery": {
+                                      "type": "boolean",
+                                      "description": "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas"
                                     }
                                   },
                                   "additionalProperties": false
@@ -523549,7 +523690,8 @@
                                 "required": [
                                   "riderRate",
                                   "shopFeeMax",
-                                  "offerMinutes"
+                                  "offerMinutes",
+                                  "areas"
                                 ],
                                 "properties": {
                                   "riderRate": {
@@ -523604,6 +523746,13 @@
                                     "type": "integer",
                                     "minimum": 1,
                                     "description": "A Ruxstar partner offer nobody accepts is cancelled after this"
+                                  },
+                                  "areas": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "Cities (lower case) and pincodes Ruxstar delivers in"
                                   }
                                 },
                                 "additionalProperties": false,
@@ -524917,6 +525066,16 @@
                     "minimum": 1,
                     "maximum": 120
                   },
+                  "areas": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 60
+                    },
+                    "maxItems": 500,
+                    "description": "Delivery only. Replaces the list: cities or 6-digit pincodes. Empty stops Ruxstar delivery everywhere"
+                  },
                   "eventRules": {
                     "type": "object",
                     "properties": {
@@ -526133,7 +526292,8 @@
                               "required": [
                                 "riderRate",
                                 "shopFeeMax",
-                                "offerMinutes"
+                                "offerMinutes",
+                                "areas"
                               ],
                               "properties": {
                                 "riderRate": {
@@ -526188,6 +526348,13 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "A Ruxstar partner offer nobody accepts is cancelled after this"
+                                },
+                                "areas": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Cities (lower case) and pincodes Ruxstar delivers in"
                                 }
                               },
                               "additionalProperties": false,

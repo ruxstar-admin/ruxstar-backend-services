@@ -760,6 +760,25 @@ describe("shop", () => {
     expect(await stockOf(p, "M", "Red")).toBe(before! - 1);
   });
 
+  it("refuses delivery outside Ruxstar's areas before payment when the shop has no delivery of its own, and still takes pickup", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner, { ownDelivery: false });
+    const customer = await person();
+    const p = await tee(owner, bizId);
+    const lines = [{ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 }];
+    await stack.db.moduleSettings.updateOne({ module: "delivery" }, { $set: { live: true, areas: ["vijayawada"] } });
+    await stack.db.moduleSettings.updateOne({ module: "shop" }, { $set: { deliveryEnabled: true } });
+    const before = await stockOf(p, "S", "Red");
+    const refused = await place(customer, bizId, { lines });
+    expect(refused.json().error.message).toBe("Asha Fashions can't deliver to this address. Choose pickup instead.");
+    expect(await stockOf(p, "S", "Red")).toBe(before);
+    expect((await place(customer, bizId, { lines, method: "pickup", address: undefined })).statusCode).toBe(201);
+    await stack.db.moduleSettings.updateOne({ module: "delivery" }, { $set: { areas: ["500084"] } });
+    expect((await place(customer, bizId, { lines })).statusCode).toBe(201);
+    await stack.db.moduleSettings.updateOne({ module: "delivery" }, { $unset: { areas: "" } });
+    expect((await call("GET", `/vendor/businesses/${bizId}/shop`, owner.token)).json().data.ownDelivery).toBe(false);
+  }, 60_000);
+
   it("requires a delivery location, refreshes the quote for a gate, and still takes an older app's address when it geocodes", async () => {
     const owner = await vendor();
     const bizId = await store(owner, { radiusKm: 1 });

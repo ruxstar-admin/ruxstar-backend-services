@@ -196,12 +196,16 @@ export interface PodSetup {
   deliveryFee?: DeliveryFee;
   /** Customers can collect from the shop and see its street address. Missing is no. */
   pickup?: boolean;
+  /** Delivers with its own people, so it isn't held to Ruxstar's delivery areas. Missing is yes. */
+  ownDelivery?: boolean;
 }
 
 /** A local shop's delivery, pickup and returns. Same-city only. */
 export interface ShopSetup {
   /** Delivers in its city, by its own team or Ruxstar partners. */
   delivery: boolean;
+  /** Delivers with its own people, so it isn't held to Ruxstar's delivery areas. Missing is yes. */
+  ownDelivery?: boolean;
   /** Customers can collect from the shop. */
   pickup: boolean;
   /** Road km from the shop it delivers to; null for anywhere in its city. */
@@ -1293,6 +1297,8 @@ export interface ModuleSettingsDoc extends Stamped {
   riderRate?: DeliveryFee;
   shopFeeMax?: { base: number; perKm: number };
   offerMinutes?: number;
+  /** The delivery module only: lower-case cities and pincodes Ruxstar partners and couriers deliver in. Missing: the default. */
+  areas?: string[];
   /** The events module only. Missing: the defaults in the events module. */
   eventRules?: EventRules;
   /** The coaching module only. Missing: the defaults in the coaching module. */

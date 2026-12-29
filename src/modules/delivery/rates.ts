@@ -4,6 +4,8 @@ import type { BusinessDoc, Database, DeliveryFee, ModuleSettingsDoc } from "../.
 export const DEFAULT_RIDER_RATE: DeliveryFee = { base: 3000, includedKm: 3, perKm: 800 };
 export const DEFAULT_SHOP_FEE_MAX = { base: 20_000, perKm: 5000 };
 export const DEFAULT_OFFER_MINUTES = 15;
+/** Where Ruxstar partners deliver until an admin changes it: lower-case cities, or pincodes. */
+export const DEFAULT_AREAS = ["hyderabad"];
 export const FREE_DELIVERY: DeliveryFee = { base: 0, includedKm: 0, perKm: 0 };
 
 /** Roads are longer than a straight line; this stands in until a routing service does it properly. */
@@ -15,6 +17,8 @@ export interface DeliveryRules {
   riderRate: DeliveryFee;
   shopFeeMax: { base: number; perKm: number };
   offerMinutes: number;
+  /** Lower-case cities and pincodes Ruxstar delivers in. */
+  areas: string[];
   /** Ruxstar partners can be picked: the delivery module is live and print orders have delivery switched on. */
   partners: boolean;
   /** The same for local shops' orders: the delivery module is live and the shop module has delivery switched on. */
@@ -32,6 +36,7 @@ export const rulesOf = (
   riderRate: delivery?.riderRate ?? DEFAULT_RIDER_RATE,
   shopFeeMax: delivery?.shopFeeMax ?? DEFAULT_SHOP_FEE_MAX,
   offerMinutes: delivery?.offerMinutes ?? DEFAULT_OFFER_MINUTES,
+  areas: delivery?.areas ?? DEFAULT_AREAS,
   partners: Boolean(delivery?.live && pod?.deliveryEnabled),
   shopPartners: Boolean(delivery?.live && shop?.deliveryEnabled),
   groceryPartners: Boolean(delivery?.live && grocery?.deliveryEnabled),
@@ -41,6 +46,28 @@ export async function deliveryRules(db: Database): Promise<DeliveryRules> {
   const docs = await db.moduleSettings.find({ module: { $in: ["delivery", "pod", "shop", "grocery"] } }).toArray();
   const of = (module: string) => docs.find((d) => d.module === module) ?? null;
   return rulesOf(of("delivery"), of("pod"), of("shop"), of("grocery"));
+}
+
+/** Ruxstar delivers to this address: its city or its pincode is one of the areas. */
+export const inAreas = (rules: Pick<DeliveryRules, "areas">, to: { city?: string | undefined; pincode?: string | undefined } | null | undefined) =>
+  rules.areas.some((area) => area === to?.pincode || area === to?.city?.trim().toLowerCase());
+
+export const AREA_REASON = "Ruxstar delivery partners don't cover this address yet.";
+
+/**
+ * Why nobody could bring an order to this address, or null. A shop with its own people delivers wherever it says it does; one that
+ * relies on Ruxstar partners needs them switched on and the address in a Ruxstar area. A half-typed address isn't judged yet.
+ */
+export async function undeliverable(
+  db: Database,
+  shop: { name: string; ownDelivery: boolean; pickup: boolean },
+  partners: "partners" | "shopPartners" | "groceryPartners",
+  to: { city?: string | undefined; pincode?: string | undefined } | undefined,
+): Promise<string | null> {
+  if (shop.ownDelivery) return null;
+  const rules = await deliveryRules(db);
+  if (rules[partners] && (!to?.city || !to.pincode || inAreas(rules, to))) return null;
+  return `${shop.name} can't deliver ${rules[partners] ? "to this address" : "right now"}. ${shop.pickup ? "Choose pickup instead." : rules[partners] ? "Try another address." : "Try again later."}`;
 }
 
 type Point = { lat: number; lng: number };

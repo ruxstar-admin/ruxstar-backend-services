@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
 import { stamp, type AuditLogDoc, type Database, type DeliveryJobDoc, type OrderDelivery, type ShopOrderDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { deliveryRules, rateFor, roadKm, type DeliveryRules } from "../delivery/rates.js";
+import { AREA_REASON, deliveryRules, inAreas, rateFor, roadKm, type DeliveryRules } from "../delivery/rates.js";
 import { OPEN_TRIP, tripActive } from "../delivery/stop.js";
 import { cityKey, dropCode, endBeforePickup, OFFER_FANOUT, riderProfile } from "../delivery/trips.js";
 import { notifyRider, notifyShop } from "../notifications/notify.js";
@@ -26,6 +26,8 @@ function partnerQuote(o: ShopOrderDoc, shop: Awaited<ReturnType<typeof shopOf>>,
   const grocery = moduleOfDoc(o) === "grocery";
   const reason = !(grocery ? rules.groceryPartners : rules.shopPartners)
     ? `Ruxstar delivery partners aren't available for ${grocery ? "grocery stores" : "local shops"} yet.`
+    : !inAreas(rules, o.address)
+      ? AREA_REASON
     : !shop.location?.point
       ? "Pin your shop on the map in its details to use Ruxstar partners."
       : !o.address?.point

@@ -427,9 +427,11 @@ export const DeskStoreList = ListEnvelope(DeskStore);
 
 // The owner's setup: shop settings and products.
 
+export const OwnDelivery = Type.Boolean({ description: "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas" });
 export const ShopSetupBody = Strict(
   {
     delivery: Type.Optional(Type.Boolean()),
+    ownDelivery: Type.Optional(OwnDelivery),
     pickup: Type.Optional(Type.Boolean()),
     radiusKm: Type.Optional(Nullable(Type.Integer({ minimum: 1, maximum: MAX_RADIUS_KM }))),
     deliveryFee: Type.Optional(
@@ -444,7 +446,7 @@ export const ShopSetupBody = Strict(
   },
   { minProperties: 1, description: "At least one of delivery and pickup stays on" },
 );
-export const ShopSetupOne = Envelope(Strict({ ...ShopSetupView.properties, returnDays: Type.Integer({ description: "Ruxstar's return days, when returns are on" }) }));
+export const ShopSetupOne = Envelope(Strict({ ...ShopSetupView.properties, ownDelivery: OwnDelivery, returnDays: Type.Integer({ description: "Ruxstar's return days, when returns are on" }) }));
 
 const OptionInput = Strict({
   name: Type.String({ minLength: 1, maxLength: 30 }),

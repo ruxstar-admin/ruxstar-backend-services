@@ -96,6 +96,7 @@ export function shapeSlots(input: SlotInput[], before: GrocerySlot[], maxSlots: 
 export default shopManage("grocery", async (app, { db, business, owned, view, who }) => {
   const setupOf = async (doc: BusinessDoc) => ({
     ...(doc.shop ?? emptyShop()),
+    ownDelivery: doc.shop?.ownDelivery ?? true,
     returnDays: (await shopSettings(db(), "grocery")).returnDays,
     ...(doc.grocery ?? emptyGrocery()),
   });

@@ -4,14 +4,14 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireAuth, signedInIfPossible } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import { stamp, type BusinessDoc, type PodOrderDoc, type PrintFileDoc } from "../../platform/db.js";
+import { stamp, type BusinessDoc, type Database, type PodOrderDoc, type PrintFileDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { assertNotPending } from "../payments/track.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { appliedView, checkCode, offersFor, withCoupon, type CouponContext } from "../coupons/coupons.js";
-import { shopFeeOf } from "../delivery/rates.js";
+import { shopFeeOf, undeliverable } from "../delivery/rates.js";
 import {
   CheckoutLink,
   CreateOrderBody,
@@ -72,6 +72,12 @@ const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "application/o
 const DAY_MS = 24 * 60 * 60_000;
 
 /** A customer's print orders: upload files, see the price, pay, follow the order. */
+/** Refuses an address nobody could deliver to, before anything is paid. */
+async function reachable(db: Database, shop: BusinessDoc, to: { city?: string | undefined; pincode?: string | undefined }) {
+  const blocked = await undeliverable(db, { name: shop.name, ownDelivery: shop.pod?.ownDelivery ?? true, pickup: Boolean(shop.pod?.pickup) }, "partners", to);
+  if (blocked) throw new AppError("VALIDATION_FAILED", blocked, [{ path: "body/address", message: blocked }]);
+}
+
 const orders: FastifyPluginAsyncTypebox = async (app) => {
   app.addContentTypeParser(FILE_TYPES, { parseAs: "buffer", bodyLimit: PRINT_FILE_MAX_BYTES }, (_request, body, done) => done(null, body));
   const db = () => requireDatabase(app.db);
@@ -183,6 +189,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const pages = files.length ? files.reduce((sum, f) => sum + f.pages, 0) : (body.pages ?? 0);
       // Only a per-km fee needs the customer on the map before they order.
       if (body.method === "pickup") collectAt(shop);
+      else if (body.address) await reachable(db(), shop, body.address);
       const byDistance = body.method !== "pickup" && shopFeeOf(shop).perKm > 0;
       const drop = byDistance ? await dropPoint(app, body.address) : null;
       if (byDistance && addressAsksLocation(body.address)) requireDrop(drop);
@@ -252,6 +259,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
             { path: "body/address/city", message: "Not delivered here" },
           ]);
         }
+        await reachable(database, shop, body.address);
         const { landmark: typed, ...rest } = body.address;
         const landmark = keptLandmark(typed);
         address = { ...rest, name: rest.name.trim(), line: rest.line.trim(), city: rest.city.trim(), ...(landmark ? { landmark } : {}) };

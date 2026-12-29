@@ -9,7 +9,7 @@ import { notifyOrder, notifyRider } from "../notifications/notify.js";
 import { HOLD_MS, moveOrder, riderHeld, riderPayLedger, rupees, shopShareLeft } from "../pod/orders.js";
 import { shopDelivered, shopPickedUp, shopTripBack, sweepShopOffers, tellStore } from "../shop/trips.js";
 import type { Job } from "./contracts.js";
-import { deliveryRules, rateFor, roadKm, type DeliveryRules } from "./rates.js";
+import { AREA_REASON, deliveryRules, inAreas, rateFor, roadKm, type DeliveryRules } from "./rates.js";
 import { OPEN_TRIP, tripActive } from "./stop.js";
 
 const MAX_CODE_TRIES = 5;
@@ -55,6 +55,8 @@ function partnerQuote(order: PodOrderDoc, shop: Awaited<ReturnType<typeof shopOf
   const pay = rateFor(rules.riderRate, distanceKm);
   const reason = !rules.partners
     ? "Ruxstar delivery partners aren't available yet."
+    : !inAreas(rules, order.address)
+      ? AREA_REASON
     : !shop.location?.point
       ? "Pin your shop on the map in its details to use Ruxstar partners."
       : !order.address.point

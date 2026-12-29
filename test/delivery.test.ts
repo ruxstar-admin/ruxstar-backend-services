@@ -50,7 +50,7 @@ describe("delivery", () => {
     );
     await stack.db.moduleSettings.updateOne(
       { module: "delivery" },
-      { $set: { live: true }, $unset: { riderRate: "", shopFeeMax: "", offerMinutes: "", payoutFee: "", minPayout: "" } },
+      { $set: { live: true }, $unset: { riderRate: "", shopFeeMax: "", offerMinutes: "", areas: "", payoutFee: "", minPayout: "" } },
     );
     forgetModuleState();
   });
@@ -244,6 +244,42 @@ describe("delivery", () => {
     expect(tooMuch.json().error.message).toBe("Ruxstar allows up to ₹100.");
     const fine = await call("PATCH", `/vendor/businesses/${shopId}/pod`, owner.token, { deliveryFee: FEE });
     expect(fine.json().data.pod.deliveryFee).toEqual(FEE);
+  }, 60_000);
+
+  it("keeps Ruxstar delivery to its areas, and stops an order nobody could deliver before it is paid", async () => {
+    const admin = await signIn(stack, { admin: true });
+    const areas = (list: string[]) => call("PATCH", "/ruxstar/modules/delivery", admin.token, { areas: list });
+    const first = (await call("GET", "/ruxstar/modules", admin.token)).json().data.find((m: { module: string }) => m.module === "delivery");
+    expect(first.delivery.areas).toEqual(["hyderabad"]);
+    expect((await areas(["5000"])).json().error.message).toBe("5000 isn't a 6-digit pincode.");
+    expect((await call("PATCH", "/ruxstar/modules/pod", admin.token, { areas: ["Pune"] })).statusCode).toBe(400);
+
+    const owner = await person({ vendor: true, verified: true });
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const choice = { shopId, product: "tshirts", options: { size: "M" }, quantity: 12, fileIds: [] };
+    const where = { line: ADDRESS.line, city: ADDRESS.city, pincode: ADDRESS.pincode, point: DROP_POINT };
+    const quote = () => call("POST", "/pod/quote", customer.token, { ...choice, address: where });
+    const saved = (await areas([" Vijayawada ", "vijayawada"])).json().data.delivery.areas;
+    expect(saved).toEqual(["vijayawada"]);
+
+    // The shop's own people still deliver outside the areas, but no Ruxstar partner can be sent.
+    const order = await paid(customer, shopId);
+    await ready(owner, order.id);
+    const options = () => call("GET", `/vendor/orders/${order.id}/delivery`, owner.token);
+    expect((await options()).json().data.partner).toMatchObject({ available: false, reason: "Ruxstar delivery partners don't cover this address yet." });
+    expect((await call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" })).statusCode).toBe(409);
+    expect((await quote()).statusCode).toBe(200);
+
+    const set = await call("PATCH", `/vendor/businesses/${shopId}/pod`, owner.token, { ownDelivery: false });
+    expect(set.json().data.pod.ownDelivery).toBe(false);
+    const blocked = "Rao Prints can't deliver to this address. Try another address.";
+    expect((await quote()).json().error.message).toBe(blocked);
+    await areas(["Vijayawada", ADDRESS.pincode]);
+    expect((await quote()).statusCode).toBe(200);
+    expect((await options()).json().data.partner.available).toBe(true);
+    await stack.db.moduleSettings.updateOne({ module: "delivery" }, { $set: { live: false } });
+    expect((await quote()).json().error.message).toBe("Rao Prints can't deliver right now. Try again later.");
   }, 60_000);
 
   it("prices delivery by distance at the quote and the order, and pays it to the shop", async () => {

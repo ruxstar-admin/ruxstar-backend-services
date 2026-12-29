@@ -126,12 +126,14 @@ const PodSetupView = Strict({
   unpriced: Type.Array(PodProductId, { description: "Chosen products still without a price" }),
   deliveryFee: DeliveryFeeView,
   pickup: Type.Boolean({ description: "Customers can collect from the shop, and see its street address" }),
+  ownDelivery: Type.Boolean({ description: "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas" }),
 });
 
 export const PodSetupBody = Strict(
   {
     products: Type.Optional(Type.Array(PodProductId, { maxItems: POD_PRODUCTS.length, uniqueItems: true })),
     serveAll: Type.Optional(Type.Boolean()),
+    ownDelivery: Type.Optional(Type.Boolean({ description: "Its own people deliver, anywhere it says it does. Off: only Ruxstar partners, in Ruxstar's delivery areas" })),
     pickup: Type.Optional(Type.Boolean({ description: "Let customers collect from the shop. Needs its street address and pincode, which they then see" })),
     cities: Type.Optional(Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: MAX_POD_CITIES })),
     turnaroundDays: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_TURNAROUND_DAYS })),

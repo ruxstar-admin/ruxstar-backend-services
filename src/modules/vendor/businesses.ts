@@ -65,7 +65,7 @@ export function businessView(doc: BusinessDoc, moduleLive: boolean, gstinRequire
     location: doc.location,
     gstin: doc.gstin,
     photos: doc.photos.map(({ id, url, width, height }) => ({ id, url, width, height })),
-    pod: pod ? { ...pod, deliveryFee: pod.deliveryFee ?? FREE_DELIVERY, pickup: pod.pickup ?? false, unpriced: unpricedOf(pod) } : null,
+    pod: pod ? { ...pod, deliveryFee: pod.deliveryFee ?? FREE_DELIVERY, pickup: pod.pickup ?? false, ownDelivery: pod.ownDelivery ?? true, unpriced: unpricedOf(pod) } : null,
     status: doc.status,
     open: doc.open,
     moduleLive,
@@ -147,6 +147,7 @@ export function nextPod(current: PodSetup | null, body: Static<typeof PodSetupBo
   if (body.products !== undefined) pod.products = [...new Set(body.products)];
   if (body.serveAll !== undefined) pod.serveAll = body.serveAll;
   if (body.pickup !== undefined) pod.pickup = body.pickup;
+  if (body.ownDelivery !== undefined) pod.ownDelivery = body.ownDelivery;
   if (body.cities !== undefined) pod.cities = [...new Set(body.cities.map((c) => c.trim().toLowerCase()).filter(Boolean))];
   if (body.turnaroundDays !== undefined) pod.turnaroundDays = body.turnaroundDays;
   if (body.minOrder !== undefined) pod.minOrder = body.minOrder;

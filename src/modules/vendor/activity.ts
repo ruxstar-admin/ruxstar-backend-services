@@ -28,6 +28,7 @@ const SETUP: Record<string, string> = {
   serveAll: "delivery area",
   cities: "delivery area",
   pickup: "pickup",
+  ownDelivery: "own delivery",
   prices: "prices",
   turnaroundDays: "turnaround time",
   minOrder: "minimum order",

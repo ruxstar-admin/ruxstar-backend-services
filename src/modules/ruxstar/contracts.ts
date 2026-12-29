@@ -255,6 +255,7 @@ export const ModuleSettings = Strict({
         riderRate: DeliveryRate,
         shopFeeMax: Strict({ base: Type.Integer({ minimum: 0 }), perKm: Type.Integer({ minimum: 0 }) }, { description: "The most a shop can charge, in paise" }),
         offerMinutes: Type.Integer({ minimum: 1, description: "A Ruxstar partner offer nobody accepts is cancelled after this" }),
+        areas: Type.Array(Type.String(), { description: "Cities (lower case) and pincodes Ruxstar delivers in" }),
       },
       { description: "The delivery module only" },
     ),
@@ -307,6 +308,9 @@ export const ModuleSettingsPatch = Strict(
       }),
     ),
     offerMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 120 })),
+    areas: Type.Optional(
+      Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: 500, description: "Delivery only. Replaces the list: cities or 6-digit pincodes. Empty stops Ruxstar delivery everywhere" }),
+    ),
     eventRules: Type.Optional(Type.Partial(EventRules, { additionalProperties: false, minProperties: 1, description: "Events only. Send only what changes." })),
     coachingRules: Type.Optional(
       Type.Partial(CoachingRules, { additionalProperties: false, minProperties: 1, description: "Coaching only. Send only what changes." }),
