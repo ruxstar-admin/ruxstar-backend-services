@@ -87007,7 +87007,15 @@
                                 },
                                 "pages": {
                                   "type": "integer",
-                                  "description": "PDF pages; 1 for a photo"
+                                  "description": "PDF pages to print; 1 for a photo"
+                                },
+                                "pageRange": {
+                                  "type": "string",
+                                  "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                                },
+                                "locked": {
+                                  "type": "boolean",
+                                  "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                                 }
                               },
                               "additionalProperties": false
@@ -88299,7 +88307,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -89642,7 +89658,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -90951,7 +90975,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -92511,7 +92543,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -93789,7 +93829,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -198481,7 +198529,124 @@
                         },
                         "pages": {
                           "type": "integer",
-                          "description": "PDF pages; 1 for a photo"
+                          "description": "PDF pages to print; 1 for a photo"
+                        },
+                        "pageRange": {
+                          "type": "string",
+                          "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                        },
+                        "locked": {
+                          "type": "boolean",
+                          "description": "A password-protected PDF: pages can't be chosen, so all of them print"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pod/files/{fileId}/preview": {
+      "get": {
+        "summary": "A link to a file you uploaded and haven't ordered yet",
+        "tags": [
+          "pod"
+        ],
+        "description": "Opens exactly what the shop would get: with `pages`, a PDF of only those pages.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "pages",
+            "required": false,
+            "description": "Like `1-3, 5`; every page without it"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "url",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "description": "Opens the file without signing in; works for 10 minutes. Add `download=1` to save it instead"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
                         }
                       },
                       "additionalProperties": false
@@ -198597,6 +198762,32 @@
                     "minimum": 1,
                     "maximum": 10000,
                     "description": "Pieces, or copies of the files for documents"
+                  },
+                  "pageRanges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "fileId",
+                        "pages"
+                      ],
+                      "properties": {
+                        "fileId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "pages": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Like `1-3, 5`"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 10,
+                    "description": "Documents only: the pages to print from a PDF. A file left out prints every page"
                   },
                   "couponCode": {
                     "type": "string",
@@ -199091,6 +199282,32 @@
                     "maximum": 10000,
                     "description": "Pieces, or copies of the files for documents"
                   },
+                  "pageRanges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "fileId",
+                        "pages"
+                      ],
+                      "properties": {
+                        "fileId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "pages": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Like `1-3, 5`"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 10,
+                    "description": "Documents only: the pages to print from a PDF. A file left out prints every page"
+                  },
                   "couponCode": {
                     "type": "string",
                     "minLength": 1,
@@ -199435,7 +199652,15 @@
                                   },
                                   "pages": {
                                     "type": "integer",
-                                    "description": "PDF pages; 1 for a photo"
+                                    "description": "PDF pages to print; 1 for a photo"
+                                  },
+                                  "pageRange": {
+                                    "type": "string",
+                                    "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                                  },
+                                  "locked": {
+                                    "type": "boolean",
+                                    "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                                   }
                                 },
                                 "additionalProperties": false
@@ -200666,7 +200891,15 @@
                                 },
                                 "pages": {
                                   "type": "integer",
-                                  "description": "PDF pages; 1 for a photo"
+                                  "description": "PDF pages to print; 1 for a photo"
+                                },
+                                "pageRange": {
+                                  "type": "string",
+                                  "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                                },
+                                "locked": {
+                                  "type": "boolean",
+                                  "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                                 }
                               },
                               "additionalProperties": false
@@ -202005,7 +202238,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -203220,7 +203461,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -204599,7 +204848,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -205814,7 +206071,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -395342,7 +395607,15 @@
                                 },
                                 "pages": {
                                   "type": "integer",
-                                  "description": "PDF pages; 1 for a photo"
+                                  "description": "PDF pages to print; 1 for a photo"
+                                },
+                                "pageRange": {
+                                  "type": "string",
+                                  "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                                },
+                                "locked": {
+                                  "type": "boolean",
+                                  "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                                 }
                               },
                               "additionalProperties": false
@@ -397013,7 +397286,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -398735,7 +399016,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -400423,7 +400712,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -402362,7 +402659,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -404020,7 +404325,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -434630,7 +434943,15 @@
                                 },
                                 "pages": {
                                   "type": "integer",
-                                  "description": "PDF pages; 1 for a photo"
+                                  "description": "PDF pages to print; 1 for a photo"
+                                },
+                                "pageRange": {
+                                  "type": "string",
+                                  "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                                },
+                                "locked": {
+                                  "type": "boolean",
+                                  "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                                 }
                               },
                               "additionalProperties": false
@@ -435971,7 +436292,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false
@@ -437352,7 +437681,15 @@
                               },
                               "pages": {
                                 "type": "integer",
-                                "description": "PDF pages; 1 for a photo"
+                                "description": "PDF pages to print; 1 for a photo"
+                              },
+                              "pageRange": {
+                                "type": "string",
+                                "description": "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "A password-protected PDF: pages can't be chosen, so all of them print"
                               }
                             },
                             "additionalProperties": false

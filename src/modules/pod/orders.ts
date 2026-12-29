@@ -48,16 +48,77 @@ export function sniff(data: Buffer): PrintFileDoc["contentType"] | null {
   return null;
 }
 
-export async function countPages(data: Buffer, type: PrintFileDoc["contentType"]): Promise<number> {
-  if (type !== "application/pdf") return 1;
+export const countPages = async (data: Buffer, type: PrintFileDoc["contentType"]): Promise<number> => (await inspectFile(data, type)).pages;
+
+export async function inspectFile(data: Buffer, type: PrintFileDoc["contentType"]): Promise<{ pages: number; locked: boolean }> {
+  if (type !== "application/pdf") return { pages: 1, locked: false };
   try {
     const pdf = await PDFDocument.load(data, { ignoreEncryption: true, updateMetadata: false });
     const pages = pdf.getPageCount();
     if (pages < 1) throw new Error("no pages");
-    return pages;
+    return { pages, locked: pdf.isEncrypted };
   } catch {
     throw new AppError("FILE_INVALID", "This PDF can't be opened. Save it again and retry.");
   }
+}
+
+/** "1-3, 5" as page numbers in order, each once. Throws what to fix as a plain message. */
+export function pagesIn(range: string, total: number): number[] {
+  const picked = new Set<number>();
+  for (const part of range.split(",")) {
+    const match = /^\s*(\d{1,5})(?:\s*[-–]\s*(\d{1,5}))?\s*$/.exec(part);
+    const from = Number(match?.[1]);
+    const to = Number(match?.[2] ?? match?.[1]);
+    if (!match || from < 1 || to < from) throw new Error("Type the pages like 1-3, 5.");
+    if (to > total) throw new Error(`There is no page ${Math.max(from, total + 1)}. This file has ${total} ${total === 1 ? "page" : "pages"}.`);
+    for (let n = from; n <= to; n++) picked.add(n);
+  }
+  return [...picked].sort((a, b) => a - b);
+}
+
+/** [1, 2, 3, 5] → "1-3, 5" */
+export function rangeText(pages: number[]): string {
+  const runs: [number, number][] = [];
+  for (const n of pages) {
+    const last = runs.at(-1);
+    if (last && last[1] === n - 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
+}
+
+/** The files with only their chosen pages counted. A choice of every page is the same as none. */
+export function withRanges(product: PodProduct, files: PrintFileDoc[], ranges: { fileId: string; pages: string }[] = []): (PrintFileDoc & { pageRange?: string })[] {
+  if (ranges.length && productOf(product).pricing !== "per_page") throw invalid("body/pageRanges", "Pages can only be chosen for documents.");
+  const chosen = new Map(ranges.map((r, i) => [r.fileId, { pages: r.pages, i }]));
+  if (chosen.size !== ranges.length || ranges.some((r) => !files.some((f) => f._id.toHexString() === r.fileId))) {
+    throw invalid("body/pageRanges", "Choose pages once for each file in this order.");
+  }
+  return files.map((file) => {
+    const range = chosen.get(file._id.toHexString());
+    if (!range) return file;
+    const path = `body/pageRanges/${range.i}/pages`;
+    if (file.locked) throw invalid(path, `${file.name} is locked with a password, so pages can't be chosen. Upload an unlocked copy, or print every page.`);
+    let pages: number[];
+    try {
+      pages = pagesIn(range.pages, file.pages);
+    } catch (err) {
+      throw invalid(path, `${file.name}: ${(err as Error).message}`);
+    }
+    return pages.length === file.pages ? file : { ...file, pages: pages.length, pageRange: rangeText(pages) };
+  });
+}
+
+/** A copy of the PDF with only these pages, in order. */
+export async function onlyPages(data: Buffer, range: string): Promise<Buffer> {
+  const source = await PDFDocument.load(data, { updateMetadata: false });
+  const copy = await PDFDocument.create();
+  const pages = await copy.copyPages(
+    source,
+    pagesIn(range, source.getPageCount()).map((n) => n - 1),
+  );
+  for (const p of pages) copy.addPage(p);
+  return Buffer.from(await copy.save());
 }
 
 export const fileKey = (userId: ObjectId, fileId: ObjectId, type: PrintFileDoc["contentType"]) =>
@@ -715,6 +776,23 @@ export function fileLink(app: FastifyInstance, key: Uint8Array, request: { proto
   return { url: `${apiOrigin(app, request)}/print-files/${orderId}/${fileId}?${query.toString()}`, expiresAt: new Date(exp * 1000).toISOString() };
 }
 
+const previewSignature = (key: Uint8Array, fileId: string, pages: string, exp: number) =>
+  createHmac("sha256", key).update(`preview.${fileId}.${pages}.${exp}`).digest("base64url");
+
+/** Opens a file that isn't ordered yet, cut to the chosen pages, for the customer who uploaded it. */
+export function previewLink(app: FastifyInstance, key: Uint8Array, request: { protocol: string; host: string }, fileId: string, pages: string) {
+  const exp = Math.floor(Date.now() / 1000) + FILE_LINK_SECONDS;
+  const query = new URLSearchParams({ exp: String(exp), pages, t: previewSignature(key, fileId, pages, exp) });
+  return { url: `${apiOrigin(app, request)}/print-previews/${fileId}?${query.toString()}`, expiresAt: new Date(exp * 1000).toISOString() };
+}
+
+export function previewLinkValid(key: Uint8Array, fileId: string, pages: string, exp: number, token: string): boolean {
+  if (!Number.isInteger(exp) || exp * 1000 < Date.now()) return false;
+  const expected = Buffer.from(previewSignature(key, fileId, pages, exp));
+  const given = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 export function fileLinkValid(key: Uint8Array, orderId: string, fileId: string, exp: number, token: string): boolean {
   if (!Number.isInteger(exp) || exp * 1000 < Date.now()) return false;
   const expected = Buffer.from(fileSignature(key, orderId, fileId, exp));
@@ -780,7 +858,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   options: doc.options,
   colour: doc.colour,
   quantity: doc.quantity,
-  files: doc.files.map((f) => ({ id: f.id.toHexString(), name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages })),
+  files: doc.files.map((f) => ({ id: f.id.toHexString(), name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
   address: { ...doc.address, point: doc.address.point ?? null },
   note: doc.note,
   status: doc.status,

@@ -220,6 +220,47 @@ describe("print orders", () => {
     expect(own.json().data).toMatchObject({ pages: 3, units: 3 });
   });
 
+  it("prices and prints only the chosen pages, previews them, and says what is wrong with a range", async () => {
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const doc = await PDFDocument.create();
+    for (let i = 1; i <= 5; i++) doc.addPage([100 * i, 200]);
+    const pdf5 = Buffer.from(await doc.save());
+    const file = (await upload(customer.token, pdf5, "application/pdf", "Notes.pdf")).json().data;
+    const choice = { shopId, product: "documents", options: { paperSize: "A4" }, colour: "bw", quantity: 2, fileIds: [file.id] };
+    const quote = (pages: string, extra: object = {}) => call("POST", "/pod/quote", customer.token, { ...choice, pageRanges: [{ fileId: file.id, pages }], ...extra });
+
+    expect((await quote("1-3, 5")).json().data).toMatchObject({ pages: 4, units: 8, items: 1_600 });
+    expect((await quote("5,1–3,2")).json().data.pages).toBe(4);
+    expect((await quote("6")).json().error).toMatchObject({ code: "ORDER_INVALID", message: "Notes.pdf: There is no page 6. This file has 5 pages.", details: [{ path: "body/pageRanges/0/pages" }] });
+    expect((await quote("4-9")).json().error.message).toContain("There is no page 6.");
+    for (const bad of ["0", "3-1", "one", "1,,2", "1-"]) expect((await quote(bad)).json().error.message).toBe("Notes.pdf: Type the pages like 1-3, 5.");
+    expect((await quote("1", { product: "tshirts", options: { size: "XXL" }, colour: undefined })).json().error.code).toBe("ORDER_INVALID");
+
+    const widths = async (link: string) => {
+      const href = new URL(link);
+      const res = await stack.app.inject({ method: "GET", url: href.pathname + href.search });
+      expect(res.statusCode).toBe(200);
+      return (await PDFDocument.load(res.rawPayload)).getPages().map((p) => p.getWidth());
+    };
+    const preview = await call("GET", `/pod/files/${file.id}/preview?pages=${encodeURIComponent("1-3,5")}`, customer.token);
+    expect(await widths(preview.json().data.url)).toEqual([100, 200, 300, 500]);
+    const other = await signIn(stack);
+    expect((await call("GET", `/pod/files/${file.id}/preview`, other.token)).statusCode).toBe(422);
+    const forged = new URL(preview.json().data.url);
+    forged.searchParams.set("pages", "1-5");
+    expect((await stack.app.inject({ method: "GET", url: forged.pathname + forged.search })).statusCode).toBe(401);
+
+    const res = await call("POST", "/pod/orders", customer.token, { ...choice, pageRanges: [{ fileId: file.id, pages: "1-3,5" }], address: ADDRESS, returnTo: BACK });
+    expect(res.statusCode).toBe(201);
+    const { order, checkoutUrl } = res.json().data;
+    expect(order).toMatchObject({ price: { units: 8 }, files: [{ pages: 4, pageRange: "1-3, 5" }] });
+    await pay(checkoutUrl);
+    const link = await call("GET", `/vendor/orders/${order.id}/files/${file.id}`, owner.token);
+    expect(await widths(link.json().data.url)).toEqual([100, 200, 300, 500]);
+  });
+
   it("asks for a width and height on a custom size, checks the limit and shows it to the shop", async () => {
     const owner = await vendor();
     const shopId = await shop(owner, {

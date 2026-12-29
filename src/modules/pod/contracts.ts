@@ -103,7 +103,9 @@ export const PrintFile = Strict({
   name: Type.String(),
   contentType: Type.Union([Type.Literal("application/pdf"), Type.Literal("image/jpeg"), Type.Literal("image/png")]),
   bytes: Type.Integer(),
-  pages: Type.Integer({ description: "PDF pages; 1 for a photo" }),
+  pages: Type.Integer({ description: "PDF pages to print; 1 for a photo" }),
+  pageRange: Type.Optional(Type.String({ description: "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages" })),
+  locked: Type.Optional(Type.Boolean({ description: "A password-protected PDF: pages can't be chosen, so all of them print" })),
 });
 export const PrintFileOne = Envelope(PrintFile);
 export const PrintFileHeaders = Type.Object({
@@ -138,6 +140,12 @@ const OrderChoice = {
   }),
   colour: Type.Optional(Type.Union([Type.Literal("bw"), Type.Literal("color")], { description: "Documents only, and required for them" })),
   quantity: Type.Integer({ minimum: 1, maximum: MAX_QUANTITY, description: "Pieces, or copies of the files for documents" }),
+  pageRanges: Type.Optional(
+    Type.Array(Strict({ fileId: ObjectIdString, pages: Type.String({ minLength: 1, maxLength: 200, description: "Like `1-3, 5`" }) }), {
+      maxItems: MAX_ORDER_FILES,
+      description: "Documents only: the pages to print from a PDF. A file left out prints every page",
+    }),
+  ),
   couponCode: Type.Optional(Type.String({ minLength: 1, maxLength: 20, description: "A coupon to take off the items; any case" })),
   customSize: Type.Optional(
     Strict(
@@ -386,6 +394,8 @@ export const TeamOrderList = ListEnvelope(TeamOrder);
 export const FileLink = Envelope(
   Strict({ url: Type.String({ description: "Opens the file without signing in; works for 10 minutes. Add `download=1` to save it instead" }), expiresAt: DateTime }),
 );
+export const PreviewParams = Strict({ fileId: ObjectIdString });
+export const PreviewQuery = Strict({ pages: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "Like `1-3, 5`; every page without it" })) });
 export const OrderParams = Strict({ id: ObjectIdString });
 export const OrderFileParams = Strict({ id: ObjectIdString, fileId: ObjectIdString });
 export const OrdersQuery = Strict({ ...PageQuery });

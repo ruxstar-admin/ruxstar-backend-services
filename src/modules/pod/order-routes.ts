@@ -23,6 +23,8 @@ import {
   OrdersQuery,
   PayBody,
   PlacedOrder,
+  PreviewParams,
+  PreviewQuery,
   PRINT_FILE_MAX_BYTES,
   PrintFileHeaders,
   PrintFileOne,
@@ -33,22 +35,24 @@ import {
   chargesOf,
   checkoutUrl,
   cleanName,
-  countPages,
   deliversTo,
   dropPoint,
   fileKey,
   fileLink,
   filesFor,
+  inspectFile,
   moveOrder,
   nextOrderNo,
   orderableShop,
   orderView,
   photoLinks,
+  previewLink,
   priceOf,
   safeReturn,
   signingKey,
   sniff,
   syncPayment,
+  withRanges,
 } from "./orders.js";
 import { applyDue, dueApplied } from "./order-rules.js";
 
@@ -95,7 +99,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       if (!Buffer.isBuffer(data) || !data.length) throw new AppError("FILE_INVALID");
       const type = sniff(data);
       if (!type) throw new AppError("FILE_INVALID");
-      const pages = await countPages(data, type);
+      const { pages, locked } = await inspectFile(data, type);
       const userId = request.auth!.userId;
       const id = new ObjectId();
       const doc: PrintFileDoc = {
@@ -106,6 +110,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         contentType: type,
         bytes: data.length,
         pages,
+        ...(locked && { locked }),
         orderId: null,
         createdAt: new Date(),
       };
@@ -122,7 +127,29 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       }
 
       reply.code(201);
-      return ok(request, { id: id.toHexString(), name: doc.name, contentType: type, bytes: doc.bytes, pages });
+      return ok(request, { id: id.toHexString(), name: doc.name, contentType: type, bytes: doc.bytes, pages, ...(locked && { locked }) });
+    },
+  );
+
+  app.get(
+    "/files/:fileId/preview",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["pod"],
+        summary: "A link to a file you uploaded and haven't ordered yet",
+        description: "Opens exactly what the shop would get: with `pages`, a PDF of only those pages.",
+        params: PreviewParams,
+        querystring: PreviewQuery,
+        response: { 200: FileLink, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { fileId } = request.params;
+      const files = await filesFor(db(), request.auth!.userId, [fileId]);
+      const [file] = withRanges("documents", files, request.query.pages ? [{ fileId, pages: request.query.pages }] : []);
+      return ok(request, previewLink(app, key, request, fileId, file!.pageRange ?? ""));
     },
   );
 
@@ -147,7 +174,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const body = request.body;
       if (!userId && (body.fileIds.length || body.couponCode || body.address)) throw new AppError("UNAUTHENTICATED");
       const shop = await orderableShop(db(), body.shopId, userId);
-      const files = userId ? await filesFor(db(), userId, body.fileIds) : [];
+      const files = withRanges(body.product, userId ? await filesFor(db(), userId, body.fileIds) : [], body.pageRanges);
       const pages = files.length ? files.reduce((sum, f) => sum + f.pages, 0) : (body.pages ?? 0);
       // Only a per-km fee needs the customer on the map before they order.
       const byDistance = shopFeeOf(shop).perKm > 0;
@@ -210,7 +237,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
           { path: "body/address/city", message: "Not delivered here" },
         ]);
       }
-      const files = await filesFor(database, userId, body.fileIds);
+      const files = withRanges(body.product, await filesFor(database, userId, body.fileIds), body.pageRanges);
       const drop = await dropPoint(app, body.address);
       const priced = priceOf(shop, body, files.reduce((sum, f) => sum + f.pages, 0), await chargesOf(database), drop);
       const check = body.couponCode ? await checkCode(database, body.couponCode, couponContext(shop, userId, priced.price.items)) : null;
@@ -251,7 +278,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
           options: priced.options,
           colour: priced.colour,
           quantity: body.quantity,
-          files: files.map((f) => ({ id: f._id, key: f.key, name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages })),
+          files: files.map((f) => ({ id: f._id, key: f.key, name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
           price,
           address: { ...body.address, name: body.address.name.trim(), line: body.address.line.trim(), city: body.address.city.trim(), point: drop },
           note: body.note?.trim() || null,

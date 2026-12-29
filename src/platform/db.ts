@@ -1560,6 +1560,8 @@ export interface PrintFileDoc {
   bytes: number;
   /** PDF pages; 1 for a photo. */
   pages: number;
+  /** A password-protected PDF: its pages can't be taken apart, so all of them print. */
+  locked?: boolean;
   orderId: ObjectId | null;
   createdAt: Date;
 }
@@ -1640,7 +1642,7 @@ export interface PodOrderDoc extends Stamped {
   colour: "bw" | "color" | null;
   /** Units, or copies of the files for documents. */
   quantity: number;
-  files: { id: ObjectId; key: string; name: string; contentType: PrintFileDoc["contentType"]; bytes: number; pages: number }[];
+  files: { id: ObjectId; key: string; name: string; contentType: PrintFileDoc["contentType"]; bytes: number; pages: number; pageRange?: string }[];
   /** Paise. `units` is pieces, or pages times copies for documents. */
   price: {
     units: number;

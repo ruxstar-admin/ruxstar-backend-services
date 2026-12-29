@@ -1,4 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyReply } from "fastify";
 import { ObjectId } from "mongodb";
 import { Type } from "typebox";
 import { FakeGateway } from "../../adapters/payments.js";
@@ -9,7 +10,7 @@ import { AppError } from "../../platform/errors.js";
 import { onPaymentEvent, type PaymentEvent } from "../payments/registry.js";
 import { paymentPending } from "../payments/track.js";
 import { escape, htmlPage as page, NO_STORE as noStore, payPage } from "../../platform/pay-page.js";
-import { checkoutTokenValid, fileLinkValid, photoLinkValid, rupees, signingKey, syncPayment, withOrder } from "./orders.js";
+import { checkoutTokenValid, fileLinkValid, onlyPages, photoLinkValid, previewLinkValid, rupees, signingKey, syncPayment, withOrder } from "./orders.js";
 
 const Params = Strict({ id: ObjectIdString });
 const Query = Strict({ exp: Type.Integer(), back: Type.String({ maxLength: 500 }), t: Type.String({ maxLength: 100 }) });
@@ -25,6 +26,26 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
 
   const db = () => requireDatabase(app.db);
   const key = signingKey(app);
+
+  /** The file, with only the chosen pages. If they can't be taken out, the whole file: the order still says which pages to print. */
+  async function cut(fileKey: string, pageRange: string | undefined): Promise<Buffer> {
+    const data = await app.printFiles.read(fileKey);
+    if (!pageRange) return data;
+    try {
+      return await onlyPages(data, pageRange);
+    } catch (err) {
+      app.log.warn({ err: (err as Error).message, key: fileKey }, "Pages could not be taken out of a print file");
+      return data;
+    }
+  }
+
+  const sendFile = (reply: FastifyReply, file: { name: string; contentType: string }, data: Buffer, disposition: "attachment" | "inline") => {
+    const name = file.name.replace(/["\\]/g, "");
+    return reply
+      .headers({ ...noStore, "Content-Type": file.contentType, "X-Content-Type-Options": "nosniff" })
+      .header("Content-Disposition", `${disposition}; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`)
+      .send(data);
+  };
 
   async function signed(id: string, query: { exp: number; back: string; t: string }): Promise<PodOrderDoc> {
     if (!checkoutTokenValid(key, id, query.back, query.exp, query.t)) {
@@ -107,12 +128,27 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
       const order = await db().podOrders.findOne({ _id: new ObjectId(id) }, { projection: { files: 1 } });
       const file = order?.files.find((f) => f.id.toHexString() === fileId);
       if (!file) throw new AppError("NOT_FOUND", "File not found.");
-      const data = await app.printFiles.read(file.key);
-      const name = file.name.replace(/["\\]/g, "");
-      return reply
-        .headers({ ...noStore, "Content-Type": file.contentType, "X-Content-Type-Options": "nosniff" })
-        .header("Content-Disposition", `${disposition}; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`)
-        .send(data);
+      return sendFile(reply, file, await cut(file.key, file.pageRange), disposition);
+    },
+  );
+
+  // A file the customer uploaded and hasn't ordered yet, as the shop would get it.
+  app.get(
+    "/print-previews/:fileId",
+    {
+      schema: {
+        hide: true,
+        params: Strict({ fileId: ObjectIdString }),
+        querystring: Strict({ exp: Type.Integer(), pages: Type.String({ maxLength: 60_000 }), t: Type.String({ maxLength: 100 }) }),
+      },
+      config: { rateLimit: { max: 60, timeWindow: 60_000 } },
+    },
+    async (request, reply) => {
+      const { exp, pages, t } = request.query;
+      if (!previewLinkValid(key, request.params.fileId, pages, exp, t)) throw new AppError("UNAUTHENTICATED", "This link has expired. Open the preview again.");
+      const file = await db().printFiles.findOne({ _id: new ObjectId(request.params.fileId), orderId: null });
+      if (!file) throw new AppError("NOT_FOUND", "File not found.");
+      return sendFile(reply, file, await cut(file.key, pages || undefined), "inline");
     },
   );
 
