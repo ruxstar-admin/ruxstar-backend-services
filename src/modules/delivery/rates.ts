@@ -1,3 +1,4 @@
+import { CourierError, type CourierDesk } from "../../adapters/couriers.js";
 import type { BusinessDoc, Database, DeliveryFee, ModuleSettingsDoc } from "../../platform/db.js";
 
 /** Defaults until a Ruxstar admin changes them on the delivery module (decision 57). Paise. */
@@ -57,23 +58,63 @@ export const inAreas = (rules: Pick<DeliveryRules, "areas">, to: { city?: string
 
 export const AREA_REASON = "Ruxstar delivery partners don't cover this address yet.";
 
+/** The parcel's real size is only known once it is packed, so an address is checked with an ordinary small one. */
+const USUAL_PARCEL = { grams: 500, length: 20, breadth: 15, height: 5 };
+const SERVED_MS = 10 * 60_000;
+const SERVED_MAX = 5000;
+/** A customer is waiting at checkout, so a slow answer counts as none. */
+const ANSWER_MS = 8000;
+const served = new WeakMap<CourierDesk, Map<string, { yes: boolean; until: number }>>();
+
+/** Whether any courier goes from one pincode to the other; null when Shiprocket didn't answer. Remembered for ten minutes. */
+async function courierServes(desk: CourierDesk, from: string, to: string): Promise<boolean | null> {
+  const known = served.get(desk) ?? new Map<string, { yes: boolean; until: number }>();
+  served.set(desk, known);
+  const key = `${from}:${to}`;
+  const seen = known.get(key);
+  if (seen && seen.until > Date.now()) return seen.yes;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CourierError("Shiprocket was too slow", false)), ANSWER_MS);
+  });
+  try {
+    const yes = (await Promise.race([desk.quotes(from, to, USUAL_PARCEL), late])).length > 0;
+    if (known.size >= SERVED_MAX) known.clear();
+    known.set(key, { yes, until: Date.now() + SERVED_MS });
+    return yes;
+  } catch (err) {
+    if (!(err instanceof CourierError)) throw err;
+    return err.sure ? false : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Why nobody could bring an order to this address, or null. A shop with its own people delivers wherever it says it does; one that
- * relies on Ruxstar partners needs them switched on and the address in a Ruxstar area. A half-typed address isn't judged yet.
+ * relies on Ruxstar partners needs them switched on and the address in a Ruxstar area, or a courier company that goes there.
+ * A half-typed address isn't judged yet.
  */
 export async function undeliverable(
   db: Database,
-  shop: { name: string; ownDelivery: boolean; pickup: boolean },
+  shop: { name: string; ownDelivery: boolean; pickup: boolean; pincode?: string | null | undefined },
   partners: "partners" | "shopPartners" | "groceryPartners",
   to: { city?: string | undefined; pincode?: string | undefined } | undefined,
-  /** Courier companies are set up; they go anywhere, but not with groceries. */
-  couriers = false,
+  /** Courier companies, when they are set up. They never take groceries. */
+  desk: CourierDesk | null = null,
 ): Promise<string | null> {
   if (shop.ownDelivery) return null;
   const rules = await deliveryRules(db);
-  if (couriers && rules.couriers && partners !== "groceryPartners") return null;
   if (rules[partners] && (!to?.city || !to.pincode || inAreas(rules, to))) return null;
-  return `${shop.name} can't deliver ${rules[partners] ? "to this address" : "right now"}. ${shop.pickup ? "Choose pickup instead." : rules[partners] ? "Try another address." : "Try again later."}`;
+  const couriers = desk !== null && rules.couriers && partners !== "groceryPartners";
+  if (couriers) {
+    if (!to?.pincode) return null;
+    const serves = shop.pincode ? await courierServes(desk, shop.pincode, to.pincode) : false;
+    if (serves) return null;
+    if (serves === null) return `We couldn't check delivery to this address. Try again in a minute${shop.pickup ? ", or choose pickup" : ""}.`;
+  }
+  const here = rules[partners] || couriers;
+  return `${shop.name} can't deliver ${here ? "to this address" : "right now"}. ${shop.pickup ? "Choose pickup instead." : here ? "Try another address." : "Try again later."}`;
 }
 
 type Point = { lat: number; lng: number };

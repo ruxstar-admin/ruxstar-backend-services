@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ObjectId } from "mongodb";
+import type { CourierDesk } from "../../adapters/couriers.js";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireAuth, signedInIfPossible } from "../../platform/auth.js";
@@ -73,8 +74,8 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /** A customer's print orders: upload files, see the price, pay, follow the order. */
 /** Refuses an address nobody could deliver to, before anything is paid. */
-async function reachable(db: Database, couriers: boolean, shop: BusinessDoc, to: { city?: string | undefined; pincode?: string | undefined }) {
-  const blocked = await undeliverable(db, { name: shop.name, ownDelivery: shop.pod?.ownDelivery ?? true, pickup: Boolean(shop.pod?.pickup) }, "partners", to, couriers);
+async function reachable(db: Database, couriers: CourierDesk | null, shop: BusinessDoc, to: { city?: string | undefined; pincode?: string | undefined }) {
+  const blocked = await undeliverable(db, { name: shop.name, ownDelivery: shop.pod?.ownDelivery ?? true, pickup: Boolean(shop.pod?.pickup), pincode: shop.location?.pincode }, "partners", to, couriers);
   if (blocked) throw new AppError("VALIDATION_FAILED", blocked, [{ path: "body/address", message: blocked }]);
 }
 
@@ -189,7 +190,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const pages = files.length ? files.reduce((sum, f) => sum + f.pages, 0) : (body.pages ?? 0);
       // Only a per-km fee needs the customer on the map before they order.
       if (body.method === "pickup") collectAt(shop);
-      else if (body.address) await reachable(db(), !!app.couriers, shop, body.address);
+      else if (body.address) await reachable(db(), app.couriers, shop, body.address);
       const byDistance = body.method !== "pickup" && shopFeeOf(shop).perKm > 0;
       const drop = byDistance ? await dropPoint(app, body.address) : null;
       if (byDistance && addressAsksLocation(body.address)) requireDrop(drop);
@@ -259,7 +260,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
             { path: "body/address/city", message: "Not delivered here" },
           ]);
         }
-        await reachable(database, !!app.couriers, shop, body.address);
+        await reachable(database, app.couriers, shop, body.address);
         const { landmark: typed, ...rest } = body.address;
         const landmark = keptLandmark(typed);
         address = { ...rest, name: rest.name.trim(), line: rest.line.trim(), city: rest.city.trim(), ...(landmark ? { landmark } : {}) };

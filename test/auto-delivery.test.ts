@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CourierError, type CourierDesk, type CourierQuote } from "../src/adapters/couriers.js";
 import { startAuto } from "../src/modules/delivery/auto.js";
+import { undeliverable } from "../src/modules/delivery/rates.js";
 import { shopDeliveryOptions } from "../src/modules/shop/trips.js";
 import { shopLedger, vendorLeftOf } from "../src/modules/shop/rules.js";
 import { stamp } from "../src/platform/db.js";
@@ -55,7 +56,7 @@ describe("automatic delivery", () => {
     );
     forgetModuleState();
     await stack.db.shopOrders.deleteMany({});
-    Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), assigns: 0, cancelled: [], status: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
+    Object.assign(desk, { quotes: [quote(1, 6000), quote(2, 9000)], orders: new Map(), awbs: new Map(), asked: 0, noPrices: null, assigns: 0, cancelled: [], status: null, refuse: new Set(), loseAnswer: false, silent: false, noCancel: false });
   });
 
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, token: string, payload?: object) =>
@@ -166,6 +167,9 @@ describe("automatic delivery", () => {
   /** Shiprocket's side: what was booked and cancelled there, and how the next booking goes. */
   const desk = {
     quotes: [] as CourierQuote[],
+    /** Price questions: how many were asked, and an error to answer with. */
+    asked: 0,
+    noPrices: null as CourierError | null,
     orders: new Map<string, number>(),
     awbs: new Map<number, { awb: string; courier: number }>(),
     assigns: 0,
@@ -180,7 +184,11 @@ describe("automatic delivery", () => {
     noCancel: false,
   };
   const couriers: CourierDesk = {
-    quotes: async () => desk.quotes,
+    quotes: async () => {
+      desk.asked += 1;
+      if (desk.noPrices) throw desk.noPrices;
+      return desk.quotes;
+    },
     stateOf: async () => "Telangana",
     addPickup: async () => undefined,
     createOrder: async ({ key }) => {
@@ -391,6 +399,56 @@ describe("automatic delivery", () => {
     await sweep();
     expect(desk.assigns).toBe(1);
     await balanced();
+  }, 120_000);
+
+  it("refuses an address no courier goes to before anything is paid", async () => {
+    const { shopId, customer } = await autoShop();
+    const ask = ({ line, city, pincode, point }: typeof FAR, url = "/pod/quote") => {
+      const ordering = url === "/pod/orders";
+      return call("POST", url, customer.token, {
+        shopId, product: "tshirts", options: { size: "M" }, quantity: 12, fileIds: ordering ? [new ObjectId().toHexString()] : [],
+        address: { line, city, pincode, point, ...(ordering ? { name: ADDRESS.name, phone: ADDRESS.phone } : {}) }, ...(ordering ? { returnTo: BACK } : {}),
+      });
+    };
+    const at = (pincode: string) => ({ ...FAR, city: "Port Blair", pincode });
+
+    // Ruxstar partners go there: no courier is asked about.
+    expect((await ask({ ...ADDRESS, point: DROP_POINT })).statusCode).toBe(200);
+    expect(desk.asked).toBe(0);
+    // One goes there, and the answer is remembered.
+    expect((await ask(at("744101"))).statusCode).toBe(200);
+    expect((await ask(at("744101"))).statusCode).toBe(200);
+    expect(desk.asked).toBe(1);
+    // Nobody goes there: refused in the price and again when ordering.
+    desk.quotes = [];
+    for (const url of ["/pod/quote", "/pod/orders"]) {
+      const res = await ask(at("744102"), url);
+      expect(res.statusCode, url).toBe(400);
+      expect(res.json().error).toMatchObject({ code: "VALIDATION_FAILED", details: [{ path: "body/address", message: "Rao Prints can't deliver to this address. Try another address." }] });
+    }
+    expect(await stack.db.podOrders.countDocuments({})).toBe(0);
+    // Shiprocket refuses the pincode, or doesn't answer; neither is remembered.
+    desk.quotes = [quote(1, 6000)];
+    desk.noPrices = new CourierError("No courier", true);
+    expect((await ask(at("744103"))).json().error.details[0].message).toContain("can't deliver to this address");
+    desk.noPrices = new CourierError("No answer", false);
+    expect((await ask(at("744103"))).json().error.details[0].message).toBe("We couldn't check delivery to this address. Try again in a minute.");
+    desk.noPrices = null;
+    expect((await ask(at("744103"))).statusCode).toBe(200);
+
+    // Local shops follow the same rule; groceries never go by courier; Self staff isn't checked.
+    const shop = { name: "Rao", ownDelivery: false, pickup: true, pincode: "500081" };
+    desk.quotes = [];
+    expect(await undeliverable(stack.db, shop, "shopPartners", at("744104"), couriers)).toContain("Choose pickup instead.");
+    const asked = desk.asked;
+    await undeliverable(stack.db, shop, "groceryPartners", at("744105"), couriers);
+    expect(await undeliverable(stack.db, { ...shop, ownDelivery: true }, "shopPartners", at("744105"), couriers)).toBeNull();
+    // Couriers off: as before, only the Ruxstar areas count.
+    await stack.db.moduleSettings.updateOne({ module: "delivery" }, { $set: { couriers: false } });
+    expect((await ask(at("744101"))).statusCode).toBe(400);
+    expect(desk.asked).toBe(asked);
+    await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.ownDelivery": true } });
+    expect((await ask(at("744105"))).statusCode).toBe(200);
   }, 120_000);
 
   it("leaves shops on Self staff, groceries, and everyone while couriers are off, without a courier", async () => {

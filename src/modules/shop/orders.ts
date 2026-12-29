@@ -177,10 +177,10 @@ export async function priceCart(app: FastifyInstance, db: Database, shop: WithId
     }
     const blocked = await undeliverable(
       db,
-      { name: shop.name, ownDelivery: setup.ownDelivery ?? true, pickup: setup.pickup },
+      { name: shop.name, ownDelivery: setup.ownDelivery ?? true, pickup: setup.pickup, pincode: shop.location?.pincode },
       settings.module === "grocery" ? "groceryPartners" : "shopPartners",
       input.address,
-      !!app.couriers,
+      app.couriers,
     );
     if (blocked) throw invalid("body/address", blocked);
     point = await dropPoint(app, input.address);
