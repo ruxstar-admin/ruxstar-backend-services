@@ -17,7 +17,7 @@ const MAX_CODE_TRIES = 5;
 export const OFFER_FANOUT = 100;
 
 type Rider = NonNullable<OrderDelivery["rider"]>;
-type By = { actor: AuditLogDoc["actor"]; ip: string | null };
+type By = { actor: AuditLogDoc["actor"]; ip: string | null; /** Set when the Ruxstar team does it. */ staffReason?: string };
 
 export const cityKey = (city: string | null | undefined) => city?.trim().toLowerCase() ?? "";
 export const dropCode = () => String(randomInt(0, 10_000)).padStart(4, "0");
@@ -273,7 +273,7 @@ export async function cancelTrip(app: FastifyInstance, db: Database, order: PodO
   const job = await db.deliveryJobs.findOne({ _id: delivery.jobId });
   if (!job) throw new AppError("NOT_FOUND", "Delivery not found.");
   await db.transaction(async (session) => {
-    await endBeforePickup(db, job, ["offered", "accepted"], { by: "shop", reason: "The shop cancelled the delivery.", at: new Date() }, { session });
+    await endBeforePickup(db, job, ["offered", "accepted"], by.staffReason ? { by: "staff", reason: by.staffReason, at: new Date() } : { by: "shop", reason: "The shop cancelled the delivery.", at: new Date() }, { session });
     await writeAudit(
       db,
       {
@@ -294,14 +294,14 @@ export async function cancelTrip(app: FastifyInstance, db: Database, order: PodO
       type: "delivery.updated",
       jobId: job._id,
       title: "Delivery cancelled",
-      body: `The shop cancelled the delivery of order #${order.orderNo}. You don't need to pick it up.`,
+      body: `${by.staffReason ? "Ruxstar" : "The shop"} cancelled the delivery of order #${order.orderNo}. You don't need to pick it up.`,
     });
   }
   return (await db.podOrders.findOne({ _id: order._id }))!;
 }
 
 /** The shop hears about its delivery, as owner; a local shop's desk team too. */
-const tellShop = (app: FastifyInstance, db: Database, job: DeliveryJobDoc, actor: ObjectId, title: string, body: string) =>
+export const tellShop = (app: FastifyInstance, db: Database, job: Pick<DeliveryJobDoc, "orderId" | "shopId" | "vendorId" | "orderType">, actor: ObjectId, title: string, body: string) =>
   forShop(job)
     ? tellStore(app, db, job, actor, title, body)
     : notifyOrder(db, app.log, { to: job.vendorId, actor, orderId: job.orderId, type: "order.updated", forShop: true, title, body });

@@ -550,6 +550,63 @@ describe("delivery", () => {
     expect((await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.price.total).toBe(order.price.total);
   }, 90_000);
 
+  it("lets Ruxstar staff see why a trip stopped and send the order again, never with two riders, up to 3 partners", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const shopId = await teeShop(owner);
+    const customer = await signIn(stack);
+    const order = await paid(customer, shopId);
+    await ready(owner, order.id);
+    const asha = await partner("Asha");
+    const path = `/ruxstar/deliveries/print/${order.id}`;
+    const list = async (status: string) =>
+      (await call("GET", `/ruxstar/deliveries?status=${status}`, admin.token)).json().data.map((d: { id: string }) => d.id);
+    const detail = async () => (await call("GET", path, admin.token)).json().data;
+    const assign = (who = admin) => call("POST", `${path}/assign`, who.token, { carrier: "partner" });
+    const jobId = async () => (await stack.db.podOrders.findOne({ _id: new ObjectId(order.id) }))!.delivery!.jobId.toHexString();
+
+    expect(await list("waiting")).toEqual([order.id]);
+    expect((await call("GET", path, customer.token)).statusCode).toBe(403);
+    expect((await assign(customer)).statusCode).toBe(403);
+
+    const both = await Promise.all([assign(), call("POST", `/vendor/orders/${order.id}/delivery`, owner.token, { carrier: "partner" })]);
+    expect(both.filter((r) => r.statusCode === 200)).toHaveLength(1);
+    expect(await stack.db.deliveryJobs.countDocuments({ orderId: new ObjectId(order.id) })).toBe(1);
+    expect(await list("moving")).toEqual([order.id]);
+    expect((await call("POST", `${path}/ask-shop`, admin.token)).json().error.code).toBe("ORDER_STATE");
+
+    await step(asha, await jobId(), "accept");
+    await step(asha, await jobId(), "cancel", { reason: "Tyre puncture" });
+    expect(await list("stopped")).toEqual([order.id]);
+    expect(await detail()).toMatchObject({
+      orderStatus: "ready",
+      trip: { status: "cancelled", carrier: "partner", rider: "Asha", cancel: { by: "rider", reason: "Tyre puncture" } },
+      partnerTriesLeft: 2,
+      options: { canAssign: true, partner: { available: true } },
+    });
+
+    expect((await assign()).statusCode).toBe(200);
+    expect(await sent(customer, "order.updated")).toContain(`Finding a rider: #${order.orderNo}`);
+    expect(await sent(owner, "order.updated")).toContain(`Ruxstar is sending order #${order.orderNo}`);
+    await step(asha, await jobId(), "accept");
+    const stopped = await call("POST", `${path}/stop`, admin.token, { reason: "Rider not answering" });
+    expect(stopped.json().data).toMatchObject({ trip: { status: "cancelled", cancel: { by: "staff", reason: "Rider not answering" } }, partnerTriesLeft: 1 });
+    expect(await sent(asha, "delivery.updated")).toContain("Delivery cancelled");
+
+    expect((await assign()).statusCode).toBe(200);
+    await call("POST", `${path}/stop`, admin.token, { reason: "Rider not answering" });
+    expect((await assign()).json().error.code).toBe("ORDER_STATE");
+    expect(await detail()).toMatchObject({ partnerTriesLeft: 0, options: { partner: { available: false } } });
+    expect((await detail()).trips).toHaveLength(3);
+
+    expect((await call("POST", `${path}/ask-shop`, admin.token)).statusCode).toBe(200);
+    expect(await sent(owner, "order.updated")).toContain(`Please deliver order #${order.orderNo}`);
+    expect((await call("POST", `/vendor/orders/${order.id}/status`, owner.token, { status: "out_for_delivery" })).statusCode).toBe(200);
+    expect(await list("stopped")).toEqual([]);
+    expect(await stack.db.ledgerEntries.countDocuments({ txnId: `rider_pay:${order.id}` })).toBe(0);
+    expect((await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.price.total).toBe(order.price.total);
+    expect((await stack.db.auditLogs.find({ action: { $in: ["delivery.cancel", "delivery.ask_shop"] }, "target.id": new ObjectId(order.id) }).toArray()).length).toBe(3);
+  }, 90_000);
+
   it("sends the order back to the shop when an offer runs out, the shop cancels, or the rider gives it up", async () => {
     const owner = await person({ vendor: true, verified: true });
     const shopId = await teeShop(owner);

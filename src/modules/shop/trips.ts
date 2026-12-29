@@ -11,7 +11,7 @@ import { HOLD_MS, rupees } from "../pod/orders.js";
 import { itemsText, moveShopOrder, shopPeople, unitsOf } from "./orders.js";
 import { eventOf, moduleOfDoc, riderHeldOf, shopRiderPayLedger, vendorLeftOf } from "./rules.js";
 
-type By = { actor: AuditLogDoc["actor"]; ip: string | null };
+type By = { actor: AuditLogDoc["actor"]; ip: string | null; /** Set when the Ruxstar team does it. */ staffReason?: string };
 const riderActor = (riderId: ObjectId): AuditLogDoc["actor"] => ({ id: riderId, kind: "user" });
 
 async function shopOf(db: Database, o: ShopOrderDoc) {
@@ -208,7 +208,7 @@ export async function cancelShopTrip(app: FastifyInstance, db: Database, o: Shop
   const job = await db.deliveryJobs.findOne({ _id: delivery.jobId });
   if (!job) throw new AppError("NOT_FOUND", "Delivery not found.");
   await db.transaction(async (session) => {
-    await endBeforePickup(db, job, ["offered", "accepted"], { by: "shop", reason: "The shop cancelled the delivery.", at: new Date() }, { session });
+    await endBeforePickup(db, job, ["offered", "accepted"], by.staffReason ? { by: "staff", reason: by.staffReason, at: new Date() } : { by: "shop", reason: "The shop cancelled the delivery.", at: new Date() }, { session });
     await writeAudit(
       db,
       {
@@ -229,7 +229,7 @@ export async function cancelShopTrip(app: FastifyInstance, db: Database, o: Shop
       type: "delivery.updated",
       jobId: job._id,
       title: "Delivery cancelled",
-      body: `The shop cancelled the delivery of order #${o.orderNo}. You don't need to pick it up.`,
+      body: `${by.staffReason ? "Ruxstar" : "The shop"} cancelled the delivery of order #${o.orderNo}. You don't need to pick it up.`,
     });
   }
   return (await db.shopOrders.findOne({ _id: o._id }))!;

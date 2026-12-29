@@ -37,6 +37,7 @@ import shareRules from "./share-rules.js";
 import orderProblems from "./order-problems.js";
 import payouts from "./payouts.js";
 import peopleReports from "./people-reports.js";
+import deliveries from "./deliveries.js";
 import refunds from "./refunds.js";
 import reports from "./reports.js";
 import reviewReports from "./review-reports.js";
@@ -98,6 +99,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(orderProblems);
   await app.register(payouts);
   await app.register(refunds);
+  await app.register(deliveries);
   await app.register(coupons);
   await app.register(users);
   await app.register(staff);

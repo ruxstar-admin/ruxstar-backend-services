@@ -596,6 +596,33 @@ describe("shop", () => {
     expect((await call("GET", "/vendor/payments/statement", owner.token)).json().data[0]).toMatchObject({ kind: "delivery", module: "shop", amount: -pay });
   }, 90_000);
 
+  it("lets Ruxstar staff send a packed shop order again after its rider gave up, and leaves pickup orders out", async () => {
+    const owner = await vendor();
+    const bizId = await store(owner);
+    const p = await tee(owner, bizId);
+    const customer = await person();
+    const rider = await partner("Suresh");
+    const lines = [{ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 }];
+    const order = await paid(customer, bizId, { lines });
+    await moveAll(owner, order.id, ["accepted", "packed"]);
+    await stack.db.moduleSettings.updateOne({ module: "shop" }, { $set: { deliveryEnabled: true } });
+    const path = `/ruxstar/deliveries/shop/${order.id}`;
+    const list = async (status: string) =>
+      (await call("GET", `/ruxstar/deliveries?status=${status}`, admin.token)).json().data.filter((d: { id: string }) => d.id === order.id);
+
+    expect(await list("waiting")).toHaveLength(1);
+    expect((await call("GET", `/ruxstar/deliveries/grocery/${order.id}`, admin.token)).statusCode).toBe(404);
+    expect((await call("POST", `${path}/assign`, admin.token, { carrier: "partner" })).json().data.trip).toMatchObject({ status: "offered", carrier: "partner" });
+    const jobId = (await stack.db.shopOrders.findOne({ _id: new ObjectId(order.id) }))!.delivery!.jobId.toHexString();
+    await call("POST", `/delivery/jobs/${jobId}/accept`, rider.token);
+    expect((await call("POST", `/delivery/jobs/${jobId}/cancel`, rider.token, { reason: "Tyre puncture" })).statusCode).toBe(200);
+    expect(await list("stopped")).toMatchObject([{ kind: "shop", orderStatus: "packed", trip: { status: "cancelled", cancel: { by: "rider", reason: "Tyre puncture" } } }]);
+    expect((await call("POST", `${path}/assign`, admin.token, { carrier: "partner" })).statusCode).toBe(200);
+    expect(await stack.db.deliveryJobs.countDocuments({ orderId: new ObjectId(order.id), status: { $in: ["offered", "accepted", "picked_up"] } })).toBe(1);
+    await stack.db.shopOrders.updateOne({ _id: new ObjectId(order.id) }, { $set: { method: "pickup" } });
+    expect(await list("moving")).toEqual([]);
+  }, 90_000);
+
   it("lets each product be reviewed after delivery, not before, and rates the product", async () => {
     const owner = await vendor();
     const bizId = await store(owner);
