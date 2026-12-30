@@ -98,9 +98,11 @@ export function approvalsConsole(kinds: Record<ChangeApprovalDoc["kind"], Second
     }
 
     async function views(docs: WithId<ChangeApprovalDoc>[], access: Access, me: ObjectId): Promise<Approval[]> {
-      const ids = docs.flatMap((d) => (d.decidedBy ? [d.askedBy, d.decidedBy] : [d.askedBy]));
+      const managers = docs.flatMap((d) => [d.before.managerId, d.change.managerId]).filter((id): id is string => typeof id === "string");
+      const ids = [...docs.flatMap((d) => (d.decidedBy ? [d.askedBy, d.decidedBy] : [d.askedBy])), ...managers.map((id) => new ObjectId(id))];
       const people = await db().users.find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray();
       const person = (id: ObjectId) => ({ id: id.toHexString(), name: people.find((p) => p._id.equals(id))?.name ?? "" });
+      const shown = (field: string, value: unknown) => (field === "managerId" && typeof value === "string" ? person(new ObjectId(value)).name : (value ?? null));
       return docs.map((d) => ({
         id: d._id.toHexString(),
         kind: d.kind,
@@ -108,7 +110,7 @@ export function approvalsConsole(kinds: Record<ChangeApprovalDoc["kind"], Second
         module: d.module,
         changes: Object.keys(d.change)
           .filter((k) => !same(d.before[k], d.change[k]))
-          .map((field) => ({ field, from: d.before[field] ?? null, to: d.change[field] ?? null })),
+          .map((field) => ({ field, from: shown(field, d.before[field]), to: shown(field, d.change[field]) })),
         reason: d.reason,
         status: d.status,
         askedBy: person(d.askedBy),
