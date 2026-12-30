@@ -141,6 +141,34 @@ describe("communities' events", () => {
 
   const earnings = async (institutionId: string, rep: User) => (await social("GET", `/institutions/${institutionId}/earnings`, rep.token)).json().data.balance;
 
+  it("lets a post link its community's own open event, and says when it can't be booked any more", async () => {
+    const c = await general();
+    const other = await general();
+    const stranger = await person();
+    const event = await liveEvent(c.id, c.poster);
+    const foreign = await liveEvent(other.id, other.poster);
+    const post = (body: object) => social("POST", "/posts", c.poster.token, { text: "Come along", ...body });
+    expect((await post({ communityId: c.id, eventId: foreign.id })).statusCode).toBe(400);
+    expect((await post({ eventId: event.id })).statusCode).toBe(400);
+    const made = await post({ communityId: c.id, eventId: event.id });
+    expect(made.statusCode).toBe(201);
+    const id = made.json().data.id as string;
+    const linked = async (token?: string) => (await social("GET", `/posts/${id}`, token)).json().data.event;
+    expect(await linked()).toMatchObject({ id: event.id, title: "Freshers Night", status: "open" });
+
+    const _id = new ObjectId(event.id);
+    await stack.db.events.updateOne({ _id }, { $set: { "tiers.0.left": 0 } });
+    expect((await linked()).status).toBe("sold_out");
+    await stack.db.events.updateOne({ _id }, { $set: { visibility: "members" } });
+    expect(await linked(stranger.token)).toBeNull();
+    expect(await linked(c.member.token)).toMatchObject({ id: event.id });
+    await stack.db.events.updateOne({ _id }, { $set: { visibility: "public", endsAt: new Date(Date.now() - HOUR) } });
+    expect((await linked()).status).toBe("ended");
+    expect((await post({ communityId: c.id, eventId: event.id })).statusCode).toBe(400);
+    await stack.db.events.updateOne({ _id }, { $set: { status: "cancelled" } });
+    expect((await linked()).status).toBe("cancelled");
+  });
+
   it("lets a poster run a free event in a general community that members book and admins check in", async () => {
     const c = await general();
     const stranger = await person();

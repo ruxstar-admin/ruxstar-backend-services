@@ -16,15 +16,19 @@ export const AmbassadorStatus = Type.Union(
   [Type.Literal("applied"), Type.Literal("approved"), Type.Literal("rejected"), Type.Literal("withdrawn"), Type.Literal("removed"), Type.Literal("ended")],
   {
     description:
-      "`applied` waits for Ruxstar. `approved`: in the position. `withdrawn` by the student, `removed` by Ruxstar, `ended` when their student link ended",
+      "`applied` waits for the college. `approved`: in the position. `withdrawn` by the student, `removed` by the college or Ruxstar, `ended` when their term or student link ended",
   },
 );
 export const AmbassadorApply = Strict({
   position: AmbassadorPosition,
-  pitch: Type.String({ minLength: 20, maxLength: 600, description: "Why you, in a few lines. The college's representatives and Ruxstar read it." }),
+  pitch: Type.String({ minLength: 20, maxLength: 600, description: "Why you, in a few lines. The college's representatives read it." }),
 });
 export const AmbassadorParams = Strict({ id: ObjectIdString, applicationId: ObjectIdString });
 export const AmbassadorQuery = Strict({ ...PageQuery, status: Type.Optional(AmbassadorStatus) });
+/** The last day of a term, in India time. */
+const TermEnd = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "The last day of their term, YYYY-MM-DD: after today, within 3 years" });
+export const AmbassadorPick = Strict({ userId: ObjectIdString, position: AmbassadorPosition, until: TermEnd });
+export const AmbassadorTerm = Strict({ until: TermEnd });
 export const AmbassadorCard = Strict({ position: AmbassadorPosition, user: Person });
 export const Ambassador = Strict({
   id: ObjectIdString,
@@ -33,8 +37,9 @@ export const Ambassador = Strict({
   pitch: Type.String(),
   status: AmbassadorStatus,
   endorsements: Type.Array(Strict({ user: Person, at: DateTime }), { description: "The college's representatives who back it" }),
-  reason: Nullable(Type.String(), { description: "Why Ruxstar turned it down or removed them" }),
+  reason: Nullable(Type.String(), { description: "Why it was turned down, or why they were removed" }),
   decidedAt: Nullable(DateTime),
+  termEndsAt: Nullable(DateTime, { description: "When their term ends. Null when no end was set." }),
   endedAt: Nullable(DateTime),
   createdAt: DateTime,
 });

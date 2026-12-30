@@ -49,6 +49,8 @@ const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 
 type CollegeBlock = NonNullable<Community["college"]>;
 
+const CLUB_ADMINS_SHOWN = 6;
+
 /** The institution behind each college community, by institution id, read in a few queries for the whole list. */
 async function collegeBlocks(db: Database, ids: ObjectId[], me: ObjectId | null): Promise<Map<string, CollegeBlock>> {
   if (!ids.length) return new Map();
@@ -79,6 +81,8 @@ async function collegeBlocks(db: Database, ids: ObjectId[], me: ObjectId | null)
           institutionId: key,
           type: i.type,
           city: i.cityName,
+          address: i.address,
+          website: i.website,
           status: i.status,
           logo: photoView(i.logo),
           cover: photoView(i.cover),
@@ -99,15 +103,19 @@ export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[],
   const institutionsOf = (kind: CommunityKind) => communities.flatMap((c) => (kindOf(c) === kind && c.institutionId ? [c.institutionId] : []));
   const clubOf = institutionsOf("club");
   const collegeIds = institutionsOf("college");
-  const [mine, parents, colleges, ambassadors] = await Promise.all([
+  const clubIds = communities.filter((c) => kindOf(c) === "club").map((c) => c._id);
+  const [mine, parents, colleges, admins, ambassadors] = await Promise.all([
     me && communities.length > 0
       ? db.communityMembers.find({ userId: me, communityId: { $in: communities.map((c) => c._id) } }, { projection: { communityId: 1, role: 1 } }).toArray()
       : [],
     clubOf.length ? db.communities.find({ kind: "college", institutionId: { $in: clubOf } }, { projection: { name: 1, slug: 1, institutionId: 1 } }).toArray() : [],
     collegeBlocks(db, collegeIds, me),
-    collegeIds.length ? db.ambassadors.find({ institutionId: { $in: collegeIds }, status: "approved" }, { projection: { institutionId: 1, userId: 1, position: 1 } }).toArray() : [],
+    clubIds.length
+      ? db.communityMembers.find({ communityId: { $in: clubIds }, role: "admin" }, { sort: { joinedAt: 1 }, projection: { communityId: 1, userId: 1 } }).toArray()
+      : [],
+    collegeIds.length ? db.ambassadors.find({ institutionId: { $in: collegeIds }, status: "approved", $or: [{ termEndsAt: null }, { termEndsAt: { $gt: new Date() } }] }, { projection: { institutionId: 1, userId: 1, position: 1 } }).toArray() : [],
   ]);
-  const person = await peopleOf(db, ambassadors.map((a) => a.userId));
+  const person = await peopleOf(db, [...ambassadors, ...admins].map((a) => a.userId));
   const roles = new Map(mine.map((m) => [m.communityId.toHexString(), m.role]));
   return communities.map((c) => {
     const kind = kindOf(c);
@@ -130,6 +138,10 @@ export async function viewsOf(db: Database, communities: WithId<CommunityDoc>[],
               .sort((a, b) => AMBASSADOR_POSITIONS.indexOf(a.position) - AMBASSADOR_POSITIONS.indexOf(b.position))
               .map((a) => ({ position: a.position, user: person(a.userId) }))
           : [],
+      admins: admins
+        .filter((a) => a.communityId.equals(c._id))
+        .slice(0, CLUB_ADMINS_SHOWN)
+        .map((a) => person(a.userId)),
       createdAt: c.createdAt.toISOString(),
     };
   });

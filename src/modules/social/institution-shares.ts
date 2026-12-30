@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { MongoServerError, ObjectId, type ClientSession, type Collection } from "mongodb";
 import type { Database, InstitutionDoc, InstitutionShareDoc, LedgerEntryDoc, ShareRuleScope } from "../../platform/db.js";
+import { endAmbassadorTerms } from "./ambassadors.js";
 import { sweepExpiredInstitutionLinks } from "./college-sync.js";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -276,6 +277,7 @@ export async function runInstitutionShares(app: FastifyInstance, db: Database, n
   await sweepExpiredInstitutionLinks(db, app.log, now).catch((err: unknown) =>
     app.log.warn({ err: (err as Error).message }, "Expired institution links sweep failed"),
   );
+  await endAmbassadorTerms(db, app.log, undefined, now).catch((err: unknown) => app.log.warn({ err: (err as Error).message }, "Ambassador terms not ended"));
   const saved = await db.platformSettings.findOne({ key: CHECKPOINT });
   let from: Date;
   if (saved?.value instanceof Date) from = new Date(saved.value.getTime() - LOOKBACK_MS);

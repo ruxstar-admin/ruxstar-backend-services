@@ -6,7 +6,7 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase, type AuthContext } from "../../platform/context.js";
-import type { CommunityDoc, Database, PostCommentDoc, PostDoc, PostMediaDoc, PostPhoto } from "../../platform/db.js";
+import type { BusinessDoc, CommunityDoc, Database, PostCommentDoc, PostDoc, PostMediaDoc, PostPhoto } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
@@ -20,6 +20,8 @@ import {
   CommentList,
   CommentResult,
   Done,
+  Reported,
+  reportReference,
   FeedQuery,
   IdParams,
   LikeState,
@@ -39,6 +41,8 @@ import {
 import ambassadors from "./ambassadors.js";
 import certificates from "./certificates.js";
 import chats from "./chats.js";
+import { hiddenFrom } from "../events/rules.js";
+import { isModuleLive } from "../../platform/module-switch.js";
 import { forYouPage } from "./feed.js";
 import people from "./people.js";
 import { POST_PHOTO_MAX_BYTES, toPostPhoto } from "./photos.js";
@@ -84,23 +88,113 @@ async function businessesOf(db: Database, posts: WithId<PostDoc>[]) {
     db.businesses.find({ _id: { $in: ids } }, { projection: { name: 1, module: 1, status: 1, suspension: 1 } }).toArray(),
     db.moduleSettings.findOne({ module: "pod" }, { projection: { live: 1 } }),
   ]);
+  const listings = await listingsOf(
+    db,
+    businesses.filter((b) => b.status === "live" && !b.suspension),
+  );
   return new Map(
     businesses.map((b) => [
       b._id.toHexString(),
-      { id: b._id.toHexString(), name: b.name, module: b.module, orderable: b.module === "pod" && b.status === "live" && !b.suspension && !!pod?.live },
+      {
+        id: b._id.toHexString(),
+        name: b.name,
+        module: b.module,
+        orderable: b.module === "pod" && b.status === "live" && !b.suspension && !!pod?.live,
+        listing: listings.get(b._id.toHexString()) ?? null,
+      },
     ]),
   );
+}
+
+/** The one public page of each open business, by business id. Shops, groceries and print shops open by their own id; an events business has none. */
+async function listingsOf(db: Database, open: Pick<WithId<BusinessDoc>, "_id" | "module">[]) {
+  const pages = new Map<string, string>();
+  const modules = [...new Set(open.map((b) => b.module))];
+  await Promise.all(
+    modules.map(async (module) => {
+      if (module === "events" || !(await isModuleLive(db, module))) return;
+      const ids = open.filter((b) => b.module === module).map((b) => b._id);
+      if (module === "pod" || module === "shop" || module === "grocery") {
+        for (const id of ids) pages.set(id.toHexString(), id.toHexString());
+        return;
+      }
+      const live = { businessId: { $in: ids }, status: "live" as const };
+      const only = { projection: { businessId: 1 } };
+      const rows: { _id: ObjectId; businessId: ObjectId }[] = await (module === "coaching"
+        ? db.coachingCourses.find(live, only)
+        : module === "stays"
+          ? db.staysProperties.find(live, only)
+          : module === "turf"
+            ? db.turfGrounds.find(live, only)
+            : module === "gigs"
+              ? db.gigs.find(live, only)
+              : module === "halls"
+                ? db.hallVenues.find(live, only)
+                : module === "gym"
+                  ? db.gyms.find(live, only)
+                  : db.apptPlaces.find(live, only)
+      ).toArray();
+      for (const id of ids) {
+        const mine = rows.filter((r) => r.businessId.equals(id));
+        if (mine.length === 1) pages.set(id.toHexString(), mine[0]!._id.toHexString());
+      }
+    }),
+  );
+  return pages;
+}
+
+/** The live communities someone is in now, whose posts show in their feed. */
+async function myCommunities(db: Database, userId: ObjectId): Promise<ObjectId[]> {
+  const mine = await db.communityMembers.find({ userId }, { projection: { communityId: 1 } }).toArray();
+  if (!mine.length) return [];
+  return (await db.communities.find({ _id: { $in: mine.map((m) => m.communityId) }, status: "live" }, { projection: { _id: 1 } }).toArray()).map((c) => c._id);
+}
+
+/** The names of the communities posts were made in, and the events they are about as `me` may see them. */
+async function linksOf(db: Database, posts: WithId<PostDoc>[], me: ObjectId | null) {
+  const communityIds = posts.flatMap((p) => (p.communityId ? [p.communityId] : []));
+  const eventIds = posts.flatMap((p) => (p.eventId ? [p.eventId] : []));
+  const [communities, events] = await Promise.all([
+    communityIds.length ? db.communities.find({ _id: { $in: communityIds } }, { projection: { name: 1 } }).toArray() : [],
+    eventIds.length ? db.events.find({ _id: { $in: eventIds }, status: { $ne: "draft" } }).toArray() : [],
+  ]);
+  const shops = events.flatMap((e) => (e.businessId ? [e.businessId] : []));
+  const [hidden, held, moduleOn] = events.length
+    ? await Promise.all([
+        hiddenFrom(db, events, me),
+        shops.length ? db.businesses.find({ _id: { $in: shops }, suspension: { $exists: true } }, { projection: { _id: 1 } }).toArray() : [],
+        isModuleLive(db, "events"),
+      ])
+    : [new Set<string>(), [], false];
+  const now = Date.now();
+  return {
+    community: new Map(communities.map((c) => [c._id.toHexString(), { id: c._id.toHexString(), name: c.name }])),
+    event: new Map(
+      events
+        .filter((e) => moduleOn && !hidden.has(e._id.toHexString()) && !held.some((b) => e.businessId?.equals(b._id)))
+        .map((e) => [
+          e._id.toHexString(),
+          {
+            id: e._id.toHexString(),
+            title: e.title,
+            startsAt: e.startsAt.toISOString(),
+            status: e.status === "cancelled" ? ("cancelled" as const) : e.endsAt.getTime() <= now ? ("ended" as const) : e.tiers.every((t) => t.left <= 0) ? ("sold_out" as const) : ("open" as const),
+          },
+        ]),
+    ),
+  };
 }
 
 /** Three reads for a whole page, whatever its size: the authors, your likes and saves, and linked businesses. Posts by deleted accounts drop out. */
 async function present(db: Database, posts: WithId<PostDoc>[], me: ObjectId | null): Promise<Post[]> {
   if (posts.length === 0) return [];
-  const [authors, reactions, businesses] = await Promise.all([
+  const [authors, reactions, businesses, links] = await Promise.all([
     authorsOf(db, posts.map((p) => p.authorId)),
     me
       ? db.postReactions.find({ userId: me, postId: { $in: posts.map((p) => p._id) } }, { projection: { postId: 1, kind: 1 } }).toArray()
       : Promise.resolve([]),
     businessesOf(db, posts),
+    linksOf(db, posts, me),
   ]);
   const mark = new Set(reactions.map((r) => `${r.postId.toHexString()}:${r.kind}`));
   return posts.flatMap((post) => {
@@ -124,6 +218,8 @@ async function present(db: Database, posts: WithId<PostDoc>[], me: ObjectId | nu
         communityId: post.communityId?.toHexString() ?? null,
         visibility: post.visibility ?? "public",
         announcement: post.announcement ?? false,
+        community: post.communityId ? (links.community.get(post.communityId.toHexString()) ?? null) : null,
+        event: post.eventId ? (links.event.get(post.eventId.toHexString()) ?? null) : null,
       },
     ];
   });
@@ -229,7 +325,8 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         summary: "The feed: For you, or Following",
         description:
           "`for_you` (the default) is the last week's posts ranked by likes and comments, newer first, with people you follow boosted; older posts follow, newest first. " +
-          "`following` is posts by people you follow, and yours, newest first. Both leave out anyone you blocked or who blocked you.",
+          "`following` is posts by people you follow, and yours, newest first. Both include the posts of communities you are a member of (`community` names it), " +
+          "and leave out anyone you blocked or who blocked you.",
         querystring: FeedQuery,
         response: { 200: PostList, ...Errors },
         security,
@@ -239,15 +336,22 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const db = requireDatabase(app.db);
       const userId = request.auth!.userId;
       const { tab = "for_you", cursor, limit } = request.query;
-      const [hidden, follows] = await Promise.all([
+      const [hidden, communities, follows] = await Promise.all([
         blockedAround(db, userId),
+        myCommunities(db, userId),
         db.follows.find({ followerId: userId }, { projection: { followeeId: 1 } }).toArray(),
       ]);
       const followed = follows.map((f) => f.followeeId);
       const { items, nextCursor } =
         tab === "following"
-          ? await findPage(db.posts, { filter: { status: "live", communityId: null, authorId: { $in: [userId, ...followed] } }, sortField: "createdAt", cursor, limit })
-          : await forYouPage(db, { hidden, followed: new Set(followed.map((id) => id.toHexString())), cursor, limit });
+          ? await findPage(db.posts, { filter: {
+                status: "live",
+                $or: [
+                  { communityId: null, authorId: { $in: [userId, ...followed] } },
+                  ...(communities.length ? [{ communityId: { $in: communities }, authorId: { $nin: hidden } }] : []),
+                ],
+              }, sortField: "createdAt", cursor, limit })
+          : await forYouPage(db, { hidden, communities, followed: new Set(followed.map((id) => id.toHexString())), cursor, limit });
       return page(request, await present(db, items, userId), nextCursor);
     },
   );
@@ -504,6 +608,14 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         }
       } else if (visibility === "members") throw outsideCommunity("visibility");
       else if (announcement) throw outsideCommunity("announcement");
+      const eventId = request.body.eventId ? new ObjectId(request.body.eventId) : null;
+      if (eventId) {
+        const event = await db.events.findOne({ _id: eventId, status: "live" }, { projection: { businessId: 1, community: 1, endsAt: 1 } });
+        const same = businessId ? event?.businessId?.equals(businessId) : communityId ? event?.community?.id.equals(communityId) : false;
+        if (!event || !same || event.endsAt.getTime() <= Date.now()) {
+          throw new AppError("VALIDATION_FAILED", "Pick one of your own events that isn't over.", [{ path: "body/eventId", message: "Not an open event of this business or community" }]);
+        }
+      }
 
       const postId = new ObjectId();
       let media: WithId<PostMediaDoc>[] = [];
@@ -529,6 +641,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         kind,
         ...(businessId ? { businessId } : {}),
         ...(communityId ? { communityId, visibility } : {}),
+        ...(eventId ? { eventId } : {}),
         ...(announcement ? { announcement, announcedAt: now } : {}),
         text,
         media: mediaIds.map((id) => {
@@ -864,17 +977,17 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Report a post to Ruxstar",
-        description: "Reporting the same post again changes nothing.",
+        description: "Reporting the same post again changes nothing and answers the same reference. The author is never told who reported it.",
         params: IdParams,
         body: ReportBody,
-        response: { 200: Done, ...Errors },
+        response: { 200: Reported, ...Errors },
         security,
       },
     },
     async (request) => {
       const db = requireDatabase(app.db);
       const post = await visiblePost(db, request.params.id, request.auth!.userId);
-      await db.reports.updateOne(
+      const report = await db.reports.findOneAndUpdate(
         { "target.id": post._id, userId: request.auth!.userId },
         {
           $setOnInsert: {
@@ -884,9 +997,9 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
             createdAt: new Date(),
           },
         },
-        { upsert: true },
+        { upsert: true, returnDocument: "after" },
       );
-      return ok(request, { done: true as const });
+      return ok(request, { done: true as const, reference: reportReference(report!._id) });
     },
   );
 };

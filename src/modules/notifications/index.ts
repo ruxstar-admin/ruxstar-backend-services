@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import { DateTime, Envelope, Errors, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { NotificationType } from "../../platform/db.js";
+import type { AlertKind, NotificationType } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { findPage } from "../../platform/pagination.js";
 
@@ -167,9 +167,63 @@ const Notification = Strict({
 });
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
+const ALERTS = ["community", "messages", "offers"] as const satisfies readonly AlertKind[];
+const Preferences = Strict({
+  community: Type.Boolean({ description: "Announcements and news from your communities and clubs" }),
+  messages: Type.Boolean({ description: "New messages" }),
+  offers: Type.Boolean({ description: "New posts and offers from people and shops you follow" }),
+  orders: Type.Literal(true, { description: "Orders, bookings, payments and account notices. Always on." }),
+});
+const preferencesOf = (muted: AlertKind[] | undefined) => ({
+  community: !muted?.includes("community"),
+  messages: !muted?.includes("messages"),
+  offers: !muted?.includes("offers"),
+  orders: true as const,
+});
 const SOCIAL = new Set<NotificationType>(["post.like", "post.comment", "post.mention", "community.announcement"]);
 
 const notifications: FastifyPluginAsyncTypebox = async (app) => {
+  app.get(
+    "/preferences",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["notifications"],
+        summary: "Which phone alerts you get",
+        description: "Turning a kind off stops its alerts on your phones only: everything still shows in the app.",
+        response: { 200: Envelope(Preferences), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const user = await requireDatabase(app.db).users.findOne({ _id: request.auth!.userId }, { projection: { mutedAlerts: 1 } });
+      return ok(request, preferencesOf(user?.mutedAlerts));
+    },
+  );
+
+  app.patch(
+    "/preferences",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["notifications"],
+        summary: "Turn a kind of phone alert on or off",
+        body: Type.Partial(Type.Omit(Preferences, ["orders"]), { additionalProperties: false }),
+        response: { 200: Envelope(Preferences), ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const users = requireDatabase(app.db).users;
+      const _id = request.auth!.userId;
+      const off = ALERTS.filter((k) => request.body[k] === false);
+      const on = ALERTS.filter((k) => request.body[k] === true);
+      if (off.length) await users.updateOne({ _id }, { $addToSet: { mutedAlerts: { $each: off } } });
+      if (on.length) await users.updateOne({ _id }, { $pullAll: { mutedAlerts: on } });
+      return ok(request, preferencesOf((await users.findOne({ _id }, { projection: { mutedAlerts: 1 } }))?.mutedAlerts));
+    },
+  );
+
   app.get(
     "/",
     {

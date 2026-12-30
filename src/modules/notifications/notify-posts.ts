@@ -104,6 +104,7 @@ export async function notifyFollowersOfPost(
       title: `${business?.name ?? author?.name ?? "Someone you follow"} posted`,
       body: event.text ? clip(event.text, 120) : event.hasPhotos ? "Shared a photo." : "Shared a post.",
       data: { screen: "post", id: event.postId.toHexString() },
+      about: "offers",
     });
   } catch (err) {
     log.warn({ err: (err as Error).message, type: "post.published" }, "Followers not told about a post");
@@ -149,7 +150,7 @@ export async function notifyAnnouncement(
         createdAt: now,
       }));
       await db.notifications.insertMany(docs);
-      void pushTo(batch, { title, body, data: { screen: link.screen, id: link.id } });
+      void pushTo(batch, { title, body, data: { screen: link.screen, id: link.id }, about: "community" });
     }
     return to;
   } catch (err) {

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { score } from "../src/modules/social/feed.js";
 import { stamp, type UserRoles } from "../src/platform/db.js";
 import { signIn, startStack, web, type Stack } from "./helpers.js";
+import { forgetModuleState } from "../src/platform/module-switch.js";
 
 let stack: Stack;
 beforeAll(async () => {
@@ -180,10 +181,11 @@ describe("business posts", () => {
     const vendor = await person("Print Vendor", { vendor: true });
     const live = await shop(vendor, "Sharp Prints");
     const first = await makePost(vendor, { text: "Posters this week", kind: "business" });
-    expect(first.business).toEqual({ id: live, name: "Sharp Prints", module: "pod", orderable: false });
+    expect(first.business).toEqual({ id: live, name: "Sharp Prints", module: "pod", orderable: false, listing: null });
 
     await stack.db.moduleSettings.updateOne({ module: "pod" }, { $set: { live: true } });
-    expect((await call("GET", `/social/posts/${first.id}`)).json().data.business.orderable).toBe(true);
+    forgetModuleState("pod");
+    expect((await call("GET", `/social/posts/${first.id}`)).json().data.business).toMatchObject({ orderable: true, listing: live });
 
     const draft = await shop(vendor, "Second Shop", "draft");
     expect((await call("POST", "/social/posts", vendor, { text: "Which one?", kind: "business" })).statusCode).toBe(400);
@@ -195,7 +197,7 @@ describe("business posts", () => {
     expect(picked.business).toMatchObject({ id: draft, orderable: true });
     // Posts made before a shop went back to draft stay, without an Order button.
     await stack.db.businesses.updateOne({ _id: new ObjectId(draft) }, { $set: { status: "draft" } });
-    expect((await call("GET", `/social/posts/${picked.id}`)).json().data.business).toMatchObject({ id: draft, orderable: false });
+    expect((await call("GET", `/social/posts/${picked.id}`)).json().data.business).toMatchObject({ id: draft, orderable: false, listing: null });
 
     const postsAt = async (query: string) =>
       (await call("GET", `/social/users/${vendor.username}/posts?kind=business${query}`)).json().data.map((p: { id: string }) => p.id);
@@ -227,6 +229,7 @@ describe("reporting people", () => {
     const open = (await call("GET", "/ruxstar/reports/people", admin)).json().data;
     const row = open.find((c: { userId: string }) => c.userId === target.id);
     expect(row).toMatchObject({ status: "open", reports: 2, reasons: { scam: 1, fake: 1 }, notes: ["Asked for money"], user: { username: target.username } });
+    expect(row.references).toHaveLength(2);
     expect((await call("GET", "/ruxstar/overview", admin)).json().data.reports.people).toBeGreaterThanOrEqual(1);
     expect((await call("GET", "/ruxstar/reports/people", reporters[0])).statusCode).toBe(403);
 

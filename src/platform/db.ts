@@ -66,7 +66,12 @@ export interface UserDoc extends Stamped {
   activeAt?: Date;
   /** Activity status off: `activeAt` isn't kept, and they don't see anyone else's either. */
   hideActivity?: boolean;
+  /** Phone alerts turned off, by kind. Missing is on. Orders, bookings and account notices can't be turned off. */
+  mutedAlerts?: AlertKind[];
 }
+
+/** The phone alerts someone can turn off. */
+export type AlertKind = "community" | "messages" | "offers";
 
 export type KycTrack = "base" | "vendor" | "delivery";
 
@@ -400,6 +405,8 @@ export interface PostDoc extends Stamped {
   counts: { likes: number; comments: number };
   /** The business a business post is for. Posts linked to a live print shop show an Order button. */
   businessId?: ObjectId | null;
+  /** The event the post is about, put on by the same business or community: the post links to it. */
+  eventId?: ObjectId | null;
   /** The community a personal post was made in. Only its admins and granted posters can post there. */
   communityId?: ObjectId | null;
   /**
@@ -756,6 +763,8 @@ export interface AmbassadorDoc extends Stamped {
   /** Why Ruxstar turned it down or removed them. */
   reason: string | null;
   endedAt: Date | null;
+  /** The last moment of their term, as the college set it. Null or missing: no end set, as for those approved before terms. */
+  termEndsAt?: Date | null;
 }
 
 /**

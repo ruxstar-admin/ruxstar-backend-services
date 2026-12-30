@@ -10,12 +10,14 @@ import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { DEFAULT_LIMIT, MAX_LIMIT, decodeCursor, encodeCursor } from "../../platform/pagination.js";
 import { PersonCaseList, PersonCaseOne, PersonCaseParams, ReportsQuery, type PersonCase } from "./contracts.js";
+import { reportReference } from "../social/contracts.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 
 interface Group {
   _id: ObjectId;
   reports: number;
+  ids: ObjectId[];
   reasons: UserReportReason[];
   notes: { at: Date; note: string }[];
   firstAt: Date;
@@ -38,6 +40,7 @@ const peopleReports: FastifyPluginAsyncTypebox = async (app) => {
             _id: "$userId",
             reports: { $sum: 1 },
             reasons: { $push: "$reason" },
+            ids: { $push: "$_id" },
             notes: { $push: { at: "$createdAt", note: "$note" } },
             firstAt: { $min: "$createdAt" },
             lastAt: { $max: "$createdAt" },
@@ -77,6 +80,7 @@ const peopleReports: FastifyPluginAsyncTypebox = async (app) => {
           : null,
         status,
         reports: row.reports,
+        references: row.ids.slice(-20).map(reportReference),
         reasons,
         notes: row.notes
           .filter((n) => n.note)

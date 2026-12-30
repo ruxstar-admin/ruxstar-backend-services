@@ -309,8 +309,13 @@ describe("colleges", () => {
 
   describe("campus ambassadors", () => {
     const pitch = "I run the coding club and know everyone on campus.";
+    const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const until = inDays(365);
+    /** Decides an application as the college's representative. */
+    const answer = (id: string, applicationId: string, action: string, by: User, body: object) =>
+      social("POST", `/institutions/${id}/ambassador-applications/${applicationId}/${action}`, by.token, body);
 
-    it("apply as linked students, are endorsed by representatives, and are approved by Ruxstar one per position", async () => {
+    it("apply as linked students, are endorsed by representatives, and are approved by the college for a term, one per position", async () => {
       const { id, rep, communityId } = await verified();
       const lead = await link(id, rep);
       const rival = await link(id, rep);
@@ -332,21 +337,29 @@ describe("colleges", () => {
       expect(endorsed.json().data.endorsements).toMatchObject([{ user: { id: rep.userId.toHexString() } }]);
 
       expect((await rux("POST", `/ambassadors/${application.id}/approve`, (await signIn(stack)).token)).statusCode).toBe(403);
-      const approved = await rux("POST", `/ambassadors/${application.id}/approve`, admin.token);
-      expect(approved.json().data).toMatchObject({ status: "approved", institution: { id } });
+      expect((await rux("POST", `/ambassadors/${application.id}/approve`, admin.token)).statusCode).toBe(409);
+      expect((await rux("POST", `/ambassadors/${application.id}/reject`, admin.token, { reason: "Not for us." })).statusCode).toBe(409);
+      expect((await answer(id, application.id, "approve", lead, { until })).statusCode).toBe(403);
+      const elsewhere = await verified();
+      expect((await answer(id, application.id, "approve", elsewhere.rep, { until })).statusCode).toBe(403);
+      expect((await answer(elsewhere.id, application.id, "approve", elsewhere.rep, { until })).statusCode).toBe(404);
+      for (const wrong of [inDays(-1), inDays(4 * 365), "2027-02-30"]) expect((await answer(id, application.id, "approve", rep, { until: wrong })).statusCode).toBe(400);
+      const approved = await answer(id, application.id, "approve", rep, { until });
+      expect(approved.json().data).toMatchObject({ status: "approved", termEndsAt: new Date(`${until}T23:59:59.999+05:30`).toISOString() });
+      expect((await answer(id, application.id, "approve", rep, { until })).statusCode).toBe(409);
       expect(await notes(lead.userId, "institution.ambassador_approved")).toHaveLength(1);
       expect(await roleIn(communityId, lead)).toMatchObject({ role: "poster", ambassador: true });
 
-      const taken = await rux("POST", `/ambassadors/${second.id}/approve`, admin.token);
+      const taken = await answer(id, second.id, "approve", rep, { until });
       expect(taken.statusCode).toBe(409);
       expect(taken.json().error.message).toBe("Someone is already its event lead. Remove them first.");
       expect((await social("POST", `/institutions/${id}/ambassadors/apply`, (await link(id, rep)).token, { position: "event_lead", pitch })).statusCode).toBe(409);
 
-      const rejected = await rux("POST", `/ambassadors/${second.id}/reject`, admin.token, { reason: "We picked someone else." });
+      const rejected = await answer(id, second.id, "reject", rep, { reason: "We picked someone else." });
       expect(rejected.json().data).toMatchObject({ status: "rejected", reason: "We picked someone else." });
       expect(await notes(rival.userId, "institution.ambassador_rejected")).toMatchObject([{ body: "We picked someone else." }]);
       const again = (await social("POST", `/institutions/${id}/ambassadors/apply`, rival.token, { position: "campus_lead", pitch })).json().data;
-      await rux("POST", `/ambassadors/${again.id}/approve`, admin.token);
+      expect((await answer(id, again.id, "approve", rep, { until })).statusCode).toBe(200);
       expect(await roleIn(communityId, rival)).toMatchObject({ role: "member" });
 
       const community = (await social("GET", `/communities/${communityId}`, outsider.token)).json().data;
@@ -363,6 +376,38 @@ describe("colleges", () => {
       expect((await rux("GET", `/ambassadors?status=approved&institutionId=${id}`, admin.token)).json().data).toHaveLength(2);
     });
 
+    it("are picked by a representative without applying, and end with their term", async () => {
+      const { id, rep, communityId } = await verified();
+      const student = await link(id, rep);
+      const next = await link(id, rep);
+      const pick = (who: User, position: string, by = rep) => social("POST", `/institutions/${id}/ambassadors`, by.token, { userId: who.userId.toHexString(), position, until });
+      expect((await pick(next, "event_lead", student)).statusCode).toBe(403);
+      expect((await pick(await signIn(stack), "event_lead")).statusCode).toBe(409);
+      const waiting = (await social("POST", `/institutions/${id}/ambassadors/apply`, student.token, { position: "campus_lead", pitch })).json().data;
+      const picked = await pick(student, "event_lead");
+      expect(picked.statusCode).toBe(201);
+      expect(picked.json().data).toMatchObject({ position: "event_lead", status: "approved", user: { id: student.userId.toHexString() } });
+      expect(await stack.db.ambassadors.findOne({ _id: new ObjectId(waiting.id as string) })).toMatchObject({ status: "withdrawn" });
+      expect(await notes(student.userId, "institution.ambassador_approved")).toHaveLength(1);
+      expect((await pick(next, "event_lead")).statusCode).toBe(409);
+      expect((await pick(student, "business_lead")).statusCode).toBe(409);
+
+      const later = inDays(500);
+      const extended = await social("PUT", `/institutions/${id}/ambassador-applications/${picked.json().data.id}/term`, rep.token, { until: later });
+      expect(extended.json().data.termEndsAt).toBe(new Date(`${later}T23:59:59.999+05:30`).toISOString());
+
+      await stack.db.ambassadors.updateOne({ userId: student.userId, status: "approved" }, { $set: { termEndsAt: new Date(Date.now() - 1000) } });
+      expect((await social("GET", `/communities/${communityId}`)).json().data.ambassadors).toEqual([]);
+      expect(await roleIn(communityId, student)).toMatchObject({ role: "poster" });
+      await runInstitutionShares(stack.app, stack.db);
+      expect(await stack.db.ambassadors.findOne({ userId: student.userId, position: "event_lead" })).toMatchObject({ status: "ended" });
+      expect(await roleIn(communityId, student)).toMatchObject({ role: "member" });
+      expect((await pick(next, "event_lead")).statusCode).toBe(201);
+
+      const removed = await answer(id, (await stack.db.ambassadors.findOne({ userId: next.userId }))!._id.toHexString(), "remove", rep, { reason: "Asked to step down." });
+      expect(removed.json().data).toMatchObject({ status: "removed", reason: "Asked to step down." });
+    });
+
     it("lose the poster role when removed or when their link ends, never touching admins or posters the admins made", async () => {
       const { id, rep, communityId } = await verified();
       const creator = await link(id, rep);
@@ -370,7 +415,7 @@ describe("colleges", () => {
       const chosen = await link(id, rep);
       const approve = async (user: User, position: string) => {
         const applied = (await social("POST", `/institutions/${id}/ambassadors/apply`, user.token, { position, pitch })).json().data;
-        expect((await rux("POST", `/ambassadors/${applied.id}/approve`, admin.token)).statusCode).toBe(200);
+        expect((await answer(id, applied.id, "approve", rep, { until })).statusCode).toBe(200);
         return applied.id as string;
       };
       const creatorId = await approve(creator, "content_creator");

@@ -52,6 +52,9 @@ export const PostBusiness = Strict({
     Type.Literal("gym"),
   ]),
   orderable: Type.Boolean({ description: "A live print shop: show Order, which opens its order page" }),
+  listing: Type.Union([ObjectIdString, Type.Null()], {
+    description: "The id of its public page in its module (the ground, course, gym and so on), while people can open it. Null when it is closed, or has more than one page.",
+  }),
 });
 
 export const Post = Strict({
@@ -70,6 +73,19 @@ export const Post = Strict({
   communityId: Type.Union([ObjectIdString, Type.Null()], { description: "The community it was posted in. Null on a profile post." }),
   visibility: PostVisibility,
   announcement: Type.Boolean({ description: "Marked as an announcement by its community's admins" }),
+  community: Type.Union([Strict({ id: ObjectIdString, name: Type.String() }), Type.Null()], { description: "The community it was posted in, to show whose post it is" }),
+  event: Type.Union(
+    [
+      Strict({
+        id: ObjectIdString,
+        title: Type.String(),
+        startsAt: DateTime,
+        status: Type.Union([Type.Literal("open"), Type.Literal("sold_out"), Type.Literal("ended"), Type.Literal("cancelled")]),
+      }),
+      Type.Null(),
+    ],
+    { description: "The event it is about. Only an `open` one can be booked. Null when there is none, or the reader can't see it." },
+  ),
 });
 export type Post = Static<typeof Post>;
 export const PostResult = Envelope(Post);
@@ -103,6 +119,7 @@ export const PostCreate = Strict({
     ObjectIdString,
   ),
   visibility: Type.Optional(PostVisibility),
+  eventId: Type.Optional(ObjectIdString),
   announcement: Type.Optional(
     Type.Boolean({ description: "Community posts only, by its admins (a club's heads in a club): an announcement, which its members are told about" }),
   ),
@@ -134,6 +151,9 @@ export const FeedQuery = Strict({
 export const LikeState = Envelope(Strict({ likes: Type.Integer(), likedByMe: Type.Boolean() }));
 export const SaveState = Envelope(Strict({ savedByMe: Type.Boolean() }));
 export const Done = Envelope(Strict({ done: Type.Literal(true) }));
+/** A report's answer: `reference` is what to quote to support. */
+export const Reported = Envelope(Strict({ done: Type.Literal(true), reference: Type.String({ description: "For example RP-1A2B3C4D" }) }));
+export const reportReference = (id: { toHexString(): string }) => `RP-${id.toHexString().slice(-8).toUpperCase()}`;
 
 // People: follows, blocks and reports.
 

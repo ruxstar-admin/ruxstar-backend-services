@@ -213,7 +213,15 @@ describe("likes, saves, comments and reports", () => {
     const author = await person("Spammy Seller");
     const reporter = await person("Careful User");
     const post = await makePost(author, { text: "Buy now" });
-    for (let i = 0; i < 2; i++) expect((await call("POST", `/social/posts/${post.id}/report`, reporter, { reason: "spam" })).statusCode).toBe(200);
+    const sent = [];
+    for (let i = 0; i < 2; i++) sent.push(await call("POST", `/social/posts/${post.id}/report`, reporter, { reason: "spam" }));
+    expect(sent.map((r) => r.statusCode)).toEqual([200, 200]);
+    const { reference } = sent[0]!.json().data;
+    expect(reference).toMatch(/^RP-[0-9A-F]{8}$/);
+    expect(sent[1]!.json().data).toEqual({ done: true, reference });
+    const cases = (await call("GET", "/ruxstar/reports", await person("Mod Erator", { admin: true }))).json().data;
+    expect(cases.find((c: { postId: string }) => c.postId === post.id)?.references).toEqual([reference]);
+    expect(await stack.db.notifications.countDocuments({ userId: author.userId, actorId: reporter.userId })).toBe(0);
     expect(await stack.db.reports.countDocuments({ "target.id": { $exists: true }, userId: reporter.userId })).toBe(1);
     expect((await call("POST", `/social/posts/${post.id}/report`, reporter, { reason: "rude" })).statusCode).toBe(400);
   });
@@ -237,6 +245,26 @@ describe("mentions and new posts", () => {
   }
   const mentions = async (who: Person) =>
     (await stack.db.notifications.find({ userId: who.userId, type: "post.mention" }).toArray()).map((n) => [n.title, n.body, n.link]);
+
+  it("keeps a kind of alert off the phone once it is turned off, still listing it, and never turns orders off", async () => {
+    const author = await person("Isha Roy");
+    const follower = await person("Om Jain");
+    await stack.db.follows.insertOne({ followerId: follower.userId, followeeId: author.userId, createdAt: new Date() });
+    const phone = await onPhone(follower);
+    const url = "/notifications/preferences";
+    expect((await call("GET", url, follower)).json().data).toEqual({ community: true, messages: true, offers: true, orders: true });
+    expect((await call("PATCH", url, follower, { orders: false })).statusCode).toBe(400);
+    expect((await call("PATCH", url, follower, { offers: false })).json().data).toEqual({ community: true, messages: true, offers: false, orders: true });
+    const sent = () => stack.pushes.sent.filter((p) => p.to === phone).map((p) => p.title);
+
+    await makePost(author, { text: "Quiet one" });
+    await makePost(author, { text: `Hello @${follower.username}` });
+    await vi.waitFor(() => expect(sent()).toEqual(["You were mentioned"]));
+    expect((await call("PATCH", url, follower, { offers: true, messages: false })).json().data).toMatchObject({ offers: true, messages: false });
+    await makePost(author, { text: "Loud one" });
+    await vi.waitFor(() => expect(sent()).toEqual(["You were mentioned", "Isha Roy posted"]));
+    expect((await call("GET", url)).statusCode).toBe(401);
+  });
 
   it("finds each @username once, not inside emails, and drops a trailing dot", () => {
     expect(mentionsIn("Thanks @Asha.Rao and @asha.rao. Mail me at sam@shop.in, @ab is too short, @ravi_k.")).toEqual(["asha.rao", "ravi_k"]);

@@ -13,12 +13,14 @@ import { notifyPostRemoved } from "../notifications/notify.js";
 import { notifyReportResolved } from "../notifications/notify-posts.js";
 import { clearPost } from "../social/takedown.js";
 import { RemoveBody, ReportList, ReportOne, ReportParams, ReportsQuery, type ReportCase } from "./contracts.js";
+import { reportReference } from "../social/contracts.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 
 interface Group {
   _id: ObjectId;
   reports: number;
+  ids: ObjectId[];
   reasons: ReportReason[];
   firstAt: Date;
   lastAt: Date;
@@ -40,6 +42,7 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
             _id: "$target.id",
             reports: { $sum: 1 },
             reasons: { $push: "$reason" },
+            ids: { $push: "$_id" },
             firstAt: { $min: "$createdAt" },
             lastAt: { $max: "$createdAt" },
             closings: { $push: { at: "$closedAt", outcome: "$outcome" } },
@@ -93,6 +96,7 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
           : null,
         status,
         reports: row.reports,
+        references: row.ids.slice(-20).map(reportReference),
         reasons,
         firstAt: row.firstAt.toISOString(),
         lastAt: row.lastAt.toISOString(),
@@ -226,7 +230,7 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
       if (decided) return ok(request, decided);
       // Taken down without being reported: a closed case with no reports.
       const at = gone.createdAt;
-      const [view] = await present("closed", [{ _id: postId, reports: 0, reasons: [], firstAt: at, lastAt: at, closings: [{ at: new Date(), outcome: "removed" }], key: at }]);
+      const [view] = await present("closed", [{ _id: postId, reports: 0, ids: [], reasons: [], firstAt: at, lastAt: at, closings: [{ at: new Date(), outcome: "removed" }], key: at }]);
       return ok(request, view!);
     },
   );

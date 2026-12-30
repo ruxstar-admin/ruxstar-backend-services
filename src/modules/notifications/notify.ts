@@ -28,6 +28,7 @@ function announce(doc: Pick<NotificationDoc, "_id" | "userId" | "title" | "body"
     body: doc.body,
     data: { notificationId: doc._id.toHexString(), screen: doc.link.screen, id: doc.link.id },
     ...(doc.type === "delivery.offer" ? { urgent: true } : {}),
+    ...(doc.type?.startsWith("community.") ? { about: "community" as const } : {}),
   });
 }
 

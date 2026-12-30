@@ -52,6 +52,8 @@ export const Community = Strict({
         institutionId: ObjectIdString,
         type: InstitutionType,
         city: Type.String(),
+        address: Type.String(),
+        website: Type.Union([Type.String(), Type.Null()]),
         status: InstitutionStatus,
         logo: Type.Union([Photo, Type.Null()]),
         cover: Type.Union([Photo, Type.Null()]),
@@ -64,6 +66,7 @@ export const Community = Strict({
     { description: "The institution behind a college community. `suspended`: on hold, so no one joins and no clubs start. Null for other kinds." },
   ),
   ambassadors: Type.Array(AmbassadorCard, { description: "A college community's campus ambassadors, in position order. Empty for other kinds." }),
+  admins: Type.Array(Person, { description: "Who runs a club, longest first, up to 6. Empty for other kinds." }),
   createdAt: DateTime,
 });
 export type Community = Static<typeof Community>;

@@ -531,6 +531,7 @@ describe("institutions", () => {
       const club = made.json().data;
       expect(club).toMatchObject({ institutionId: id, myRole: "admin" });
       expect((await social("GET", `/institutions/${id}/clubs`)).json().data.map((c: { id: string }) => c.id)).toEqual([club.id]);
+      expect((await social("GET", `/communities/${club.id}`)).json().data.admins.length).toBeGreaterThan(0);
 
       const outsider = await signIn(stack);
       const out = await social("POST", `/communities/${club.id}/join`, outsider.token);

@@ -162,16 +162,33 @@ describe("communities", () => {
     expect((await call("GET", `/communities/${id}/posts`)).json().data).toEqual([]);
   });
 
-  it("keeps community posts out of the main feed and profiles", async () => {
+  it("shows community posts in the feeds of its members only, naming the community, and never on profiles", async () => {
     const admin = await signIn(stack);
+    const member = await signIn(stack);
+    const outsider = await signIn(stack);
     await stack.db.users.updateOne({ _id: admin.userId }, { $set: { username: `gardener${Date.now()}` } });
     const { id } = await start(admin, "Garden Club");
     await call("POST", "/posts", admin.token, { text: "In the club", communityId: id });
     await call("POST", "/posts", admin.token, { text: "On my profile" });
 
-    const texts = async (url: string) => (await call("GET", url, admin.token)).json().data.map((p: { text: string }) => p.text);
-    expect(await texts("/feed")).toEqual(["On my profile"]);
-    expect(await texts("/feed?tab=following")).toEqual(["On my profile"]);
+    await call("POST", `/communities/${id}/join`, member.token);
+
+    const texts = async (url: string, who = admin) => (await call("GET", url, who.token)).json().data.map((p: { text: string }) => p.text);
+    for (const feed of ["/feed", "/feed?tab=following"]) expect((await texts(feed)).sort()).toEqual(["In the club", "On my profile"]);
+    // A member needn't follow whoever posted; someone outside sees it on the community's page only.
+    expect(await texts("/feed?tab=following", member)).toEqual(["In the club"]);
+    expect(await texts("/feed", member)).toContain("In the club");
+    expect(await texts("/feed", outsider)).toEqual(["On my profile"]);
+    const seen = (await call("GET", "/feed?tab=following", member.token)).json().data[0];
+    expect(seen).toMatchObject({ community: { id, name: "Garden Club" }, event: null });
+
+    await call("POST", `/communities/${id}/leave`, member.token);
+    expect(await texts("/feed?tab=following", member)).toEqual([]);
+    await stack.db.blocks.insertOne({ blockerId: outsider.userId, blockedId: admin.userId, createdAt: new Date() });
+    await call("POST", `/communities/${id}/join`, outsider.token);
+    for (const feed of ["/feed", "/feed?tab=following"]) expect(await texts(feed, outsider)).toEqual([]);
+    await stack.db.blocks.deleteMany({ blockerId: outsider.userId });
+
     expect(await texts(`/users/${admin.userId}/posts`)).toEqual(["On my profile"]);
     expect(await texts(`/communities/${id}/posts`)).toEqual(["In the club"]);
   });

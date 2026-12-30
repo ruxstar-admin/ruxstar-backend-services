@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { MongoServerError, ObjectId, type Filter } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
@@ -10,8 +10,7 @@ import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { notifyInstitution } from "../notifications/notify.js";
-import { ambassadorViews, positionName } from "../social/ambassadors.js";
-import { syncPerson } from "../social/college-sync.js";
+import { ambassadorViews, decideAmbassador } from "../social/ambassadors.js";
 import {
   ConsoleAmbassadorList,
   ConsoleAmbassadorParams,
@@ -22,13 +21,13 @@ import {
   WelcomeKitReel,
   WelcomeKitResult,
 } from "../social/college-contracts.js";
-import { beforeCourseEnd, claimPhotos, institutionOf, releasePhotos, verifiedReps } from "../social/institution-access.js";
+import { claimPhotos, institutionOf, releasePhotos, verifiedReps } from "../social/institution-access.js";
 import { InstitutionParams, ReasonBody } from "../social/institution-contracts.js";
 import { ensureWelcomeKit, kitView } from "../social/welcome-kits.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 
-/** Ruxstar's college programmes in the console: deciding campus ambassadors, and preparing each college's welcome kit. */
+/** Ruxstar's college programmes in the console: campus ambassadors, and preparing each college's welcome kit. */
 const colleges: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
 
@@ -67,117 +66,29 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  /** Moves an application or ambassador from `from` to `to`, audited, and keeps their college community role in step. */
-  async function decide(
-    request: Parameters<typeof actorOf>[0] & { auth: { userId: ObjectId } | null },
-    id: string,
-    from: AmbassadorDoc["status"],
-    to: "approved" | "rejected" | "removed",
-    reason: string | null,
-  ) {
-    const before = await db().ambassadors.findOne({ _id: new ObjectId(id) });
-    if (!before) throw new AppError("NOT_FOUND", "That application isn't here.");
-    if (before.status !== from) throw new AppError("CONFLICT", `This one is ${before.status}.`);
-    const institution = await institutionOf(db(), before.institutionId);
-    if (to === "approved") {
-      if (institution.status !== "verified") throw new AppError("CONFLICT", "The college has to be verified.");
-      const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId: before.userId, status: "active", ...beforeCourseEnd() }, { projection: { _id: 1 } });
-      if (!link) throw new AppError("CONFLICT", "They are no longer a linked student of the college.");
-    }
-    const now = new Date();
-    let after: AmbassadorDoc;
-    try {
-      after = await db().transaction(async (session) => {
-        const after = await db().ambassadors.findOneAndUpdate(
-          { _id: before._id, status: from },
-          {
-            $set: {
-              status: to,
-              reason,
-              ...(to === "removed" ? { endedAt: now } : { decidedBy: request.auth!.userId, decidedAt: now }),
-              updatedAt: now,
-            },
-          },
-          { session, returnDocument: "after" },
-        );
-        if (!after) throw new AppError("CONFLICT", "This one just changed. Refresh.");
-        await writeAudit(
-          db(),
-          {
-            actor: actorOf(request),
-            scope: { module: "institutions" },
-            action: `institution_ambassador.${to === "approved" ? "approve" : to === "rejected" ? "reject" : "remove"}`,
-            target: { type: "institution_ambassador", id: before._id },
-            diff: { status: { from, to }, ...(reason ? { reason: { from: before.reason, to: reason } } : {}) },
-            ip: request.ip,
-          },
-          session,
-        );
-        return after;
-      });
-    } catch (err) {
-      if (err instanceof MongoServerError && err.code === 11000) {
-        throw new AppError(
-          "CONFLICT",
-          err.message.includes("one_per_position") ? `Someone is already its ${positionName(before.position)}. Remove them first.` : "They already hold another position.",
-        );
-      }
-      throw err;
-    }
-    await syncPerson(db(), after.institutionId, after.userId).catch((err: unknown) => app.log.warn({ err: (err as Error).message }, "College community not synced"));
-    const position = positionName(after.position);
-    await notifyInstitution(db(), app.log, {
-      actor: request.auth!.userId,
-      type: to === "approved" ? "institution.ambassador_approved" : to === "rejected" ? "institution.ambassador_rejected" : "institution.ambassador_removed",
-      title:
-        to === "approved"
-          ? `You are ${institution.name}'s ${position}`
-          : to === "rejected"
-            ? `Your ${position} application wasn't approved`
-            : `You are no longer ${institution.name}'s ${position}`,
-      body:
-        to === "approved"
-          ? `Welcome to the campus ambassadors.${after.position === "event_lead" || after.position === "content_creator" ? " You can post in the college community and run its events now." : ""}`
-          : (reason ?? "Contact support to know more."),
-      to: [{ userId: after.userId, link: { screen: "institution", id: after.institutionId.toHexString() } }],
-    });
-    return (await consoleViews([after]))[0]!;
+  const collegePicks = () => new AppError("CONFLICT", "The college picks its own campus ambassadors now. You can still remove one.");
+  // Kept so console screens from before colleges decided get a clear answer.
+  for (const action of ["approve", "reject"] as const) {
+    app.post(
+      `/ambassadors/:id/${action}`,
+      {
+        preHandler: [requireRuxstar("institutions.manage"), idempotent],
+        schema: {
+          tags: ["ruxstar"],
+          summary: "No longer Ruxstar's to decide: always CONFLICT",
+          description: "The college's verified representatives approve and turn down applications.",
+          deprecated: true,
+          params: ConsoleAmbassadorParams,
+          ...(action === "reject" ? { body: ReasonBody } : {}),
+          response: { 200: ConsoleAmbassadorResult, ...Errors },
+          security,
+        },
+      },
+      async () => {
+        throw collegePicks();
+      },
+    );
   }
-
-  app.post(
-    "/ambassadors/:id/approve",
-    {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
-      schema: {
-        tags: ["ruxstar"],
-        summary: "Approve an ambassador application: they take the position",
-        description:
-          "Only while they are a linked student and no one holds the position. An event lead or content creator becomes a poster in the " +
-          "college community. Audited; they are told.",
-        params: ConsoleAmbassadorParams,
-        response: { 200: ConsoleAmbassadorResult, ...Errors },
-        security,
-      },
-    },
-    async (request) => ok(request, await decide(request, request.params.id, "applied", "approved", null)),
-  );
-
-  app.post(
-    "/ambassadors/:id/reject",
-    {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
-      schema: {
-        tags: ["ruxstar"],
-        summary: "Turn down an ambassador application, with the reason they see",
-        description: "They can apply again. Audited.",
-        params: ConsoleAmbassadorParams,
-        body: ReasonBody,
-        response: { 200: ConsoleAmbassadorResult, ...Errors },
-        security,
-      },
-    },
-    async (request) => ok(request, await decide(request, request.params.id, "applied", "rejected", request.body.reason.trim())),
-  );
 
   app.post(
     "/ambassadors/:id/remove",
@@ -193,7 +104,11 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
         security,
       },
     },
-    async (request) => ok(request, await decide(request, request.params.id, "approved", "removed", request.body.reason.trim())),
+    async (request) => {
+      const before = await db().ambassadors.findOne({ _id: new ObjectId(request.params.id) });
+      const after = await decideAmbassador(app, request, before, "approved", "removed", { reason: request.body.reason.trim() });
+      return ok(request, (await consoleViews([after]))[0]!);
+    },
   );
 
   // Welcome kits.

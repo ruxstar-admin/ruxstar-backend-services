@@ -9,7 +9,7 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { findPage } from "../../platform/pagination.js";
 import { notifyFollow } from "../notifications/notify.js";
-import { Done, Page, PersonList, PersonParams, RelationResult, UserParams, UserReportBody, type Person } from "./contracts.js";
+import { Done, Page, PersonList, PersonParams, RelationResult, Reported, reportReference, UserParams, UserReportBody, type Person } from "./contracts.js";
 import { blockBetween, blockedAround, blockedError } from "./relations.js";
 import { AUTHOR_PROJECTION, authorView, signedInIfPossible, type AuthorFields } from "./shared.js";
 
@@ -279,7 +279,7 @@ const people: FastifyPluginAsyncTypebox = async (app) => {
         description: "One open report per person you report; reporting them again while it is open changes nothing. They aren't told.",
         params: PersonParams,
         body: UserReportBody,
-        response: { 200: Done, ...Errors },
+        response: { 200: Reported, ...Errors },
         security,
       },
     },
@@ -288,12 +288,12 @@ const people: FastifyPluginAsyncTypebox = async (app) => {
       const them = await person(request.params.id);
       if (them._id.equals(userId)) throw new AppError("VALIDATION_FAILED", "You can't report yourself.", [{ path: "params/id", message: "That is you" }]);
       const note = request.body.note?.trim() || null;
-      await db().userReports.updateOne(
+      const report = await db().userReports.findOneAndUpdate(
         { userId: them._id, reporterId: userId, status: "open" },
         { $setOnInsert: { reason: request.body.reason as never, note, createdAt: new Date() } },
-        { upsert: true },
+        { upsert: true, returnDocument: "after" },
       );
-      return ok(request, { done: true as const });
+      return ok(request, { done: true as const, reference: reportReference(report!._id!) });
     },
   );
 };

@@ -42,13 +42,13 @@ function decode(cursor: string | undefined): ForYouCursor | null {
 
 export async function forYouPage(
   db: Database,
-  options: { hidden: ObjectId[]; followed: Set<string>; cursor?: string | undefined; limit?: number | undefined },
+  options: { hidden: ObjectId[]; followed: Set<string>; communities?: ObjectId[]; cursor?: string | undefined; limit?: number | undefined },
 ): Promise<{ items: WithId<PostDoc>[]; nextCursor: string | null }> {
   const limit = Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
   const cursor = decode(options.cursor);
   const at = cursor?.a ?? Date.now();
-  // Posts made in a community are read on the community's page only.
-  const visible = { communityId: null, ...(options.hidden.length ? { authorId: { $nin: options.hidden } } : {}) };
+  // Posts made in a community show in the feeds of its members, and on its page for everyone else.
+  const visible = { communityId: options.communities?.length ? { $in: [null, ...options.communities] } : null, ...(options.hidden.length ? { authorId: { $nin: options.hidden } } : {}) };
 
   if (cursor?.b === undefined) {
     const ranked = await db.posts
