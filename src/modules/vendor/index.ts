@@ -44,6 +44,7 @@ import { emptyGrocery, emptyShop } from "../shop/rules.js";
 import grocery from "../grocery/manage.js";
 import { INDIA } from "./india.js";
 import orders from "./orders.js";
+import sales from "./sales.js";
 import { vendorInvoices } from "../invoices/routes.js";
 import payments from "./payments.js";
 import reviews from "./reviews.js";
@@ -63,6 +64,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(payments);
   await app.register(vendorInvoices);
   await app.register(orders);
+  await app.register(sales);
   await app.register(coupons);
   await app.register(team);
   await app.register(events);
