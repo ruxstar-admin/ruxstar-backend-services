@@ -13,7 +13,7 @@ import { BusinessQuery, Day, daysIn, DEFAULT_DAYS, MAX_DAYS, PeriodQuery, period
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 
 /** The lines of a statement that change what a vendor earned. Money becoming available and withdrawals only move it. */
-const EARNING_KINDS: LedgerEntryDoc["kind"][] = ["payment", "refund", "rider_pay", "courier"];
+const EARNING_KINDS: LedgerEntryDoc["kind"][] = ["payment", "refund", "rider_pay", "courier", "forfeit"];
 
 const Money = {
   sales: Type.Integer({ description: "Paise customers paid for orders in the period, before refunds" }),
@@ -105,7 +105,7 @@ const earnings: FastifyPluginAsyncTypebox = async (app) => {
         if (sale) counted.add(e.txnId);
         for (const t of into) {
           t.earnings += e.signedPaise;
-          if (e.kind === "refund") t.refunds -= e.signedPaise;
+          if (e.kind === "refund" || e.kind === "forfeit") t.refunds -= e.signedPaise;
           else if (e.kind !== "payment") t.delivery -= e.signedPaise;
           if (sale) {
             t.sales += total.get(e.txnId) ?? 0;

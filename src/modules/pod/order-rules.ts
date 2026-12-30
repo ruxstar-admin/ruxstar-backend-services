@@ -24,6 +24,7 @@ import {
   unreleased,
 } from "./orders.js";
 import { READY_DELAY_MAX } from "./contracts.js";
+import { designDue, designStep } from "./design-check.js";
 import { stopTrip, tripEnded } from "../delivery/stop.js";
 import { expireOffer, offerExpired } from "../delivery/trips.js";
 
@@ -41,7 +42,7 @@ const releaseDue = (order: PodOrderDoc, now: Date) =>
   order.status === "delivered" && !!order.releaseAt && order.releaseAt <= now && !order.releasedAt && !problemOpen(order);
 const acceptOverdue = (order: PodOrderDoc, now: Date) => order.status === "placed" && !!order.acceptBy && order.acceptBy <= now;
 const longLate = (order: PodOrderDoc, now: Date) =>
-  IN_HAND.includes(order.status) && !!order.readyBy && readyDate(order)!.getTime() + LATE_LIMIT_MS <= now.getTime() && !problemOpen(order);
+  IN_HAND.includes(order.status) && !!order.readyBy && readyDate(order)!.getTime() + LATE_LIMIT_MS <= now.getTime() && !problemOpen(order) && order.designCheck?.state !== "sent";
 
 /** The shop needs longer: moves the ready date while the order is still being made, and tells the customer why. */
 export async function moveReadyDate(
@@ -383,7 +384,7 @@ export async function dismissProblem(app: FastifyInstance, db: Database, order: 
 
 /** Whether `applyDue` has anything to do, without a database call. */
 export const isDue = (order: PodOrderDoc, now = new Date()) =>
-  acceptOverdue(order, now) || longLate(order, now) || releaseDue(order, now) || hasPendingRefund(order) || offerExpired(order, now);
+  acceptOverdue(order, now) || longLate(order, now) || releaseDue(order, now) || hasPendingRefund(order) || offerExpired(order, now) || designDue(order, now);
 
 /**
  * Runs whatever an order's clock says is due: cancels and refunds it when the shop didn't accept within 6 hours,
@@ -396,6 +397,8 @@ export async function applyDue(app: FastifyInstance, db: Database, order: PodOrd
     if (offerExpired(current, now)) current = await expireOffer(app, db, current, now);
     if (acceptOverdue(current, now)) {
       current = await moveOrder(app, db, current, "cancelled", SYSTEM, { reason: "The shop didn't accept it within 6 hours." });
+    } else if (designDue(current, now)) {
+      current = await designStep(app, db, current, now);
     } else if (longLate(current, now)) {
       const read = current;
       current = await moveOrder(app, db, current, "delivered", SYSTEM, {
@@ -468,9 +471,11 @@ export async function sweepOrders(app: FastifyInstance, db: Database, now = new 
           status: { $in: IN_HAND },
           readyBy: { $lte: new Date(now.getTime() - LATE_LIMIT_MS) },
           "problem.status": { $ne: "open" },
+          "designCheck.state": { $ne: "sent" },
           $or: [{ readyMoved: null }, { "readyMoved.to": { $lte: new Date(now.getTime() - LATE_LIMIT_MS) } }],
         },
         { status: "delivered", releaseAt: { $lte: now }, releasedAt: null, "problem.status": { $ne: "open" } },
+        { status: "accepted", "designCheck.state": "sent", "designCheck.nextAt": { $lte: now }, "problem.status": { $ne: "open" } },
         refundsToAsk("refunds"),
       ],
     })

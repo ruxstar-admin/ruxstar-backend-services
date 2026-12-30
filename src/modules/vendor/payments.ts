@@ -496,7 +496,10 @@ async function statementLines(database: Database, items: WithId<LedgerEntryDoc>[
           paymentId: order.payment.paymentId,
           paidAt: order.payment.paidAt?.toISOString() ?? null,
         },
-        refund: refundView(refund),
+        refund:
+          entry.kind === "forfeit"
+            ? { id: entry.txnId, reason: "The customer never answered about the design, so Ruxstar cancelled it and kept the payment", by: "system" as const }
+            : refundView(refund),
         payout: null,
         invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
       },

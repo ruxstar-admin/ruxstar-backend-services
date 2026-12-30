@@ -46,7 +46,7 @@ export interface Purchase extends Order {
 export async function purchasesOf(db: Database, vendorId: ObjectId, range: { from?: Date; to: Date }, customers?: ObjectId[]): Promise<Purchase[]> {
   const kept = await db.ledgerEntries
     .aggregate<{ _id: Source; at: Date; left: number }>([
-      { $match: { accountId: `vendor:${vendorId.toHexString()}`, kind: { $in: ["payment", "refund"] } } },
+      { $match: { accountId: `vendor:${vendorId.toHexString()}`, kind: { $in: ["payment", "refund", "forfeit"] } } },
       { $group: { _id: { type: "$source.type", id: "$source.id" }, left: { $sum: "$signedPaise" }, at: { $min: "$at" } } },
       { $match: { left: { $gt: 0 }, at: { $lt: range.to, ...(range.from ? { $gte: range.from } : {}) } } },
       { $project: { at: 1, left: 1 } },

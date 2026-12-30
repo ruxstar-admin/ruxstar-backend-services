@@ -421,6 +421,8 @@ const FABRIC_COLOURS = [
   "White", "Black", "Grey", "Navy", "Royal Blue", "Sky Blue", "Red", "Maroon",
   "Green", "Bottle Green", "Yellow", "Orange", "Pink", "Purple", "Brown", "Beige",
 ];
+/** What the print itself is made in, apart from the cloth. */
+const INK_COLOURS = ["White", "Black", "Red", "Blue", "Green", "Yellow", "Orange", "Pink", "Purple", "Gold", "Silver"];
 const FABRICS = ["Cotton", "Polyester", "Cotton Blend", "Other"];
 
 export const POD_PRODUCTS = [
@@ -439,8 +441,8 @@ export type PodProduct = (typeof POD_PRODUCTS)[number];
 
 /** Priced by the unit (base price plus extras) or, for documents, by the page. */
 export type PricingModel = "per_unit" | "per_page";
-/** "Fabric colour" is worded for people because apps from before it show an option they don't know by its key. */
-export type UnitOption = "sides" | "size" | "printType" | "material" | "color" | "Fabric colour";
+/** "Fabric colour" and "Ink colour" are worded for people because apps from before it show an option they don't know by its key. */
+export type UnitOption = "sides" | "size" | "printType" | "material" | "color" | "Fabric colour" | "Ink colour";
 export type PageOption = "paperSize" | "binding" | "doubleSided";
 
 /** What customers see products under. */
@@ -474,13 +476,13 @@ const product = (
   pricing: "per_unit",
   minQuantity: o.minQuantity ?? 1,
   options: {
-    ...(o.sides ? { sides: [...o.sides, ...APPAREL_POSITIONS], "Fabric colour": FABRIC_COLOURS } : {}),
+    ...(o.sides ? { sides: [...o.sides, ...APPAREL_POSITIONS], "Fabric colour": FABRIC_COLOURS, "Ink colour": INK_COLOURS } : {}),
     size: o.sizes ?? APPAREL_SIZES,
     printType: o.printTypes ?? APPAREL_PRINT,
     material: o.materials ?? FABRICS,
     color: o.colors ?? COLOURS,
   },
-  ...(o.sides ? { optIn: { sides: APPAREL_POSITIONS, "Fabric colour": FABRIC_COLOURS } } : {}),
+  ...(o.sides ? { optIn: { sides: APPAREL_POSITIONS, "Fabric colour": FABRIC_COLOURS, "Ink colour": INK_COLOURS } } : {}),
 });
 
 /** The v1 print catalog. */

@@ -6,6 +6,7 @@ import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { AlertKind, NotificationType } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
+import { designView, photoLinks } from "../pod/orders.js";
 import { findPage } from "../../platform/pagination.js";
 
 const Notification = Strict({
@@ -23,6 +24,7 @@ const Notification = Strict({
     Type.Literal("business.restored"),
     Type.Literal("order.placed"),
     Type.Literal("order.updated"),
+    Type.Literal("order.design"),
     Type.Literal("user.followed"),
     Type.Literal("payout.updated"),
     Type.Literal("team.invited"),
@@ -165,6 +167,12 @@ const Notification = Strict({
     id: Type.String(),
   }),
   read: Type.Boolean(),
+  design: Type.Optional(
+    Strict(
+      { orderId: ObjectIdString, pictureId: ObjectIdString, url: Type.String(), answerBy: DateTime },
+      { description: "A design still waiting for your answer: POST /v1/pod/orders/{orderId}/design approves it or asks for changes" },
+    ),
+  ),
   createdAt: DateTime,
 });
 
@@ -247,9 +255,24 @@ const notifications: FastifyPluginAsyncTypebox = async (app) => {
         cursor: request.query.cursor,
         limit: request.query.limit,
       });
+      const asked = items.filter((n) => n.type === "order.design").map((n) => new ObjectId(n.link.id));
+      const waiting = asked.length
+        ? await db.podOrders.find({ _id: { $in: asked }, customerId: request.auth!.userId, status: "accepted", "designCheck.state": "sent" }).toArray()
+        : [];
+      const links = photoLinks(app, request);
+      // Only the newest notification about an order carries its picture and buttons.
+      const shown = new Set<string>();
+      const designOf = (n: (typeof items)[number]) => {
+        const order = n.type === "order.design" && !shown.has(n.link.id) ? waiting.find((o) => o._id.toHexString() === n.link.id) : undefined;
+        const view = order && designView(order, links);
+        if (!view?.picture || !view.answerBy) return {};
+        shown.add(n.link.id);
+        return { design: { orderId: n.link.id, pictureId: view.picture.id, url: view.picture.url, answerBy: view.answerBy } };
+      };
       return page(
         request,
         items.map((n) => ({
+          ...designOf(n),
           id: n._id.toHexString(),
           kind: SOCIAL.has(n.type) ? ("social" as const) : ("account" as const),
           type: n.type,

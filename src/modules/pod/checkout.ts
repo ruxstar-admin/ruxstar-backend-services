@@ -170,10 +170,10 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
       if (!photoLinkValid(key, id, photoId, request.query.exp, request.query.t)) {
         throw new AppError("UNAUTHENTICATED", "This link has expired. Open the order again.");
       }
-      const order = await db().podOrders.findOne({ _id: new ObjectId(id) }, { projection: { problem: 1 } });
+      const order = await db().podOrders.findOne({ _id: new ObjectId(id) }, { projection: { problem: 1, "designCheck.pictures": 1 } });
       // Shop and grocery returns keep their photos the same way.
       const photos = order?.problem?.photos ?? (await db().shopOrders.findOne({ _id: new ObjectId(id) }, { projection: { "return.photos": 1 } }))?.return?.photos;
-      const photo = photos?.find((p) => p.id.toHexString() === photoId);
+      const photo = [...(photos ?? []), ...(order?.designCheck?.pictures ?? [])].find((p) => p.id.toHexString() === photoId);
       if (!photo) throw new AppError("NOT_FOUND", "Photo not found.");
       const data = await app.printFiles.read(photo.key);
       return reply.headers({ ...noStore, "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff" }).send(data);

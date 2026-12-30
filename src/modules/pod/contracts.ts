@@ -315,6 +315,13 @@ export const CreateOrderBody = Strict({
     Strict({ name: OrderAddress.properties.name, phone: OrderAddress.properties.phone }, { description: "Who collects it. Needed for pickup, instead of `address`" }),
   ),
   note: Type.Optional(Type.String({ maxLength: 500, description: "For the shop" })),
+  designCheck: Type.Optional(
+    Type.Boolean({
+      description:
+        "Not for documents. True: the shop sends a picture of the design to approve before printing. A picture not answered within 4 days " +
+        "of reminders cancels the order without a refund, so say that before payment. Left out: print without asking",
+    }),
+  ),
   returnTo: ReturnTo,
 });
 export const PayBody = Strict({ returnTo: ReturnTo });
@@ -421,6 +428,26 @@ export const SendingView = Strict({
   ),
 });
 
+export const DesignCheck = Strict(
+  {
+    state: Type.Union([Type.Literal("wanted"), Type.Literal("sent"), Type.Literal("changes"), Type.Literal("approved"), Type.Literal("expired")], {
+      description:
+        "`wanted` waits for the shop's picture, `sent` for the customer's answer, `changes` for a new picture. `expired`: never answered, so the order was cancelled and Ruxstar kept the payment",
+    }),
+    picture: Nullable(Strict({ id: ObjectIdString, url: Type.String({ description: "Works for 10 minutes" }) }), { description: "The latest one" }),
+    round: Type.Integer({ description: "How many pictures the shop has sent" }),
+    changes: Nullable(Type.String(), { description: "What the customer last asked to change" }),
+    sentAt: Nullable(DateTime),
+    answerBy: Nullable(DateTime, { description: "While `sent`: without an answer by then the order is cancelled and not refunded" }),
+  },
+  { description: "Set when the customer asked to see the design before it is printed" },
+);
+export const DesignAnswerBody = Strict({
+  answer: Type.Union([Type.Literal("approve"), Type.Literal("changes")]),
+  pictureId: Type.String({ pattern: "^[0-9a-f]{24}$", description: "The picture being answered, so a newer one is never approved unseen" }),
+  changes: Type.Optional(Type.String({ maxLength: 500, description: "Needed with `changes`: what to change" })),
+});
+
 const OrderCore = {
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -459,6 +486,7 @@ const OrderCore = {
     description: "The last moment the customer can write or change a review: 30 days after delivery. Null when it can't be reviewed now",
   }),
   problem: Nullable(Problem),
+  designCheck: Type.Optional(DesignCheck),
   invoices: InvoiceRefs,
   createdAt: DateTime,
   updatedAt: DateTime,

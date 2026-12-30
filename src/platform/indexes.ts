@@ -195,6 +195,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // The order timers: not accepted in time, long past the ready date, the shop's share due, refunds to retry.
     db.podOrders.createIndex({ status: 1, acceptBy: 1 }),
     db.podOrders.createIndex({ status: 1, readyBy: 1 }),
+    db.podOrders.createIndex({ "designCheck.nextAt": 1 }, { partialFilterExpression: { "designCheck.state": "sent" } }),
     db.podOrders.createIndex({ status: 1, releaseAt: 1 }),
     db.podOrders.createIndex({ status: 1, releasedAt: 1, releaseAt: -1, _id: -1 }),
     db.podOrders.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),

@@ -151,7 +151,7 @@ export async function notifyOrder(
     to: ObjectId;
     actor: ObjectId;
     orderId: ObjectId;
-    type: "order.placed" | "order.updated";
+    type: "order.placed" | "order.updated" | "order.design";
     /** `team`: someone working at the shop, who opens it in the Work area. */
     forShop: boolean | "team";
     title: string;

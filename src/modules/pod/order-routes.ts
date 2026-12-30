@@ -17,6 +17,7 @@ import { shopFeeOf, undeliverable } from "../delivery/rates.js";
 import {
   CheckoutLink,
   CreateOrderBody,
+  DesignAnswerBody,
   FileLink,
   OrderFileParams,
   OrderList,
@@ -66,6 +67,7 @@ import {
   type PrintCounts,
 } from "./orders.js";
 import { agreedCourier, courierChoices, couriersFor } from "./courier-choice.js";
+import { answerDesign, wantedDesign } from "./design-check.js";
 import { applyDue, dueApplied } from "./order-rules.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -288,6 +290,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         const landmark = keptLandmark(typed);
         address = { ...rest, name: rest.name.trim(), line: rest.line.trim(), city: rest.city.trim(), ...(landmark ? { landmark } : {}) };
       }
+      if (body.designCheck && body.product === "documents") throw missing("body/designCheck", "Documents are printed as they are. Use the page preview.");
       const files = withRanges(body.product, await filesFor(database, userId, body.fileIds), body.pageRanges);
       checkCovers(files, body.options);
       const found = pickup ? (address.point ?? null) : await dropPoint(app, body.address);
@@ -344,6 +347,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
           ...(picked && { pickedCourier: picked }),
           address: { ...address, point: drop },
           note: body.note?.trim() || null,
+          ...(body.designCheck && { designCheck: wantedDesign() }),
           status: "awaiting_payment",
           timeline: [{ status: "awaiting_payment", at: now, by: "customer" }],
           payment: { gatewayOrderId, sessionId, paymentId: null, paidAt: null },
@@ -439,6 +443,27 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const me = request.auth!.userId;
       const order = await applyDue(app, db(), await mine(me, request.params.id));
       return ok(request, orderView(await rateDelivery(db(), "print", order, me, request.body), photoLinks(app, request)));
+    },
+  );
+
+  app.post(
+    "/orders/:id/design",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["pod"],
+        summary: "Approve the design the shop sent, or ask for changes",
+        description: "Approving lets the shop print it. Asking for changes makes the shop send a new picture.",
+        params: OrderParams,
+        body: DesignAnswerBody,
+        response: { 200: OrderOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const order = await applyDue(app, db(), await mine(request.auth!.userId, request.params.id));
+      const after = await answerDesign(app, db(), order, request.body, { actor: actorOf(request), ip: request.ip });
+      return ok(request, orderView(after, photoLinks(app, request)));
     },
   );
 

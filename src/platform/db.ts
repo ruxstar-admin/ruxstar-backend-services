@@ -1152,6 +1152,7 @@ export type NotificationType =
   | "business.suspended"
   | "business.restored"
   | "order.placed"
+  | "order.design"
   | "order.updated"
   | "payout.updated"
   | "team.invited"
@@ -1791,6 +1792,23 @@ export interface PodProblemDoc {
   resolution: { outcome: "refunded" | "partial" | "dismissed"; amount: number; note: string; by: ObjectId; at: Date } | null;
 }
 
+/**
+ * `wanted` waits for the shop's picture, `sent` for the customer, `changes` for a new picture. Not answered after three daily
+ * reminders and one more day, the order is cancelled (`expired`) and Ruxstar keeps the payment, as agreed at checkout.
+ */
+export interface DesignCheckDoc {
+  state: "wanted" | "sent" | "changes" | "approved" | "expired";
+  /** Every picture sent, the latest last. */
+  pictures: { id: ObjectId; key: string; at: Date }[];
+  /** What the customer asked to change last. */
+  changes: string | null;
+  sentAt: Date | null;
+  /** While `sent`: when the next reminder, or the cancelling, is due. */
+  nextAt: Date | null;
+  reminded: number;
+  answeredAt: Date | null;
+}
+
 export interface PodOrderDoc extends Stamped, OrderSending {
   _id: ObjectId;
   /** Readable, for example 1042. */
@@ -1872,6 +1890,8 @@ export interface PodOrderDoc extends Stamped, OrderSending {
   releasedAt?: Date | null;
   /** Ruxstar released the share before its hold was over. */
   earlyRelease?: { by: ObjectId; reason: string; at: Date } | null;
+  /** The customer asked to see the design before it is printed. Missing: print without asking. */
+  designCheck?: DesignCheckDoc;
   problem?: PodProblemDoc | null;
   /** When the problem was reported; top level so the console can page by it. */
   problemAt?: Date | null;
@@ -2108,9 +2128,10 @@ export interface LedgerEntryDoc {
    * Ruxstar partner's pay out of the shop's pending share at delivery. `courier` moves what a courier cost Ruxstar's wallet out of the
    * shop's pending share, and back when the booking is cancelled. `inst_share` moves an institution's share of Ruxstar's
    * commission on a student's purchase to the institution's pending balance, `inst_clawback` takes it back after a refund,
+   * `forfeit` gives Ruxstar the shop's pending share of an order the customer never answered about.
    * `inst_release` makes a closed month's shares withdrawable and `inst_payout` records Ruxstar paying the institution.
    */
-  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "courier" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
+  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "courier" | "forfeit" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
   accountId: string;
   bucket: "pending" | "withdrawable";
   signedPaise: number;

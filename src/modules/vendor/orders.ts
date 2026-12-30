@@ -20,6 +20,7 @@ import {
   ShopRefundBody,
   ShopStatusBody,
 } from "../pod/contracts.js";
+import { designFirst, sendDesign } from "../pod/design-check.js";
 import { applyDue, dueApplied, moveReadyDate, refundPart } from "../pod/order-rules.js";
 import { fileLink, filesGone, moveOrder, photoLinks, shopCanMove, shopOrderView, signingKey } from "../pod/orders.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
@@ -138,6 +139,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const { status, reason } = request.body;
       if (!shopCanMove(order.status, status, order.method)) throw new AppError("ORDER_STATE");
       riderHasIt(order, status);
+      designFirst(order, status);
       if (status === "rejected" && !reason?.trim()) {
         throw new AppError("VALIDATION_FAILED", "Tell the customer why.", [{ path: "body/reason", message: "Tell the customer why." }]);
       }
@@ -148,6 +150,27 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const by = { actor: actorOf(request), ip: request.ip };
       const moved = await offerWhenReady(app, database, await moveOrder(app, database, order, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), request.body.parcel);
       return ok(request, shopOrderView(moved, photoLinks(app, request)));
+    },
+  );
+
+  app.post(
+    "/orders/:id/design",
+    {
+      preHandler: [requireVendor, idempotent],
+      config: { rateLimit: { max: 60, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["vendor"],
+        summary: "Send the customer a picture of the design to approve",
+        description: "Send a JPEG, PNG or WebP up to 8 MB as the body, with its Content-Type. For an accepted order whose customer asked to see the design; it can be printed once they approve.",
+        params: OrderParams,
+        response: { 200: ShopOrderOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const order = await theirs(request.auth!.userId, request.params.id);
+      const sent = await sendDesign(app, db(), order, request.body, { actor: actorOf(request), ip: request.ip });
+      return ok(request, shopOrderView(sent, photoLinks(app, request)));
     },
   );
 

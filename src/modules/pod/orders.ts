@@ -543,6 +543,23 @@ export const riderReleaseLedger = (order: PodOrderDoc, riderId: ObjectId, pay: n
     at,
   );
 
+/** The customer never answered about the design: as agreed at checkout, all that is left of the payment is Ruxstar's. */
+export function forfeitLedger(order: PodOrderDoc, at: Date): LedgerEntryDoc[] {
+  const shop = shopShareLeft(order);
+  const ruxstar = ruxstarShare(order);
+  return entries(
+    `forfeit:${order._id.toHexString()}`,
+    "forfeit",
+    order,
+    [
+      [vendorAccount(order), "pending", -shop],
+      ["ruxstar", "pending", -ruxstar],
+      ["ruxstar", "withdrawable", shop + ruxstar],
+    ],
+    at,
+  );
+}
+
 /** Part of the shop's pending share goes back to the customer. */
 export const partialRefundLedger = (order: PodOrderDoc, refund: PodRefundDoc): LedgerEntryDoc[] =>
   entries(
@@ -569,7 +586,9 @@ const PICKUP_NEWS: typeof CUSTOMER_NEWS = {
   delivered: ["Collected", "You collected your order. Rate the shop, or report a problem within 48 hours if something's wrong."],
 };
 const newsFor = (order: PodOrderDoc) =>
-  order.method !== "pickup"
+  order.status === "accepted" && order.designCheck?.state === "wanted"
+    ? (["Order accepted", "The shop will send you a picture of the design to approve before printing."] as [string, string])
+    : order.method !== "pickup"
     ? CUSTOMER_NEWS[order.status]
     : order.status === "ready"
       ? (["Ready to collect", `Collect it from ${order.shopName}, ${order.address.line}, ${order.address.city}. Show order number #${order.orderNo}.`] as [string, string])
@@ -665,7 +684,7 @@ export async function moveOrder(
 
   const result = refunding ? await askForRefund(app, db, moved) : moved;
   if (to === "delivered" || to === "rejected" || to === "cancelled") {
-    await Promise.all(moved.files.map((f) => app.printFiles.expire(f.key)));
+    await Promise.all([...moved.files, ...(moved.designCheck?.pictures ?? [])].map((f) => app.printFiles.expire(f.key)));
   }
 
   const actor = by.actor.id ?? moved.customerId;
@@ -996,6 +1015,26 @@ export function courierView(o: { courier?: OrderCourier | null; shipment?: PodOr
   };
 }
 
+export const DESIGN_REMINDERS = 3;
+
+/** The design to approve, with its latest picture while pictures of the order are kept. */
+export function designView(doc: Pick<PodOrderDoc, "_id" | "designCheck" | "updatedAt" | "deliveredAt" | "status">, links: PhotoLinks) {
+  const check = doc.designCheck;
+  if (!check) return null;
+  const last = check.pictures.at(-1);
+  const ended = ["delivered", "cancelled", "rejected", "refunded"].includes(doc.status) ? (doc.deliveredAt ?? doc.updatedAt) : null;
+  const kept = !ended || Date.now() < ended.getTime() + FILES_KEPT_MS;
+  const id = last?.id.toHexString();
+  return {
+    state: check.state,
+    picture: id && kept ? { id, url: links(doc._id.toHexString(), id) } : null,
+    round: check.pictures.length,
+    changes: check.changes,
+    sentAt: iso(check.sentAt),
+    answerBy: check.state === "sent" && check.nextAt ? new Date(check.nextAt.getTime() + (DESIGN_REMINDERS - check.reminded) * DAY_MS).toISOString() : null,
+  };
+}
+
 const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   id: doc._id.toHexString(),
   orderNo: doc.orderNo,
@@ -1028,6 +1067,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   reportUntil: doc.status === "delivered" && doc.deliveredAt && !doc.problem ? new Date(doc.deliveredAt.getTime() + HOLD_MS).toISOString() : null,
   reviewUntil: iso(reviewUntil(doc)),
   problem: problemView(doc, links),
+  ...(doc.designCheck && { designCheck: designView(doc, links)! }),
   invoices: invoiceRefs(doc.invoices),
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),

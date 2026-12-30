@@ -14,6 +14,7 @@ import {
   FileLink,
   OrderFileParams,
   OrderParams,
+  PROBLEM_PHOTO_MAX_BYTES,
   ReadyDelayBody,
   ShopRefundBody,
   ShopStatusBody,
@@ -23,6 +24,7 @@ import {
   type TeamOrder,
 } from "../pod/contracts.js";
 import { notifyTeamMove } from "../notifications/notify.js";
+import { designFirst, sendDesign } from "../pod/design-check.js";
 import { applyDue, dueApplied, moveReadyDate, refundPart } from "../pod/order-rules.js";
 import { fileLink, filesGone, moveOrder, photoLinks, shopCanMove, shopOrderView, signingKey, type PhotoLinks } from "../pod/orders.js";
 import { AssignBody, DeliveryOptions } from "../delivery/contracts.js";
@@ -54,6 +56,7 @@ export function teamOrderView(doc: PodOrderDoc, links: PhotoLinks, place: WithId
 
 /** Orders to a shop, worked by its team. Everything the owner does to an order, each behind its own permission. */
 const orders: FastifyPluginAsyncTypebox = async (app) => {
+  app.addContentTypeParser(/^image\//, { parseAs: "buffer", bodyLimit: PROBLEM_PHOTO_MAX_BYTES }, (_request, body, done) => done(null, body));
   const db = () => requireDatabase(app.db);
 
   /** A paid order to a shop you work at, with your place there, if you have `permission`. */
@@ -127,6 +130,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const { doc, place } = await order(request, request.params.id, status === "rejected" ? "orders.reject" : "orders.move");
       if (!shopCanMove(doc.status, status, doc.method)) throw new AppError("ORDER_STATE");
       riderHasIt(doc, status);
+      designFirst(doc, status);
       if (status === "rejected" && !reason?.trim()) {
         throw new AppError("VALIDATION_FAILED", "Tell the customer why.", [{ path: "body/reason", message: "Tell the customer why." }]);
       }
@@ -134,6 +138,27 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const moved = await offerWhenReady(app, db(), await moveOrder(app, db(), doc, status, { kind: "vendor", ...by }, { reason: reason?.trim() ?? null }), request.body.parcel);
       await notifyTeamMove(db(), app.log, { owner: moved.vendorId, member: request.auth!.userId, orderId: moved._id, orderNo: moved.orderNo, status });
       return ok(request, teamOrderView(moved, photoLinks(app, request), place));
+    },
+  );
+
+  app.post(
+    "/orders/:id/design",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: { rateLimit: { max: 60, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["employment"],
+        summary: "Send the customer a picture of the design to approve",
+        description: "Needs \"Accept and move orders\". Send a JPEG, PNG or WebP up to 8 MB as the body, with its Content-Type. For an accepted order whose customer asked to see the design; it can be printed once they approve.",
+        params: OrderParams,
+        response: { 200: TeamOrderOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { doc, place } = await order(request, request.params.id, "orders.move");
+      const sent = await sendDesign(app, db(), doc, request.body, { actor: actorOf(request), ip: request.ip });
+      return ok(request, teamOrderView(sent, photoLinks(app, request), place));
     },
   );
 
