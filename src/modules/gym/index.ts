@@ -38,9 +38,10 @@ import {
   PassOne,
   PayBody,
   RulesOne,
+  TrainerBody,
 } from "./contracts.js";
 import gymDesk from "./desk.js";
-import { cancelGym, freezeMembership, freshGym, joinGym, refusalOf, syncGymPayment, unfreezeMembership } from "./orders.js";
+import { cancelGym, freezeMembership, freshGym, joinGym, refusalOf, setTrainer, syncGymPayment, unfreezeMembership } from "./orders.js";
 import { FACILITIES, gymSettings, PASS_SECONDS, passCode, planOf } from "./rules.js";
 import { checkinView, gymCard, gymDetail, gymReviewable, membershipViews, stateOf } from "./views.js";
 import { assertNotPending } from "../payments/track.js";
@@ -285,6 +286,28 @@ const gym: FastifyPluginAsyncTypebox = async (app) => {
         reason: request.body.reason?.trim() || (m.status === "confirmed" ? "You cancelled it." : "You cancelled before paying."),
       });
       return ok(request, await one(done));
+    },
+  );
+
+  app.post(
+    "/orders/:id/trainer",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags,
+        summary: "Pick, change or drop your trainer and training times",
+        description: "Until the membership ends. The gym is told, and can change it too.",
+        params: IdParams,
+        body: TrainerBody,
+        response: { 200: MembershipOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const m = await mine(request.auth!.userId, request.params.id);
+      const doc = await db().gyms.findOne({ _id: m.gymId });
+      if (!doc) throw new AppError("NOT_FOUND", "Gym not found.");
+      return ok(request, await one(await setTrainer(app, db(), doc, m, request.body.trainer, { kind: "customer", actor: actorOf(request) })));
     },
   );
 

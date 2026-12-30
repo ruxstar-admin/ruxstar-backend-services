@@ -6,7 +6,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { Booking, DeskBooking, PlaceCard, ServiceView, StaffView, VendorPlace } from "./contracts.js";
 import { cancellable } from "./orders.js";
-import { categoriesOf, keptOf, refundPercent, refundText, WORDS, type ApptSettings } from "./rules.js";
+import { categoriesOf, changeOf, changeText, keptOf, refundPercent, refundText, WORDS, type ApptSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
@@ -30,6 +30,7 @@ export const staffView = (p: WithId<ApptStaffDoc>): StaffView => ({
   title: p.title,
   about: p.about,
   hours: p.hours,
+  seats: p.seats ?? 1,
   status: liveOrPaused(p.status),
 });
 
@@ -108,6 +109,8 @@ export async function vendorPlaceView(db: Database, place: WithId<ApptPlaceDoc>,
     staffList: staff.map(staffView),
     refunds,
     refundRule: refundText(refunds, place.module),
+    changeHours: place.changeHours ?? null,
+    changeRule: changeText(place.changeHours),
     platformFee: settings.platformFee,
     status: place.status,
     canBook: false,
@@ -188,6 +191,7 @@ function bookingFields(b: ApptBookingDoc, place: Place | undefined, staff: Pick<
     reason: b.reason,
     payBy: b.status === "awaiting_payment" ? iso(b.holdUntil) : null,
     paymentPending: b.status === "awaiting_payment" && paymentPending(b.payment),
+    movedFrom: iso(b.moved?.from),
     createdAt: b.createdAt.toISOString(),
   };
 }
@@ -211,8 +215,10 @@ export async function bookingViews(db: Database, bookings: ApptBookingDoc[]): Pr
   return bookings.map((b) => {
     const open = cancellable(b, "customer", now);
     const percent = refundPercent(b.refundRule, b.startAt, now);
+    const change = changeOf(b, now);
     return {
       ...bookingFields(b, ctx.place(b), ctx.staff(b)),
+      change: { ...change, until: iso(change.until) },
       canCancel: b.status === "awaiting_payment" || open,
       refundIfCancelled: open ? { percent, amount: Math.round((b.price.total * percent) / 100) } : null,
       invoices: invoiceRefs(b.invoices),

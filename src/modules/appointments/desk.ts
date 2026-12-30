@@ -147,7 +147,7 @@ export function apptDesk(module: ApptModule): FastifyPluginAsyncTypebox {
             })
             .sort({ startAt: 1 })
             .toArray(),
-          db().apptSlots.find({ placeId: place._id, status: "blocked", startAt: { $gte: from, $lt: to } }).toArray(),
+          db().apptSlots.find({ placeId: place._id, status: "blocked", seat: { $exists: false }, startAt: { $gte: from, $lt: to } }).toArray(),
         ]);
         const people = await db()
           .users.find({ _id: { $in: [...bookings.map((b) => b.customerId), ...blocks.flatMap((d) => (d.by ? [d.by] : []))] } }, { projection: { phone: 1, name: 1 } })
@@ -170,6 +170,7 @@ export function apptDesk(module: ApptModule): FastifyPluginAsyncTypebox {
               name: p.name,
               title: p.title,
               status: p.status === "live" ? ("live" as const) : ("paused" as const),
+              seats: p.seats ?? 1,
               window: window
                 ? { open: clockFor(window.open), close: clockFor(window.close), startAt: momentOf(date, window.open).toISOString(), endAt: momentOf(date, window.close).toISOString() }
                 : null,
@@ -186,6 +187,7 @@ export function apptDesk(module: ApptModule): FastifyPluginAsyncTypebox {
                   startAt: b.startAt.toISOString(),
                   endAt: b.endAt.toISOString(),
                   heldUntil: b.heldUntil.toISOString(),
+                  seat: (b.seat ?? 0) + 1,
                   payBy: b.status === "awaiting_payment" && b.holdUntil ? b.holdUntil.toISOString() : null,
                   patient: b.patient ? { name: b.patient.name, age: b.patient.age, gender: b.patient.gender } : null,
                 })),

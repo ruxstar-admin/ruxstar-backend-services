@@ -57,6 +57,9 @@ const Refunds = Strict(
   { description: "When customers get money back for cancelling" },
 );
 
+const ChangeHours = Nullable(Type.Union([Type.Literal(12), Type.Literal(24)]), { description: "Customers can change the time once, up to this many hours before. Null: never" });
+const Seats = Type.Integer({ minimum: 1, maximum: 20, description: "Customers at the same time, such as chairs or cabins" });
+
 export const Hours = Strict({ day: Weekday, open: Clock, close: Clock });
 export const IdParams = Strict({ id: ObjectIdString });
 export const PhotoParams = Strict({ id: ObjectIdString, photoId: Type.String({ maxLength: 60 }) });
@@ -86,6 +89,7 @@ export const StaffView = Strict({
   title: Nullable(Type.String()),
   about: Nullable(Type.String()),
   hours: Type.Array(Hours, { description: "When they work; only the part inside the place's hours can be booked" }),
+  seats: Type.Optional(Seats),
   status: LiveOrPaused,
 });
 export type StaffView = Static<typeof StaffView>;
@@ -133,6 +137,8 @@ export const PlaceDetail = Strict({
   staffList: Type.Array(StaffView, { description: "Bookable and paused staff, in the place's order" }),
   refunds: Strict({ fullHours: Type.Integer(), halfHours: Type.Integer(), halfPercent: Type.Integer() }),
   refundRule: Type.String({ description: "The refund rule in one sentence, for above the Pay button" }),
+  changeHours: Type.Optional(ChangeHours),
+  changeRule: Type.Optional(Nullable(Type.String(), { description: "The rule for changing the time, in one sentence" })),
   platformFee: Paise,
   status: PlaceStatus,
   canBook: Type.Boolean(),
@@ -208,6 +214,8 @@ export const OffersOne = Envelope(
     checked: Nullable(Strict({ code: Type.String(), discount: Paise, problem: Nullable(Type.String()) }), { description: "With `code`" }),
   }),
 );
+export const MoveBody = Strict({ startAt: DateTime });
+export const MoveTimesQuery = Strict({ date: Type.Optional(Day) });
 export const PayBody = Strict({ returnTo: ReturnTo });
 export const CancelBody = Strict({ reason: Type.Optional(Type.String({ minLength: 2, maxLength: 300 })) });
 export const OwnerCancelBody = Strict({ reason: Reason });
@@ -250,10 +258,17 @@ const bookingFields = {
   reason: Nullable(Type.String()),
   payBy: Nullable(DateTime, { description: "Unpaid, the time goes back after this" }),
   paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
+  movedFrom: Type.Optional(Nullable(DateTime, { description: "The customer changed the time; when it was before" })),
   createdAt: DateTime,
 };
 export const Booking = Strict({
   ...bookingFields,
+  change: Type.Optional(
+    Strict(
+      { allowed: Type.Boolean(), until: Nullable(DateTime, { description: "The last moment to change it" }), used: Type.Boolean(), note: Type.String({ description: "Whether they can, or why not" }) },
+      { description: "The customer's one change of time" },
+    ),
+  ),
   canCancel: Type.Boolean({ description: "It hasn't started, or it is unpaid" }),
   refundIfCancelled: Nullable(Money, { description: "What cancelling it now gives back" }),
   invoices: InvoiceRefs,
@@ -279,6 +294,7 @@ export const CreatePlaceBody = Strict({
   hours: Type.Array(Hours, { maxItems: 7, description: "One entry per open weekday; leave a day out to close it" }),
   bufferMinutes: Type.Optional(Type.Integer({ minimum: 0, maximum: 120, multipleOf: 15, description: "Kept free after each appointment. Up to the rules' `maxBufferMinutes`" })),
   refunds: Type.Optional(Refunds),
+  changeHours: Type.Optional(ChangeHours),
   audience: Type.Optional(Nullable(Audience)),
   registration: Type.Optional(Nullable(Type.String({ minLength: 3, maxLength: 60, description: "Clinics only" }))),
 });
@@ -300,6 +316,7 @@ export const StaffBody = Strict({
   title: Type.Optional(Nullable(Type.String({ maxLength: 80, description: "A role, or a doctor's qualifications and speciality" }))),
   about: Type.Optional(Nullable(Type.String({ maxLength: 500 }))),
   hours: Type.Array(Hours, { maxItems: 7, description: "When they work; leave a day out for a day off" }),
+  seats: Type.Optional(Seats),
   status: Type.Optional(LiveOrPaused),
 });
 export const UpdateStaffBody = Type.Partial(StaffBody, { additionalProperties: false, minProperties: 1 });
@@ -341,6 +358,7 @@ const BoardBooking = Strict({
   endAt: DateTime,
   heldUntil: Type.String({ format: "date-time", description: "The staff member is free again: the end and the place's gap" }),
   payBy: Nullable(DateTime, { description: "Unpaid, the time goes back after this" }),
+  seat: Type.Optional(Type.Integer({ description: "Which of the person's places it has, from 1" })),
   patient: Nullable(Strict({ name: Type.String(), age: Type.Integer(), gender: Gender })),
 });
 export const BoardQuery = Strict({ date: Type.Optional(Day) });
@@ -354,6 +372,7 @@ export const Board = Envelope(
         name: Type.String(),
         title: Nullable(Type.String()),
         status: LiveOrPaused,
+        seats: Type.Optional(Seats),
         window: Nullable(Strict({ open: Type.String(), close: Type.String(), startAt: DateTime, endAt: DateTime }), { description: "Null on their day off" }),
         bookings: Type.Array(BoardBooking, { description: "Paid ones, and unpaid ones someone is paying for now" }),
         blocks: Type.Array(Strict({ startAt: DateTime, endAt: DateTime, note: Nullable(Type.String()), by: Nullable(Type.String()) })),

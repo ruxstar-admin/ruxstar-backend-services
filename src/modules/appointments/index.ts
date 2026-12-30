@@ -29,6 +29,8 @@ import {
   OffersBody,
   OffersOne,
   PayBody,
+  MoveBody,
+  MoveTimesQuery,
   PlacedBooking,
   PlaceList,
   PlaceOne,
@@ -39,9 +41,9 @@ import {
   type PlaceDetail,
 } from "./contracts.js";
 import { apptDesk } from "./desk.js";
-import { ableStaff, cancelAppt, freshAppts, pickServices, placeBooking, syncApptPayment } from "./orders.js";
-import { apptSettings, CATEGORIES, refundRuleOf, refundText, WORDS } from "./rules.js";
-import { clearAt, clockFor, minuteOf, standing, startsIn, windowOf } from "./times.js";
+import { moveBooking, ableStaff, cancelAppt, freshAppts, pickServices, placeBooking, syncApptPayment } from "./orders.js";
+import { changeText, apptSettings, CATEGORIES, refundRuleOf, refundText, WORDS } from "./rules.js";
+import { clearAt, clockFor, minuteOf, seatsOf, standing, takenBySeat, startsIn, windowOf } from "./times.js";
 import { apptReviewable, bookingViews, catalogOf, photoView, placeCard, placeCards, serviceView, staffView } from "./views.js";
 import { assertNotPending } from "../payments/track.js";
 
@@ -269,6 +271,80 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
     );
 
     app.get(
+      "/orders/:id/times",
+      {
+        preHandler: requireAuth,
+        schema: {
+          tags,
+          summary: "Start times an appointment can move to on a day, with the same person and services",
+          description: "Its own time counts as free. Today in India when `date` is left out. See the appointment's `change` for whether it can move.",
+          params: IdParams,
+          querystring: MoveTimesQuery,
+          response: { 200: Times, ...Errors },
+          security,
+        },
+      },
+      async (request) => {
+        const booking = await mine(request.auth!.userId, request.params.id);
+        const place = await bookable(booking.placeId.toHexString());
+        const person = await db().apptStaff.findOne({ _id: booking.staffId, status: "live" });
+        const settings = await apptSettings(db(), module);
+        const now = new Date();
+        const date = request.query.date ?? dayOf(now);
+        const window = person && windowOf(place.hours, person.hours, date);
+        const dayStart = atTime(date, "00:00");
+        const taken = await db()
+          .apptSlots.find({ staffId: booking.staffId, bookingId: { $ne: booking._id }, startAt: { $gte: dayStart, $lt: new Date(atTime(addDays(date, 1), "00:00").getTime() + 2 * 60 * 60_000) } })
+          .toArray();
+        const busy = person ? takenBySeat(taken.filter((t) => standing(t, now)), seatsOf(person)) : [];
+        const earliest = now.getTime() + settings.leadMinutes * 60_000;
+        const starts = window ? startsIn(date, window, booking.minutes).filter((s) => s.getTime() >= earliest && s.getTime() !== booking.startAt.getTime()) : [];
+        return ok(request, {
+          date,
+          minutes: booking.minutes,
+          items: booking.price.items,
+          open: Boolean(window),
+          bookable: dayStart.getTime() <= now.getTime() + settings.bookAheadDays * DAY_MS && date >= dayOf(now),
+          staff: person ? [{ id: person._id.toHexString(), name: person.name, title: person.title }] : [],
+          times: starts.map((startAt) => {
+            const endAt = new Date(startAt.getTime() + booking.minutes * 60_000);
+            const free = busy.some((seat) => clearAt(seat, startAt, booking.minutes + place.bufferMinutes));
+            return {
+              startAt: startAt.toISOString(),
+              endAt: endAt.toISOString(),
+              start: clockFor(minuteOf(date, startAt)),
+              end: clockFor(minuteOf(date, endAt)),
+              free,
+              staffIds: free ? [booking.staffId.toHexString()] : [],
+            };
+          }),
+        });
+      },
+    );
+
+    app.post(
+      "/orders/:id/move",
+      {
+        preHandler: [requireAuth, idempotent],
+        config: { rateLimit: { max: 30, timeWindow: 60 * 60_000 } },
+        schema: {
+          tags,
+          summary: "Change a paid appointment's time, once",
+          description: "Same person, services and price, by the rule it was booked under (see `change`). A time someone else has is a CONFLICT and changes nothing.",
+          params: IdParams,
+          body: MoveBody,
+          response: { 200: BookingOne, ...Errors },
+          security,
+        },
+      },
+      async (request) => {
+        const booking = await mine(request.auth!.userId, request.params.id);
+        const place = await bookable(booking.placeId.toHexString());
+        return ok(request, await one(await moveBooking(app, db(), place, booking, request.body.startAt)));
+      },
+    );
+
+    app.get(
       "/:id/times",
       {
         preHandler: signedInIfPossible,
@@ -300,7 +376,7 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
         }
         const dayStart = atTime(date, "00:00");
         const taken = await db()
-          .apptSlots.find({ staffId: { $in: able.map((p) => p._id) }, startAt: { $gte: dayStart, $lt: new Date(atTime(addDays(date, 1), "00:00").getTime() + 2 * 60 * 60_000) } }, { projection: { staffId: 1, startAt: 1, status: 1, holdUntil: 1 } })
+          .apptSlots.find({ staffId: { $in: able.map((p) => p._id) }, startAt: { $gte: dayStart, $lt: new Date(atTime(addDays(date, 1), "00:00").getTime() + 2 * 60 * 60_000) } }, { projection: { staffId: 1, startAt: 1, seat: 1, status: 1, holdUntil: 1 } })
           .toArray();
         const earliest = now.getTime() + settings.leadMinutes * 60_000;
         const span = minutes + place.bufferMinutes;
@@ -308,11 +384,11 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
         for (const person of able) {
           const window = windowOf(place.hours, person.hours, date);
           if (!window) continue;
-          const busy = new Set(taken.filter((t) => t.staffId.equals(person._id) && standing(t, now)).map((t) => t.startAt.getTime()));
+          const busy = takenBySeat(taken.filter((t) => t.staffId.equals(person._id) && standing(t, now)), seatsOf(person));
           for (const startAt of startsIn(date, window, minutes)) {
             if (startAt.getTime() < earliest) continue;
             const slot = byStart.get(startAt.getTime()) ?? { startAt, free: [] };
-            if (clearAt(busy, startAt, span)) slot.free.push(person._id.toHexString());
+            if (busy.some((seat) => clearAt(seat, startAt, span))) slot.free.push(person._id.toHexString());
             byStart.set(startAt.getTime(), slot);
           }
         }
@@ -449,6 +525,8 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
           staffList: staff.map(staffView),
           refunds: rule,
           refundRule: refundText(rule, module),
+          changeHours: place.changeHours ?? null,
+          changeRule: changeText(place.changeHours),
           platformFee: settings.platformFee,
           status: place.status,
           canBook: whyNot === null,

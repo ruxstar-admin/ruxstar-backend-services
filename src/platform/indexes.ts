@@ -453,7 +453,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.apptPlaces.createIndex({ module: 1, status: 1, createdAt: -1, _id: -1 }),
     db.apptServices.createIndex({ placeId: 1, order: 1 }),
     db.apptStaff.createIndex({ placeId: 1, order: 1 }),
-    db.apptSlots.createIndex({ staffId: 1, startAt: 1 }, { unique: true }),
+    // The new index first: at no moment can two appointments take the same seat.
+    db.apptSlots.createIndex({ staffId: 1, startAt: 1, seat: 1 }, { unique: true }).then(() => db.apptSlots.dropIndex("staffId_1_startAt_1").catch(() => undefined)),
     db.apptSlots.createIndex({ placeId: 1, startAt: 1 }),
     db.apptSlots.createIndex({ bookingId: 1 }, { partialFilterExpression: { bookingId: { $type: "objectId" } } }),
     db.apptBookings.createIndex({ orderNo: 1 }, { unique: true }),

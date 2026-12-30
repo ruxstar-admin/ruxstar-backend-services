@@ -25,8 +25,9 @@ import {
   MembersQuery,
   OwnerCancelBody,
   ScanBody,
+  TrainerBody,
 } from "./contracts.js";
-import { cancelGym, cancellable, checkIn, freshGym, outcome, type By, type CheckinOutcome } from "./orders.js";
+import { cancelGym, cancellable, checkIn, freshGym, outcome, setTrainer, type By, type CheckinOutcome } from "./orders.js";
 import { readPass } from "./rules.js";
 import { checkinView, deskMembershipViews } from "./views.js";
 
@@ -240,6 +241,26 @@ const gymDesk: FastifyPluginAsyncTypebox = async (app) => {
       const day = request.query.date ?? dayOf(new Date());
       const { items, nextCursor } = await findPage(db().gymCheckins, { filter: { gymId: gym._id, day }, sortField: "at", cursor: request.query.cursor, limit: request.query.limit });
       return page(request, items.map(checkinView), nextCursor);
+    },
+  );
+
+  app.post(
+    "/orders/:id/trainer",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags,
+        summary: "Assign or change a member's trainer and training times",
+        description: "The member is told. Team members need gym.checkin.",
+        params: IdParams,
+        body: TrainerBody,
+        response: { 200: DeskMembershipOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { m, gym } = await membershipAccess(request, request.params.id, "gym.checkin");
+      return ok(request, await one(await setTrainer(app, db(), gym, m, request.body.trainer, { ...byOf(request), kind: "vendor" })));
     },
   );
 

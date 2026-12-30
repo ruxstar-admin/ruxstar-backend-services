@@ -1,4 +1,4 @@
-import type { ApptHours, ApptSlotDoc } from "../../platform/db.js";
+import type { ApptHours, ApptSlotDoc, ApptStaffDoc } from "../../platform/db.js";
 import { atTime, weekdayOf } from "../coaching/rules.js";
 import { clockOf, minutesOf } from "../turf/slots.js";
 import { STEP_MINUTES } from "./rules.js";
@@ -45,6 +45,13 @@ export function startsIn(day: string, window: Window, minutes: number): Date[] {
 
 /** Whether a time document stands: a hold whose time is up counts as free. */
 export const standing = (doc: Pick<ApptSlotDoc, "status" | "holdUntil">, now: Date) => doc.status !== "held" || !doc.holdUntil || doc.holdUntil > now;
+
+/** How many customers someone can see at once. */
+export const seatsOf = (staff: Pick<ApptStaffDoc, "seats">) => staff.seats ?? 1;
+
+/** The taken quarter hours of each of someone's seats. */
+export const takenBySeat = (docs: Pick<ApptSlotDoc, "startAt" | "seat">[], seats: number) =>
+  Array.from({ length: seats }, (_, seat) => new Set(docs.filter((d) => (d.seat ?? 0) === seat).map((d) => d.startAt.getTime())));
 
 /** Whether `span` minutes from `startAt` are clear of the taken quarter hours. */
 export const clearAt = (taken: Set<number>, startAt: Date, span: number) => ticksOf(startAt, span).every((t) => !taken.has(t.getTime()));

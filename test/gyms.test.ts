@@ -556,6 +556,46 @@ describe("gyms", () => {
     expect((await scan(owner.token, gymId, pass(walkIn.id))).json().data.result).toBe("cancelled");
   });
 
+  it("lets a member pick a trainer with training times, and the gym assign or change it", async () => {
+    const owner = await vendor();
+    const { bizId, gymId } = await setup(owner, { extra: { trainers: [{ name: "Vikram" }, { name: "Anu" }] } });
+    const [vikram, anu] = (await anon(`/gym/${gymId}`)).json().data.trainers as { id: string }[];
+    const customer = await person();
+    const weekly = { trainerId: vikram!.id, every: "week", days: [3, 1], time: "07:00" };
+    const refused = async (trainer: object, path: string) => {
+      const res = await join(customer, gymId, { plan: "month_1", trainer });
+      expect(res.json().error.details[0].path).toBe(path);
+    };
+    await refused({ ...weekly, trainerId: "nobody" }, "body/trainer/trainerId");
+    await refused({ ...weekly, days: [] }, "body/trainer/days");
+    await refused({ ...weekly, every: "month", days: [0] }, "body/trainer/days");
+    await refused({ ...weekly, time: "04:30" }, "body/trainer/time");
+
+    const m = await joinPaid(customer, gymId, { plan: "month_1", trainer: weekly });
+    const mine = async () => (await call("GET", `/gym/orders/${m.id}`, customer.token)).json().data;
+    expect(await mine()).toMatchObject({ canSetTrainer: true, trainer: { name: "Vikram", when: "Mon, Wed at 7:00 am", by: "customer" } });
+    expect(await stack.db.notifications.countDocuments({ userId: owner.userId, body: /Trainer: Vikram, Mon, Wed at 7:00 am/ })).toBe(1);
+
+    const changed = await call("POST", `/gym/orders/${m.id}/trainer`, customer.token, { trainer: { trainerId: anu!.id, every: "day", days: [], time: "18:30" } });
+    expect(changed.json().data.trainer).toMatchObject({ name: "Anu", when: "Every day at 6:30 pm" });
+    expect(await stack.db.notifications.countDocuments({ userId: owner.userId, title: /trainer picked/ })).toBe(1);
+
+    const viewer = await teamMember(owner, bizId, ["gym.members"]);
+    const desk = { trainer: { trainerId: vikram!.id, every: "month", days: [5], time: "09:00" } };
+    expect((await call("POST", `/gym/desk/orders/${m.id}/trainer`, viewer.token, desk)).statusCode).toBe(403);
+    expect((await call("POST", `/gym/desk/orders/${m.id}/trainer`, owner.token, desk)).json().data.trainer).toMatchObject({ when: "The 5th of each month at 9:00 am", by: "gym" });
+    expect(await stack.db.notifications.countDocuments({ userId: customer.userId, title: /Your trainer at/ })).toBe(1);
+    expect(await stack.db.auditLogs.countDocuments({ action: "gym.trainer" })).toBe(1);
+
+    // Another member can't touch it, and a trainer who leaves stays named on it.
+    expect((await call("POST", `/gym/orders/${m.id}/trainer`, (await person()).token, { trainer: null })).statusCode).toBe(404);
+    expect((await call("PATCH", `/vendor/gym/gyms/${gymId}`, owner.token, { trainers: [{ name: "Anu" }] })).statusCode).toBe(200);
+    expect((await mine()).trainer.name).toBe("Vikram");
+    expect((await call("POST", `/gym/orders/${m.id}/trainer`, customer.token, { trainer: null })).json().data.trainer).toBeNull();
+    await move(m.id, -60);
+    expect((await call("POST", `/gym/orders/${m.id}/trainer`, customer.token, { trainer: { trainerId: anu!.id, every: "day", days: [], time: "18:30" } })).statusCode).toBe(409);
+  });
+
   it("releases the gym's share on the start date and lists it on the statement", async () => {
     const owner = await vendor();
     const { gymId } = await setup(owner);

@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, atTime, dayOf } from "../src/modules/coaching/rules.js";
-import { refundPercent, refundText } from "../src/modules/appointments/rules.js";
+import { changeOf, refundPercent, refundText } from "../src/modules/appointments/rules.js";
 import { runsOf, startsIn as startTimes, windowOf } from "../src/modules/appointments/times.js";
 import type { ApptModule } from "../src/platform/db.js";
 import { stamp } from "../src/platform/db.js";
@@ -332,6 +332,85 @@ describe("salons and clinics", () => {
     const anyone = await Promise.all(customers.map((c) => book(c, "salon", placeId, { serviceIds: [services[0]!.id], startAt: at(3, "17:00") })));
     expect(anyone.map((r) => r.statusCode).sort()).toEqual([201, 201, 409, 409, 409, 409]);
     expect(await stack.db.apptBookings.countDocuments({})).toBe(3);
+  });
+
+  it("sees as many customers at once as the person has seats, and blocks or takes away seats safely", async () => {
+    const owner = await vendor();
+    const { placeId, services, staff } = await setup(owner);
+    const meena = staff[0]!.id;
+    const ids = [services[0]!.id];
+    const seats = (n: number) => call("PATCH", `/vendor/salon/staff/${meena}`, owner.token, { seats: n });
+    expect((await call("POST", "/salon/desk/time/block", owner.token, { staffId: meena, startAt: at(3, "08:00"), endAt: at(3, "08:30") })).json().data.done).toBe(2);
+    expect((await seats(4)).json().data.staffList[0].seats).toBe(4);
+    // Time blocked before the change stays blocked for every seat.
+    expect((await timeAt("salon", placeId, ids, day(3), "08:00")).free).toBe(false);
+
+    const customers = await Promise.all([1, 2, 3, 4, 5, 6].map(() => person()));
+    const all = await Promise.all(customers.map((c) => book(c, "salon", placeId, { serviceIds: ids, startAt: at(3, "10:00") })));
+    expect(all.map((r) => r.statusCode).sort()).toEqual([201, 201, 201, 201, 409, 409]);
+    expect((await timeAt("salon", placeId, ids, day(3), "10:15")).free).toBe(false);
+    expect((await timeAt("salon", placeId, ids, day(3), "10:30")).free).toBe(true);
+    const board = (await call("GET", `/salon/desk/places/${placeId}/board?date=${day(3)}`, owner.token)).json().data;
+    expect(board.staff[0].seats).toBe(4);
+    expect(board.staff[0].bookings.map((b: { seat: number }) => b.seat).sort()).toEqual([1, 2, 3, 4]);
+    expect(board.totals.blockedMinutes).toBe(30);
+
+    expect((await call("POST", "/salon/desk/time/block", owner.token, { staffId: meena, startAt: at(3, "10:00"), endAt: at(3, "11:00") })).json().error.code).toBe("CONFLICT");
+    expect((await seats(2)).json().error.message).toContain("more than 2 customers booked");
+    expect((await stack.db.apptStaff.findOne({}))!.seats).toBe(4);
+    expect((await call("POST", "/salon/desk/time/unblock", owner.token, { staffId: meena, startAt: at(3, "08:00"), endAt: at(3, "08:30") })).json().data.done).toBe(2);
+    expect(await stack.db.apptSlots.countDocuments({ status: "blocked" })).toBe(0);
+  });
+
+  it("lets a customer change the time once, up to the place's cutoff, without moving money", async () => {
+    const owner = await vendor();
+    const { placeId, services } = await setup(owner);
+    const customer = await person();
+    const ids = [services[0]!.id];
+    const move = (id: string, startAt: string) => call("POST", `/salon/orders/${id}/move`, customer.token, { startAt });
+    const view = async (id: string) => (await call("GET", `/salon/orders/${id}`, customer.token)).json().data;
+
+    const off = await bookPaid(customer, "salon", placeId, { serviceIds: ids, startAt: at(4, "07:00") });
+    expect((await view(off.id)).change).toMatchObject({ allowed: false, note: "This salon doesn't allow time changes." });
+    expect((await move(off.id, at(4, "09:00"))).statusCode).toBe(409);
+
+    expect((await call("PATCH", `/vendor/salon/places/${placeId}`, owner.token, { changeHours: 12 })).json().data).toMatchObject({ changeHours: 12, changeRule: "You can change the time once, up to 12 hours before the appointment." });
+    // The rule is the one it was booked under.
+    expect((await view(off.id)).change.allowed).toBe(false);
+    const mine = await bookPaid(customer, "salon", placeId, { serviceIds: ids, startAt: at(3, "10:00") });
+    await bookPaid(await person(), "salon", placeId, { serviceIds: ids, startAt: at(3, "12:00") });
+    const ledger = await stack.db.ledgerEntries.countDocuments({});
+
+    const taken = await move(mine.id, at(3, "11:45"));
+    expect(taken.json().error).toMatchObject({ code: "CONFLICT" });
+    expect(await view(mine.id)).toMatchObject({ startAt: at(3, "10:00"), change: { allowed: true, used: false } });
+    const open = (await call("GET", `/salon/orders/${mine.id}/times?date=${day(3)}`, customer.token)).json().data;
+    const at1 = (start: string) => open.times.find((t: { start: string }) => t.start === start);
+    // Its own time doesn't stand in its way.
+    expect(at1("10:15").free).toBe(true);
+    expect(at1("10:00")).toBeUndefined();
+    expect(at1("11:45").free).toBe(false);
+
+    const both = await Promise.all([move(mine.id, at(3, "10:15")), move(mine.id, at(3, "15:00"))]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    const after = await view(mine.id);
+    expect(after).toMatchObject({ status: "confirmed", movedFrom: at(3, "10:00"), change: { allowed: false, used: true }, price: { total: 50_500 } });
+    expect((await stack.db.apptSlots.find({ bookingId: new ObjectId(mine.id) }).sort({ startAt: 1 }).toArray()).map((s) => s.startAt.toISOString())[0]).toBe(after.startAt);
+    expect(await stack.db.apptSlots.countDocuments({ bookingId: new ObjectId(mine.id), status: "booked" })).toBe(2);
+    expect((await stack.db.apptBookings.findOne({ _id: new ObjectId(mine.id) }))!.releaseAt!.toISOString()).toBe(after.endAt);
+    expect((await move(mine.id, at(5, "10:00"))).json().error.message).toBe("You've used your one time change.");
+    expect(await stack.db.ledgerEntries.countDocuments({})).toBe(ledger);
+    expect((await notesFor(owner.userId)).at(-1)!.title).toContain("time changed");
+
+    const late = await bookPaid(customer, "salon", placeId, { serviceIds: ids, startAt: at(4, "18:00") });
+    await startsIn(late.id, 12 * HOUR - MINUTE);
+    expect((await move(late.id, at(5, "10:00"))).json().error.message).toBe("Changes closed 12 hours before the appointment.");
+    const base = { module: "salon" as const, status: "confirmed" as const, startAt: new Date(24 * HOUR) };
+    for (const hours of [12, 24] as const) {
+      const cutoff = 24 * HOUR - hours * HOUR;
+      expect(changeOf({ ...base, changeHours: hours }, new Date(cutoff)).allowed).toBe(true);
+      expect(changeOf({ ...base, changeHours: hours }, new Date(cutoff + MINUTE)).allowed).toBe(false);
+    }
   });
 
   it("gives held time back once the hold runs out, on the next booking or the sweep", async () => {

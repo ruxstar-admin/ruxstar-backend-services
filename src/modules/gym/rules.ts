@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { ObjectId, type ClientSession } from "mongodb";
-import type { Database, GymFacility, GymMembershipDoc, GymPlan, GymPlanKind, GymRules, LedgerEntryDoc } from "../../platform/db.js";
+import type { Database, GymTrainerPick, GymFacility, GymMembershipDoc, GymPlan, GymPlanKind, GymRules, LedgerEntryDoc } from "../../platform/db.js";
 import { commissionOf, withCommission } from "../../platform/ledger.js";
 import { addDays, atTime, DAY_MS } from "../coaching/rules.js";
 
@@ -203,4 +203,17 @@ export function gymLedger(
   // A refund comes out of the plan before the platform fee: only a full refund gives the fee back.
   const feeBack = Math.max(0, (m.cancellation?.refund ?? 0) - (m.price.total - m.price.platformFee));
   return withCommission(entries, commissionOf(keptOf(m).ruxstar, m.price.platformFee - feeBack));
+}
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+
+/** "Every day at 7:00 am", "Mon, Wed at 7:00 am" or "The 5th of each month at 7:00 am". */
+export function trainingText(t: Pick<GymTrainerPick, "every" | "days" | "time">): string {
+  const [h, min] = t.time.split(":").map(Number) as [number, number];
+  const clock = `${h % 12 || 12}:${String(min).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+  if (t.every === "day") return `Every day at ${clock}`;
+  if (t.every === "month") return `The ${ordinal(t.days[0]!)} of each month at ${clock}`;
+  // The week starts on Monday.
+  return `${[...t.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAY_NAMES[d]).join(", ")} at ${clock}`;
 }

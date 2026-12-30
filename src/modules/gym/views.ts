@@ -7,7 +7,7 @@ import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { DeskMembership, GymCard, GymDetail, Membership, PlanView, VendorGym } from "./contracts.js";
 import { canFreeze, cancellable, freezeLeft, refundOf } from "./orders.js";
-import { facilitiesOf, isMonthly, keptOf, monthsOf, PLAN_KINDS, PLAN_LABELS, type GymSettings } from "./rules.js";
+import { facilitiesOf, isMonthly, keptOf, monthsOf, PLAN_KINDS, PLAN_LABELS, trainingText, type GymSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
@@ -142,7 +142,7 @@ export function stateOf(m: GymMembershipDoc, now = new Date()): Membership["stat
   return m.freezes.some((f) => f.days > 0 && f.from <= today && today <= f.to) ? "frozen" : "active";
 }
 
-type Gym = Pick<GymDoc, "_id" | "name" | "venue" | "photos" | "status">;
+type Gym = Pick<GymDoc, "_id" | "name" | "venue" | "photos" | "status" | "trainers">;
 
 function membershipFields(m: GymMembershipDoc, gym: Gym | undefined, now: Date) {
   const by = m.cancellation?.by;
@@ -172,6 +172,10 @@ function membershipFields(m: GymMembershipDoc, gym: Gym | undefined, now: Date) 
     freezeDaysLeft: m.status === "cancelled" ? 0 : freezeLeft(m),
     visits: m.visits,
     lastVisitAt: iso(m.lastVisitAt),
+    trainer: m.trainer
+      ? { id: m.trainer.id, name: m.trainer.name, every: m.trainer.every, days: m.trainer.days, time: m.trainer.time, when: trainingText(m.trainer), by: m.trainer.by === "vendor" ? ("gym" as const) : ("customer" as const) }
+      : null,
+    canSetTrainer: m.status === "confirmed" && m.endDate >= dayOf(now) && Boolean(gym?.trainers.length || m.trainer),
     refund: m.cancellation ? { amount: m.cancellation.refund } : null,
     cancelledBy: by ? (by === "customer" ? ("customer" as const) : by === "staff" ? ("ruxstar" as const) : ("gym" as const)) : null,
     refunds: m.refunds.map((r) => ({ amount: r.amount, status: r.status, reason: r.reason, at: r.at.toISOString() })),
@@ -183,7 +187,7 @@ function membershipFields(m: GymMembershipDoc, gym: Gym | undefined, now: Date) 
 }
 
 const gymsOf = (db: Database, docs: GymMembershipDoc[]) =>
-  db.gyms.find({ _id: { $in: docs.map((m) => m.gymId) } }, { projection: { name: 1, venue: 1, photos: { $slice: 1 }, status: 1 } }).toArray() as Promise<Gym[]>;
+  db.gyms.find({ _id: { $in: docs.map((m) => m.gymId) } }, { projection: { name: 1, venue: 1, photos: { $slice: 1 }, status: 1, trainers: 1 } }).toArray() as Promise<Gym[]>;
 
 /** Memberships as the customer sees them, with what cancelling gives back and whether it can be reviewed. */
 export async function membershipViews(db: Database, docs: GymMembershipDoc[]): Promise<Membership[]> {

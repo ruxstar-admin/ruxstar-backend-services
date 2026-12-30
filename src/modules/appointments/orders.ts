@@ -25,8 +25,8 @@ import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceApptBooking } from "../invoices/issue.js";
 import { notifyAppointment } from "../notifications/notify.js";
 import { rupees } from "../pod/orders.js";
-import { apptLedger, apptSettings, nextApptOrderNo, refundPercent, refundRuleOf, sourceTypeOf, WORDS, type ApptSettings } from "./rules.js";
-import { minuteOf, onStep, ticksOf, whenText, windowOf } from "./times.js";
+import { changeOf, apptLedger, apptSettings, nextApptOrderNo, refundPercent, refundRuleOf, sourceTypeOf, WORDS, type ApptSettings } from "./rules.js";
+import { minuteOf, onStep, seatsOf, takenBySeat, ticksOf, whenText, windowOf } from "./times.js";
 
 export interface By {
   kind: ApptActor;
@@ -103,7 +103,7 @@ async function freeLapsedHolds(app: FastifyInstance, db: Database, staffId: Obje
   }
 }
 
-const slotDocs = (staff: WithId<ApptStaffDoc>, ticks: Date[], fields: Pick<ApptSlotDoc, "status" | "bookingId" | "holdUntil" | "note" | "by">, now: Date): ApptSlotDoc[] =>
+const slotDocs = (staff: WithId<ApptStaffDoc>, ticks: Date[], fields: Pick<ApptSlotDoc, "status" | "bookingId" | "holdUntil" | "note" | "by">, now: Date, seat = 0): ApptSlotDoc[] =>
   ticks.map((t) => ({
     _id: new ObjectId(),
     staffId: staff._id,
@@ -112,8 +112,10 @@ const slotDocs = (staff: WithId<ApptStaffDoc>, ticks: Date[], fields: Pick<ApptS
     startAt: t,
     endAt: new Date(t.getTime() + 15 * 60_000),
     ...fields,
+    ...(seat ? { seat } : {}),
     createdAt: now,
   }));
+const seatNumbers = (staff: Pick<ApptStaffDoc, "seats">) => Array.from({ length: seatsOf(staff) }, (_, i) => i);
 
 /** One at a time: the driver's bulk writes pass the client's timeoutMS on to themselves, refused inside a transaction. */
 async function insertSlots(db: Database, docs: ApptSlotDoc[], session: ClientSession) {
@@ -122,7 +124,7 @@ async function insertSlots(db: Database, docs: ApptSlotDoc[], session: ClientSes
 
 /**
  * Books services back to back with one staff member, or whoever able is free first: checks the pick, holds their time
- * (the appointment and the place's buffer) for the checkout and saves the booking. The unique staff member and quarter
+ * (the appointment and the place's buffer) for the checkout and saves the booking. The unique staff member, seat and quarter
  * hour of each held piece of time is what stops two appointments overlapping.
  */
 export async function placeBooking(
@@ -220,6 +222,7 @@ export async function placeBooking(
     vendorShare,
     ruxstarShare: total - vendorShare,
     refundRule: refundRuleOf(place.refunds, settings),
+    changeHours: place.changeHours ?? null,
     status: "awaiting_payment",
     timeline: [{ status: "awaiting_payment", at: now, by: "customer" }],
     payment: { gatewayOrderId: `rxt_${id.toHexString()}`, sessionId: "", paymentId: null, paidAt: null },
@@ -234,19 +237,21 @@ export async function placeBooking(
   };
 
   let booking: ApptBookingDoc | null = null;
-  for (const staff of candidates) {
-    const attempt: ApptBookingDoc = { ...base, staffId: staff._id, staffName: staff.name };
+  pick: for (const staff of candidates) {
     await freeLapsedHolds(app, db, staff._id, ticks, now);
-    try {
-      await db.transaction(async (session) => {
-        await insertSlots(db, slotDocs(staff, ticks, { status: "held", bookingId: id, holdUntil, note: null, by: null }, now), session);
-        attempt.orderNo = await nextApptOrderNo(db, module, session);
-        await db.apptBookings.insertOne(attempt, { session });
-      });
-      booking = attempt;
-      break;
-    } catch (err) {
-      if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
+    for (const seat of seatNumbers(staff)) {
+      const attempt: ApptBookingDoc = { ...base, staffId: staff._id, staffName: staff.name, ...(seat ? { seat } : {}) };
+      try {
+        await db.transaction(async (session) => {
+          await insertSlots(db, slotDocs(staff, ticks, { status: "held", bookingId: id, holdUntil, note: null, by: null }, now, seat), session);
+          attempt.orderNo = await nextApptOrderNo(db, module, session);
+          await db.apptBookings.insertOne(attempt, { session });
+        });
+        booking = attempt;
+        break pick;
+      } catch (err) {
+        if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
+      }
     }
   }
   if (!booking) {
@@ -474,7 +479,11 @@ const lateAppt = (app: FastifyInstance, db: Database, booking: ApptBookingDoc) =
         const staff = await db.apptStaff.findOne({ _id: b.staffId, status: "live" }, { session });
         if (!place || !staff || b.startAt <= new Date()) return false;
         const ticks = ticksOf(b.startAt, (b.endAt.getTime() - b.startAt.getTime()) / 60_000 + place.bufferMinutes);
-        await insertSlots(db, slotDocs(staff, ticks, { status: "held", bookingId: b._id, holdUntil: b.holdUntil, note: null, by: null }, new Date()), session);
+        const taken = takenBySeat(await db.apptSlots.find({ staffId: staff._id, startAt: { $in: ticks } }, { session }).toArray(), seatsOf(staff));
+        const seat = taken.findIndex((t) => !t.size);
+        if (seat < 0) return false;
+        await insertSlots(db, slotDocs(staff, ticks, { status: "held", bookingId: b._id, holdUntil: b.holdUntil, note: null, by: null }, new Date(), seat), session);
+        await db.apptBookings.updateOne({ _id: b._id }, seat ? { $set: { seat } } : { $unset: { seat: "" } }, { session });
         return true;
       });
       return back && confirmAppt(app, db, back, answer.paymentId);
@@ -583,7 +592,9 @@ export async function blockTime(app: FastifyInstance, db: Database, staff: WithI
   await freeLapsedHolds(app, db, staff._id, ticks, now);
   try {
     await db.transaction(async (session) => {
-      await insertSlots(db, slotDocs(staff, ticks, { status: "blocked", bookingId: null, holdUntil: null, note: input.note, by: by.actor.id }, now), session);
+      for (const seat of seatNumbers(staff)) {
+        await insertSlots(db, slotDocs(staff, ticks, { status: "blocked", bookingId: null, holdUntil: null, note: input.note, by: by.actor.id }, now, seat), session);
+      }
       await writeAudit(
         db,
         {
@@ -610,7 +621,9 @@ export async function blockTime(app: FastifyInstance, db: Database, staff: WithI
 
 export async function unblockTime(db: Database, staff: WithId<ApptStaffDoc>, input: { startAt: string; endAt: string }, by: By, module: ApptModule): Promise<number> {
   const ticks = rangeOf(input.startAt, input.endAt, new Date(0));
-  const res = await db.apptSlots.deleteMany({ staffId: staff._id, startAt: { $in: ticks }, status: "blocked" });
+  const blocked = { staffId: staff._id, startAt: { $in: ticks }, status: "blocked" as const };
+  const res = await db.apptSlots.deleteMany({ ...blocked, seat: { $exists: false } });
+  await db.apptSlots.deleteMany(blocked);
   if (res.deletedCount) {
     await writeAudit(db, {
       actor: by.actor,
@@ -622,6 +635,99 @@ export async function unblockTime(db: Database, staff: WithId<ApptStaffDoc>, inp
     });
   }
   return res.deletedCount;
+}
+
+/**
+ * Saves changes to a staff member. More seats: their blocked time covers the new ones too. Fewer: only once nobody still to
+ * come has a seat being taken away.
+ */
+export async function changeStaff(db: Database, staff: WithId<ApptStaffDoc>, shaped: Partial<ApptStaffDoc>): Promise<void> {
+  const now = new Date();
+  const before = seatsOf(staff);
+  const after = shaped.seats ?? before;
+  await db.transaction(async (session) => {
+    await db.apptStaff.updateOne({ _id: staff._id }, { $set: { ...shaped, updatedAt: now } }, { session });
+    if (after < before) {
+      const extra = { staffId: staff._id, seat: { $gte: after } };
+      const taken = await db.apptSlots.find({ ...extra, status: { $ne: "blocked" }, endAt: { $gt: now } }, { session }).sort({ startAt: 1 }).limit(1).toArray();
+      if (taken[0]) throw new AppError("CONFLICT", `${staff.name} has more than ${count(after, "customer")} booked around ${whenText(taken[0].startAt, taken[0].endAt)}. Lower it after that.`);
+      await db.apptSlots.deleteMany({ ...extra, status: "blocked" }, { session });
+    } else if (after > before) {
+      const blocks = await db.apptSlots.find({ staffId: staff._id, status: "blocked", seat: { $exists: false }, endAt: { $gt: now } }, { session }).toArray();
+      for (let seat = before; seat < after; seat++) await insertSlots(db, blocks.map((d) => ({ ...d, _id: new ObjectId(), seat })), session);
+    }
+  });
+}
+
+// Changing the time.
+
+/**
+ * The customer's one change of time: the same person, services and price. The new time is taken and the old one given back
+ * together, so a time someone else has leaves the appointment, and the change, as they were. No money moves.
+ */
+export async function moveBooking(app: FastifyInstance, db: Database, place: WithId<ApptPlaceDoc>, booking: ApptBookingDoc, input: string): Promise<ApptBookingDoc> {
+  const now = new Date();
+  const words = WORDS[booking.module];
+  const settings = await apptSettings(db, booking.module);
+  const allowed = changeOf(booking, now);
+  if (!allowed.allowed) throw new AppError("ORDER_STATE", allowed.note);
+  const staff = await db.apptStaff.findOne({ _id: booking.staffId, status: "live" });
+  if (!staff) throw new AppError("CONFLICT", `${booking.staffName} isn't taking bookings now, so the time can't be changed.`);
+  const startAt = new Date(input);
+  if (!onStep(startAt)) throw invalid("body/startAt", "Pick a start time on the quarter hour.");
+  if (startAt.getTime() === booking.startAt.getTime()) throw invalid("body/startAt", "That's the time you have now. Pick another.");
+  if (startAt.getTime() < now.getTime() + settings.leadMinutes * 60_000) throw new AppError("CONFLICT", "This time is too soon. Pick a later time.");
+  if (startAt.getTime() > now.getTime() + settings.bookAheadDays * DAY_MS) throw invalid("body/startAt", `Appointments open ${count(settings.bookAheadDays, "day")} ahead. Pick an earlier date.`);
+  if (!fitsWindow(place, staff, startAt, booking.minutes)) throw new AppError("CONFLICT", `${staff.name} isn't working then. Pick another time.`);
+  const endAt = new Date(startAt.getTime() + booking.minutes * 60_000);
+  const ticks = ticksOf(startAt, booking.minutes + place.bufferMinutes);
+  await freeLapsedHolds(app, db, staff._id, ticks, now);
+
+  let after: ApptBookingDoc | null = null;
+  for (const seat of seatNumbers(staff)) {
+    try {
+      after = await db.transaction(async (session) => {
+        const at = new Date();
+        const current = await db.apptBookings.findOne({ _id: booking._id }, { session });
+        const still = current && changeOf(current, at);
+        if (!still?.allowed) throw new AppError("ORDER_STATE", still?.note);
+        const done = await db.apptBookings.findOneAndUpdate(
+          { _id: booking._id, updatedAt: current!.updatedAt },
+          {
+            $set: { startAt, endAt, heldUntil: new Date(endAt.getTime() + place.bufferMinutes * 60_000), releaseAt: endAt, moved: { from: current!.startAt, to: startAt, at }, updatedAt: at, ...(seat ? { seat } : {}) },
+            ...(seat ? {} : { $unset: { seat: "" as const } }),
+          },
+          { session, returnDocument: "after" },
+        );
+        if (!done) throw new AppError("CONFLICT", "This appointment just changed. Try again.");
+        await db.apptSlots.deleteMany({ bookingId: booking._id }, { session });
+        await insertSlots(db, slotDocs(staff, ticks, { status: "booked", bookingId: booking._id, holdUntil: null, note: null, by: null }, at, seat), session);
+        return done;
+      });
+      break;
+    } catch (err) {
+      if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
+    }
+  }
+  if (!after) throw new AppError("CONFLICT", `${staff.name} is booked at ${whenText(startAt, endAt)}. Your appointment is unchanged. Pick another time.`);
+
+  const was = whenText(booking.startAt, booking.endAt);
+  const is = whenText(startAt, endAt);
+  await notifyAppointment(db, app.log, {
+    actor: booking.customerId,
+    type: "appointment.updated",
+    title: `Time changed: ${booking.placeName}`,
+    body: `Your appointment with ${after.staffName} is now ${is}. It was ${was}.`,
+    to: [{ userId: booking.customerId, link: bookingLink(after) }],
+  });
+  await notifyAppointment(db, app.log, {
+    actor: booking.customerId,
+    type: "appointment.updated",
+    title: `#${booking.orderNo}: time changed`,
+    body: `${booking.customerName} moved ${servicesText(booking)} with ${after.staffName} at your ${words.place} to ${is}. It was ${was}.`,
+    to: await placePeople(db, after),
+  });
+  return after;
 }
 
 // Places.

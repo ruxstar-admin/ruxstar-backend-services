@@ -2858,6 +2858,8 @@ export interface ApptPlaceDoc extends Stamped {
   hours: ApptHours[];
   /** Minutes kept free after each appointment, for cleaning up or notes. */
   bufferMinutes: number;
+  /** Customers can change an appointment's time once, up to this many hours before it. Null or missing: never. */
+  changeHours?: 12 | 24 | null;
   /** This place's refund tiers, within Ruxstar's limits. Each appointment keeps the ones it was booked under. */
   refunds: { fullHours: number; halfHours: number };
   /** Salons: who it serves. Null for clinics. */
@@ -2906,13 +2908,16 @@ export interface ApptStaffDoc extends Stamped {
   about: string | null;
   /** When they work, inside the place's hours. */
   hours: ApptHours[];
+  /** Customers at the same time, such as chairs or cabins. Missing: one. */
+  seats?: number;
   status: "live" | "paused" | "removed";
   order: number;
 }
 
 /**
  * Fifteen minutes of one staff member's time that isn't free: held for a checkout, booked, or blocked by the place. The unique
- * staff member and start is what stops two appointments overlapping. Free time has no document.
+ * staff member, start and seat is what stops two appointments overlapping. Free time has no document. The first seat is saved
+ * without a number, as every seat was before people could take several customers at once.
  */
 export interface ApptSlotDoc {
   _id: ObjectId;
@@ -2922,6 +2927,8 @@ export interface ApptSlotDoc {
   startAt: Date;
   endAt: Date;
   status: "held" | "booked" | "blocked";
+  /** From 1 for the second customer at once. */
+  seat?: number;
   bookingId: ObjectId | null;
   holdUntil: Date | null;
   note: string | null;
@@ -2966,6 +2973,12 @@ export interface ApptBookingDoc extends Stamped {
   endAt: Date;
   /** Where the staff member's held time ends: the appointment and the place's buffer after it. */
   heldUntil: Date;
+  /** Which of the person's seats it has, from 1 for the second. Missing: the first. */
+  seat?: number;
+  /** The place's rule for changing the time when this was booked. */
+  changeHours?: 12 | 24 | null;
+  /** The one change the customer made. */
+  moved?: { from: Date; to: Date; at: Date } | null;
   note: string | null;
   patient: ApptPatient | null;
   price: {
@@ -3263,6 +3276,20 @@ export interface GymTrainer {
   about: string | null;
 }
 
+/** The trainer a member trains with, and when. Picked by the member or set by the gym. */
+export interface GymTrainerPick {
+  id: string;
+  /** As named when picked. */
+  name: string;
+  every: "day" | "week" | "month";
+  /** Weeks: the weekdays, 0 = Sunday. Months: one date, 1 to 28. Every day: empty. */
+  days: number[];
+  /** HH:MM in India. */
+  time: string;
+  by: "customer" | "vendor";
+  at: Date;
+}
+
 /** A gym or fitness centre at one address, and the memberships it sells. */
 export interface GymDoc extends Stamped {
   _id: ObjectId;
@@ -3337,6 +3364,8 @@ export interface GymMembershipDoc extends Stamped {
   frozenDays: number;
   visits: number;
   lastVisitAt: Date | null;
+  /** Missing or null: no trainer picked. */
+  trainer?: GymTrainerPick | null;
   /** Trials: `<gymId>:<customerId>`, unique, so a customer takes one trial per gym. Removed when cancelled. */
   trialKey?: string;
   /** The renewal reminders sent, as `<endDate>:<days before>`, and when the next one is due. */

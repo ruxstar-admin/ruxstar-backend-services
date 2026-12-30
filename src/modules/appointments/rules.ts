@@ -132,6 +132,22 @@ export function refundText(rule: ApptBookingDoc["refundRule"], module: ApptModul
   return `${full}${half} No refund after that.${back}`;
 }
 
+/** "You can change the time once, up to 12 hours before." Null when the place doesn't allow it. */
+export const changeText = (hours: 12 | 24 | null | undefined) => (hours ? `You can change the time once, up to ${hours} hours before the appointment.` : null);
+
+/** Whether the customer can change a paid appointment's time now, until when, and why not. Exactly at the deadline still counts. */
+export function changeOf(b: Pick<ApptBookingDoc, "module" | "status" | "startAt" | "changeHours" | "moved">, now = new Date()): { allowed: boolean; until: Date | null; used: boolean; note: string } {
+  const place = WORDS[b.module].place;
+  const used = Boolean(b.moved);
+  const until = b.changeHours && !used ? new Date(b.startAt.getTime() - b.changeHours * HOUR_MS) : null;
+  const no = (note: string) => ({ allowed: false, until, used, note });
+  if (b.status !== "confirmed") return no("Only a paid appointment that isn't cancelled can be moved.");
+  if (used) return no("You've used your one time change.");
+  if (!until) return no(`This ${place} doesn't allow time changes.`);
+  if (now > until) return no(`Changes closed ${b.changeHours} hours before the appointment.`);
+  return { allowed: true, until, used, note: "You can change the time once." };
+}
+
 // Money.
 
 const vendorAccount = (booking: ApptBookingDoc) => `vendor:${booking.vendorId.toHexString()}`;

@@ -78,6 +78,16 @@ export type PlanView = Static<typeof PlanView>;
 
 export const TrainerView = Strict({ id: Type.String(), name: Type.String(), speciality: Nullable(Type.String()), about: Nullable(Type.String()) });
 
+const Training = Type.Union([Type.Literal("day"), Type.Literal("week"), Type.Literal("month")], { description: "Every day, on some weekdays, or on one date a month" });
+export const TrainerPick = Strict({
+  trainerId: Type.String({ minLength: 1, maxLength: 60, description: "One of the gym's `trainers`" }),
+  every: Training,
+  days: Type.Array(Type.Integer({ minimum: 0, maximum: 28 }), { maxItems: 7, uniqueItems: true, description: "week: weekdays, 0 = Sunday. month: one date, 1 to 28. day: empty" }),
+  time: Type.String({ pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "HH:MM in India, while the gym is open" }),
+});
+export type TrainerPick = Static<typeof TrainerPick>;
+export const TrainerBody = Strict({ trainer: Nullable(TrainerPick, { description: "Null to have none" }) });
+
 const cardFields = {
   id: ObjectIdString,
   name: Type.String(),
@@ -134,6 +144,7 @@ const CouponCode = Type.String({ minLength: 3, maxLength: 20 });
 export const JoinBody = Strict({
   plan: PlanKind,
   startDate: Day,
+  trainer: Type.Optional(TrainerPick),
   coupon: Type.Optional(CouponCode),
   returnTo: ReturnTo,
 });
@@ -198,6 +209,21 @@ const membershipFields = {
   freezeDaysLeft: Type.Integer(),
   visits: Type.Integer({ description: "Days checked in" }),
   lastVisitAt: Nullable(DateTime),
+  trainer: Type.Optional(
+    Nullable(
+      Strict({
+        id: Type.String(),
+        name: Type.String(),
+        every: Training,
+        days: Type.Array(Type.Integer()),
+        time: Type.String(),
+        when: Type.String({ description: "\"Mon, Wed at 7:00 am\"" }),
+        by: Type.Union([Type.Literal("customer"), Type.Literal("gym")], { description: "Who picked it last" }),
+      }),
+      { description: "The trainer the member trains with, and when" },
+    ),
+  ),
+  canSetTrainer: Type.Optional(Type.Boolean({ description: "Paid and not over, at a gym that lists trainers" })),
   refund: Nullable(Strict({ amount: Paise }), { description: "Cancelled: what came back" }),
   cancelledBy: Nullable(Type.Union([Type.Literal("customer"), Type.Literal("gym"), Type.Literal("ruxstar")])),
   refunds: Type.Array(Strict({ amount: Paise, status: Type.Union([Type.Literal("pending"), Type.Literal("done")]), reason: Type.String(), at: DateTime })),

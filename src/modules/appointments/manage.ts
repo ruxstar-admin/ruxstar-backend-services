@@ -26,7 +26,7 @@ import {
   VendorPlaceList,
   VendorPlaceOne,
 } from "./contracts.js";
-import { fitsWindow, refreshPlace } from "./orders.js";
+import { changeStaff, fitsWindow, refreshPlace } from "./orders.js";
 import { apptSettings, CATEGORIES, MAX_PHOTOS, WORDS, type ApptSettings } from "./rules.js";
 import { minutesOf, whenText } from "./times.js";
 import { missingOf, vendorPlaceView } from "./views.js";
@@ -119,6 +119,7 @@ export function apptManage(module: ApptModule): FastifyPluginAsyncTypebox {
         hours: hoursOf(body.hours, "body/hours"),
         bufferMinutes: buffer,
         refunds: refundsOf(body.refunds, rules, before?.refunds ?? null),
+        changeHours: body.changeHours ?? null,
         audience: module === "salon" ? (body.audience ?? null) : null,
         registration: module === "clinic" ? body.registration?.trim() || null : null,
       };
@@ -131,6 +132,7 @@ export function apptManage(module: ApptModule): FastifyPluginAsyncTypebox {
       hours: doc.hours,
       bufferMinutes: doc.bufferMinutes,
       refunds: doc.refunds,
+      changeHours: doc.changeHours ?? null,
       audience: doc.audience,
       registration: doc.registration,
     });
@@ -168,6 +170,7 @@ export function apptManage(module: ApptModule): FastifyPluginAsyncTypebox {
         title: body.title?.trim() || null,
         about: body.about?.trim() || null,
         hours: hoursOf(body.hours, "body/hours"),
+        seats: body.seats ?? 1,
         status: body.status ?? (before?.status === "paused" ? ("paused" as const) : ("live" as const)),
       }) satisfies Partial<ApptStaffDoc>;
     const staffFieldsOf = (doc: ApptStaffDoc): StaffFields => ({
@@ -175,6 +178,7 @@ export function apptManage(module: ApptModule): FastifyPluginAsyncTypebox {
       title: doc.title,
       about: doc.about,
       hours: doc.hours,
+      seats: doc.seats ?? 1,
       status: doc.status === "live" ? "live" : "paused",
     });
 
@@ -275,7 +279,7 @@ export function apptManage(module: ApptModule): FastifyPluginAsyncTypebox {
       async (request) => {
         const before = await owned(request, request.params.id);
         const shaped = shapePlace({ ...placeFieldsOf(before), ...request.body } as PlaceFields, await settingsOf(), before);
-        const diff = diffOf(before as unknown as Record<string, unknown>, shaped as unknown as Record<string, unknown>);
+        const diff = diffOf({ changeHours: null, ...before } as unknown as Record<string, unknown>, shaped as unknown as Record<string, unknown>);
         if (!Object.keys(diff).length) return ok(request, await view(before));
         if (diff.hours) await hoursFit(shaped.hours, await db().apptStaff.find({ placeId: before._id, status: { $ne: "removed" } }).toArray());
         const after = await db().apptPlaces.findOneAndUpdate({ _id: before._id }, { $set: { ...shaped, updatedAt: new Date() } }, { returnDocument: "after" });
@@ -464,10 +468,10 @@ export function apptManage(module: ApptModule): FastifyPluginAsyncTypebox {
       async (request) => {
         const { staff, place } = await ownedStaff(request, request.params.id);
         const shaped = shapeStaff({ ...staffFieldsOf(staff), ...request.body } as StaffFields, staff);
-        const diff = diffOf(staff as unknown as Record<string, unknown>, shaped as unknown as Record<string, unknown>);
+        const diff = diffOf({ seats: 1, ...staff } as unknown as Record<string, unknown>, shaped as unknown as Record<string, unknown>);
         if (!Object.keys(diff).length) return ok(request, await view(place));
         if (diff.hours) await hoursFit(place.hours, [{ _id: staff._id, name: staff.name, hours: shaped.hours }]);
-        await db().apptStaff.updateOne({ _id: staff._id }, { $set: { ...shaped, updatedAt: new Date() } });
+        await changeStaff(db(), staff, shaped);
         await audit(request, place.businessId, "appt_staff.update", { type: "appt_staff", id: staff._id }, diff);
         if (shaped.name !== staff.name) {
           await db().apptBookings.updateMany({ staffId: staff._id, status: { $ne: "cancelled" } }, { $set: { staffName: shaped.name } });

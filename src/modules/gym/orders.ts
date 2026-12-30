@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { GatewayPayment } from "../../adapters/payments.js";
 import { MongoServerError, ObjectId, type ClientSession, type WithId } from "mongodb";
 import { writeAudit } from "../../platform/audit.js";
-import type { AuditLogDoc, Database, GymActor, GymCheckinDoc, GymDoc, GymMembershipDoc, NotificationDoc, UserDoc } from "../../platform/db.js";
+import type { AuditLogDoc, Database, GymActor, GymCheckinDoc, GymDoc, GymMembershipDoc, GymTrainerPick, NotificationDoc, UserDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 import { askRefunds, refundsToAsk } from "../payments/refunds.js";
@@ -27,8 +27,10 @@ import {
   planOf,
   reminderSchedule,
   startOfDay,
+  trainingText,
   type GymSettings,
 } from "./rules.js";
+import type { TrainerPick } from "./contracts.js";
 
 export interface By {
   kind: GymActor;
@@ -52,6 +54,60 @@ const clockText = (at: Date) => CLOCK.format(at).toLowerCase();
 async function gymPeople(db: Database, m: Pick<GymMembershipDoc, "businessId" | "vendorId" | "gymId">) {
   const team = await db.employments.find({ businessId: m.businessId, status: "active", current: true, permissions: "gym.members" }, { projection: { userId: 1 } }).toArray();
   return [m.vendorId, ...team.map((t) => t.userId)].map((userId) => ({ userId, link: deskLink(m.gymId) }));
+}
+
+// Trainers.
+
+/** Checks a trainer and training times against the gym's own trainers and hours. */
+function trainerPick(gym: Pick<GymDoc, "name" | "trainers" | "hours">, pick: TrainerPick, by: GymTrainerPick["by"], now: Date): GymTrainerPick {
+  const trainer = gym.trainers.find((t) => t.id === pick.trainerId);
+  if (!trainer) throw invalid("body/trainer/trainerId", `${gym.name} doesn't list this trainer any more. Pick another.`);
+  const days = [...pick.days].sort((a, b) => a - b);
+  if (pick.every === "day" && days.length) throw invalid("body/trainer/days", "Leave the days out for every day.");
+  if (pick.every === "week" && (!days.length || days.some((d) => d > 6))) throw invalid("body/trainer/days", "Pick at least one weekday.");
+  if (pick.every === "month" && (days.length !== 1 || days[0]! < 1)) throw invalid("body/trainer/days", "Pick one date, from the 1st to the 28th.");
+  const openThen = (day: number) => gym.hours.some((h) => h.day === day && h.open <= pick.time && pick.time < h.close);
+  const open = pick.every === "week" ? days.every(openThen) : [0, 1, 2, 3, 4, 5, 6].some(openThen);
+  if (!open) throw invalid("body/trainer/time", `${gym.name} isn't open then. Pick a time in its opening hours.`);
+  return { id: trainer.id, name: trainer.name, every: pick.every, days, time: pick.time, by, at: now };
+}
+
+/** Sets, changes or takes away a member's trainer, and tells the other side. The member and the gym can both do it until the membership ends. */
+export async function setTrainer(app: FastifyInstance, db: Database, gym: WithId<GymDoc>, m: GymMembershipDoc, pick: TrainerPick | null, by: By & { kind: "customer" | "vendor" }): Promise<GymMembershipDoc> {
+  const now = new Date();
+  if (m.status !== "confirmed") throw new AppError("ORDER_STATE", "Only a paid membership can have a trainer.");
+  if (m.endDate < dayOf(now)) throw new AppError("ORDER_STATE", "This membership is over.");
+  const trainer = pick ? trainerPick(gym, pick, by.kind, now) : null;
+  const text = (t: GymTrainerPick | null | undefined) => (t ? `${t.name}, ${trainingText(t)}` : null);
+  if (text(m.trainer) === text(trainer)) return m;
+  const done = await db.gymMemberships.findOneAndUpdate({ _id: m._id, updatedAt: m.updatedAt, status: "confirmed" }, { $set: { trainer, updatedAt: now } }, { returnDocument: "after" });
+  if (!done) throw new AppError("CONFLICT", "This membership just changed. Try again.");
+  if (by.kind === "vendor") {
+    await writeAudit(db, {
+      actor: by.actor,
+      scope: { module: "gym", businessId: m.businessId },
+      action: "gym.trainer",
+      target: { type: "gym_membership", id: m._id },
+      diff: { trainer: { from: text(m.trainer), to: text(trainer) } },
+      ip: by.ip ?? null,
+    });
+    await notifyGym(db, app.log, {
+      actor: by.actor.id ?? m.vendorId,
+      type: "gym.updated",
+      title: trainer ? `Your trainer at ${m.gymName}` : `${m.gymName}: trainer removed`,
+      body: trainer ? `You train with ${text(trainer)}.` : "You have no trainer now. Pick another on your membership.",
+      to: [{ userId: m.customerId, link: membershipLink(m) }],
+    });
+  } else {
+    await notifyGym(db, app.log, {
+      actor: m.customerId,
+      type: "gym.updated",
+      title: `#${m.orderNo}: trainer ${trainer ? "picked" : "removed"}`,
+      body: trainer ? `${m.customerName} wants to train with ${text(trainer)}.` : `${m.customerName} doesn't want a trainer now.`,
+      to: await gymPeople(db, m),
+    });
+  }
+  return done;
 }
 
 // Joining.
@@ -86,7 +142,7 @@ export async function joinGym(
   input: {
     gym: WithId<GymDoc>;
     customer: Pick<UserDoc, "_id" | "phone" | "name" | "gender">;
-    body: { plan: GymMembershipDoc["plan"]["kind"]; startDate: string; coupon?: string | undefined };
+    body: { plan: GymMembershipDoc["plan"]["kind"]; startDate: string; trainer?: TrainerPick | undefined; coupon?: string | undefined };
   },
 ): Promise<GymMembershipDoc> {
   const { gym, customer, body } = input;
@@ -107,6 +163,7 @@ export async function joinGym(
     )) > 0;
   checkStart(body.startDate, settings, now, renews);
   const endDate = endDateOf(plan, body.startDate);
+  const trainer = body.trainer ? trainerPick(gym, body.trainer, "customer", now) : null;
 
   const refuseOverlap = async (session?: ClientSession) => {
     const overlap = await db.gymMemberships.findOne(
@@ -178,6 +235,7 @@ export async function joinGym(
     frozenDays: 0,
     visits: 0,
     lastVisitAt: null,
+    ...(trainer ? { trainer } : {}),
     ...(trialKey ? { trialKey } : {}),
     reminders: [],
     remindAt: null,
@@ -242,7 +300,7 @@ async function tellJoined(app: FastifyInstance, db: Database, m: GymMembershipDo
     actor: m.customerId,
     type: "gym.joined",
     title: `New member #${m.orderNo}`,
-    body: `${m.customerName}: ${m.plan.label}, ${spanText(m)}.${m.vendorShare > 0 ? ` ${rupees(m.vendorShare)} to you from the start date.` : ""}`,
+    body: `${m.customerName}: ${m.plan.label}, ${spanText(m)}.${m.trainer ? ` Trainer: ${m.trainer.name}, ${trainingText(m.trainer)}.` : ""}${m.vendorShare > 0 ? ` ${rupees(m.vendorShare)} to you from the start date.` : ""}`,
     to: await gymPeople(db, m),
   });
 }
