@@ -104753,6 +104753,927 @@
         }
       }
     },
+    "/v1/vendor/signup-draft": {
+      "get": {
+        "summary": "The business you started adding, or null",
+        "tags": [
+          "vendor"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "module",
+                            "type",
+                            "values"
+                          ],
+                          "properties": {
+                            "module": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pod"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "events"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "coaching"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stays"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "turf"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "shop"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "grocery"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gigs"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "salon"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "clinic"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "halls"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gym"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "type": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "print_shop",
+                                    "concert",
+                                    "sports_event",
+                                    "meetup",
+                                    "coaching",
+                                    "pg",
+                                    "hostel",
+                                    "coliving",
+                                    "turf",
+                                    "sports_complex",
+                                    "court",
+                                    "clothing",
+                                    "electronics",
+                                    "grocery",
+                                    "gifts",
+                                    "bakery",
+                                    "general_store",
+                                    "supermarket",
+                                    "kirana",
+                                    "fruits_vegetables",
+                                    "dairy",
+                                    "freelancer",
+                                    "salon",
+                                    "spa",
+                                    "barber",
+                                    "beauty_parlour",
+                                    "clinic",
+                                    "dental",
+                                    "hospital",
+                                    "diagnostic",
+                                    "function_hall",
+                                    "banquet_hall",
+                                    "convention_centre",
+                                    "party_hall",
+                                    "gym",
+                                    "fitness_studio"
+                                  ],
+                                  "description": "Belongs to one module; GET /v1/vendor/catalog lists them"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "values": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "description",
+                                "state",
+                                "city",
+                                "doorNo",
+                                "building",
+                                "street",
+                                "area",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "doorNo": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "building": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "street": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "area": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "maxLength": 6
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save the business you're adding, to finish later",
+        "tags": [
+          "vendor"
+        ],
+        "description": "One each, kept 90 days after the last save. It creates and publishes nothing, and agrees to nothing: the terms are agreed when the business is created, which removes this.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "module",
+                  "type",
+                  "values"
+                ],
+                "properties": {
+                  "module": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "pod"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "events"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "coaching"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "stays"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "turf"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "shop"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "grocery"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "gigs"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "salon"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "clinic"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "halls"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "gym"
+                            ]
+                          }
+                        ],
+                        "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "print_shop",
+                          "concert",
+                          "sports_event",
+                          "meetup",
+                          "coaching",
+                          "pg",
+                          "hostel",
+                          "coliving",
+                          "turf",
+                          "sports_complex",
+                          "court",
+                          "clothing",
+                          "electronics",
+                          "grocery",
+                          "gifts",
+                          "bakery",
+                          "general_store",
+                          "supermarket",
+                          "kirana",
+                          "fruits_vegetables",
+                          "dairy",
+                          "freelancer",
+                          "salon",
+                          "spa",
+                          "barber",
+                          "beauty_parlour",
+                          "clinic",
+                          "dental",
+                          "hospital",
+                          "diagnostic",
+                          "function_hall",
+                          "banquet_hall",
+                          "convention_centre",
+                          "party_hall",
+                          "gym",
+                          "fitness_studio"
+                        ],
+                        "description": "Belongs to one module; GET /v1/vendor/catalog lists them"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "values": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "phone",
+                      "description",
+                      "state",
+                      "city",
+                      "doorNo",
+                      "building",
+                      "street",
+                      "area",
+                      "pincode",
+                      "point"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "phone": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "state": {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "city": {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "doorNo": {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "building": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "street": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "area": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "pincode": {
+                        "type": "string",
+                        "maxLength": 6
+                      },
+                      "point": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "lat",
+                              "lng"
+                            ],
+                            "properties": {
+                              "lat": {
+                                "type": "number",
+                                "minimum": -90,
+                                "maximum": 90
+                              },
+                              "lng": {
+                                "type": "number",
+                                "minimum": -180,
+                                "maximum": 180
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "module",
+                            "type",
+                            "values"
+                          ],
+                          "properties": {
+                            "module": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pod"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "events"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "coaching"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stays"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "turf"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "shop"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "grocery"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gigs"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "salon"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "clinic"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "halls"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gym"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "type": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "print_shop",
+                                    "concert",
+                                    "sports_event",
+                                    "meetup",
+                                    "coaching",
+                                    "pg",
+                                    "hostel",
+                                    "coliving",
+                                    "turf",
+                                    "sports_complex",
+                                    "court",
+                                    "clothing",
+                                    "electronics",
+                                    "grocery",
+                                    "gifts",
+                                    "bakery",
+                                    "general_store",
+                                    "supermarket",
+                                    "kirana",
+                                    "fruits_vegetables",
+                                    "dairy",
+                                    "freelancer",
+                                    "salon",
+                                    "spa",
+                                    "barber",
+                                    "beauty_parlour",
+                                    "clinic",
+                                    "dental",
+                                    "hospital",
+                                    "diagnostic",
+                                    "function_hall",
+                                    "banquet_hall",
+                                    "convention_centre",
+                                    "party_hall",
+                                    "gym",
+                                    "fitness_studio"
+                                  ],
+                                  "description": "Belongs to one module; GET /v1/vendor/catalog lists them"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "values": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "phone",
+                                "description",
+                                "state",
+                                "city",
+                                "doorNo",
+                                "building",
+                                "street",
+                                "area",
+                                "pincode",
+                                "point"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "doorNo": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "building": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "street": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "area": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "pincode": {
+                                  "type": "string",
+                                  "maxLength": 6
+                                },
+                                "point": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "lat",
+                                        "lng"
+                                      ],
+                                      "properties": {
+                                        "lat": {
+                                          "type": "number",
+                                          "minimum": -90,
+                                          "maximum": 90
+                                        },
+                                        "lng": {
+                                          "type": "number",
+                                          "minimum": -180,
+                                          "maximum": 180
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Forget the business you started adding",
+        "tags": [
+          "vendor"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "done"
+                      ],
+                      "properties": {
+                        "done": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vendor/coupons": {
       "get": {
         "summary": "Your coupons, newest first",
@@ -199716,6 +200637,7 @@
                           "open",
                           "moduleLive",
                           "missing",
+                          "setup",
                           "suspension",
                           "rating",
                           "publishedAt",
@@ -200435,6 +201357,70 @@
                             },
                             "description": "What is still needed before it can be published"
                           },
+                          "setup": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "item",
+                                "done"
+                              ],
+                              "properties": {
+                                "item": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "photo"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "phone"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "location"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "products"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "area"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pricing"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gstin"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                                },
+                                "done": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Everything it needs to be published, in the order to set it up"
+                          },
                           "suspension": {
                             "anyOf": [
                               {
@@ -200867,6 +201853,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -201585,6 +202572,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -201756,6 +202807,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -202474,6 +203526,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -202809,6 +203925,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -203527,6 +204644,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -204078,6 +205259,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -204796,6 +205978,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -204968,6 +206214,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -205686,6 +206933,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -205867,6 +207178,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -206585,6 +207897,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -206757,6 +208133,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -207475,6 +208852,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -207647,6 +209088,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -208365,6 +209807,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -208537,6 +210043,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -209255,6 +210762,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -438175,6 +439746,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -438893,6 +440465,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -439216,6 +440852,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -439934,6 +441571,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -440392,6 +442093,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -441110,6 +442812,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -441282,6 +443048,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -442000,6 +443767,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -442181,6 +444012,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -442899,6 +444731,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -443071,6 +444967,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -443789,6 +445686,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -443961,6 +445922,7 @@
                         "open",
                         "moduleLive",
                         "missing",
+                        "setup",
                         "suspension",
                         "rating",
                         "publishedAt",
@@ -444679,6 +446641,70 @@
                             "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                           },
                           "description": "What is still needed before it can be published"
+                        },
+                        "setup": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "item",
+                              "done"
+                            ],
+                            "properties": {
+                              "item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "photo"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "phone"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "location"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "products"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "area"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pricing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "gstin"
+                                    ]
+                                  }
+                                ],
+                                "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Everything it needs to be published, in the order to set it up"
                         },
                         "suspension": {
                           "anyOf": [
@@ -499738,6 +501764,7 @@
                               "open",
                               "moduleLive",
                               "missing",
+                              "setup",
                               "suspension",
                               "rating",
                               "publishedAt",
@@ -500457,6 +502484,70 @@
                                 },
                                 "description": "What is still needed before it can be published"
                               },
+                              "setup": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "item",
+                                    "done"
+                                  ],
+                                  "properties": {
+                                    "item": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "photo"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "phone"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "location"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "products"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "area"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "pricing"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "gstin"
+                                          ]
+                                        }
+                                      ],
+                                      "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                                    },
+                                    "done": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "Everything it needs to be published, in the order to set it up"
+                              },
                               "suspension": {
                                 "anyOf": [
                                   {
@@ -500719,6 +502810,7 @@
                             "open",
                             "moduleLive",
                             "missing",
+                            "setup",
                             "suspension",
                             "rating",
                             "publishedAt",
@@ -501437,6 +503529,70 @@
                                 "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                               },
                               "description": "What is still needed before it can be published"
+                            },
+                            "setup": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "item",
+                                  "done"
+                                ],
+                                "properties": {
+                                  "item": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "photo"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "phone"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "location"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "products"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "area"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pricing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gstin"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                                  },
+                                  "done": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "Everything it needs to be published, in the order to set it up"
                             },
                             "suspension": {
                               "anyOf": [
@@ -501800,6 +503956,7 @@
                             "open",
                             "moduleLive",
                             "missing",
+                            "setup",
                             "suspension",
                             "rating",
                             "publishedAt",
@@ -502518,6 +504675,70 @@
                                 "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                               },
                               "description": "What is still needed before it can be published"
+                            },
+                            "setup": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "item",
+                                  "done"
+                                ],
+                                "properties": {
+                                  "item": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "photo"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "phone"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "location"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "products"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "area"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pricing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gstin"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                                  },
+                                  "done": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "Everything it needs to be published, in the order to set it up"
                             },
                             "suspension": {
                               "anyOf": [
@@ -502859,6 +505080,7 @@
                             "open",
                             "moduleLive",
                             "missing",
+                            "setup",
                             "suspension",
                             "rating",
                             "publishedAt",
@@ -503577,6 +505799,70 @@
                                 "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
                               },
                               "description": "What is still needed before it can be published"
+                            },
+                            "setup": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "item",
+                                  "done"
+                                ],
+                                "properties": {
+                                  "item": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "photo"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "phone"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "location"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "products"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "area"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pricing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gstin"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "products, area and pricing are for print on demand; gstin when Ruxstar needs one for this category"
+                                  },
+                                  "done": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "description": "Everything it needs to be published, in the order to set it up"
                             },
                             "suspension": {
                               "anyOf": [

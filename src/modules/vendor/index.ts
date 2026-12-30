@@ -50,6 +50,7 @@ import earnings from "./earnings.js";
 import highlights from "./highlights.js";
 import sales from "./sales.js";
 import search from "./search.js";
+import signup from "./signup.js";
 import stock from "./stock.js";
 import todo from "./todo.js";
 import upcoming from "./upcoming.js";
@@ -83,6 +84,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(search);
   await app.register(customers);
   await app.register(visits);
+  await app.register(signup);
   await app.register(coupons);
   await app.register(team);
   await app.register(events);
@@ -240,6 +242,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
         ...stamp(),
       };
       await database.businesses.insertOne(doc);
+      await database.signupDrafts.deleteOne({ _id: ownerId });
       return reply.status(201).send(ok(request, businessView(doc, true, await needsGstin(doc.module))));
     },
   );

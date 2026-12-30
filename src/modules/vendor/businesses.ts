@@ -51,6 +51,14 @@ export function missingOf(doc: BusinessDoc, gstinRequired = false): Business["mi
   return missing;
 }
 
+/** Everything a business needs before it can be published, in the order it is set up, and which of it is there. */
+export function setupOf(doc: BusinessDoc, gstinRequired = false): Business["setup"] {
+  const missing = missingOf(doc, gstinRequired);
+  const needs: Business["missing"] = ["phone", "location", ...(gstinRequired ? (["gstin"] as const) : []), "photo", ...(doc.module === "pod" ? (["products", "area", "pricing"] as const) : [])];
+  // Prices can't be done before there is a product to price.
+  return needs.map((item) => ({ item, done: !missing.includes(item) && !(item === "pricing" && missing.includes("products")) }));
+}
+
 export const emptyPod = (): PodSetup => ({ products: [], serveAll: false, cities: [], turnaroundDays: 3, minOrder: 0, notes: null, prices: [] });
 
 export function businessView(doc: BusinessDoc, moduleLive: boolean, gstinRequired = false): Business {
@@ -70,6 +78,7 @@ export function businessView(doc: BusinessDoc, moduleLive: boolean, gstinRequire
     open: doc.open,
     moduleLive,
     missing: doc.status === "draft" ? missingOf(doc, gstinRequired) : missingOf(doc),
+    setup: setupOf(doc, doc.status === "draft" && gstinRequired),
     suspension: doc.suspension ? { reason: doc.suspension.reason, at: doc.suspension.at.toISOString() } : null,
     rating: ratingOf(doc),
     publishedAt: doc.publishedAt?.toISOString() ?? null,

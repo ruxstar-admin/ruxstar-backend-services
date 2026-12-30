@@ -261,6 +261,27 @@ export interface FreelancerProfile {
   portfolio: { photos: BusinessPhoto[]; links: { id: string; title: string; url: string }[] };
 }
 
+/** A business a vendor started adding, as typed. `_id` is the vendor: one each. Kept 90 days. */
+export interface SignupDraftDoc {
+  _id: ObjectId;
+  module: BusinessDoc["module"] | null;
+  type: BusinessDoc["type"] | null;
+  values: {
+    name: string;
+    phone: string;
+    description: string;
+    state: string;
+    city: string;
+    doorNo: string;
+    building: string;
+    street: string;
+    area: string;
+    pincode: string;
+    point: { lat: number; lng: number } | null;
+  };
+  updatedAt: Date;
+}
+
 /** One device's openings of a business's public page on one day in India. Kept 13 months. */
 export interface BusinessVisitDoc {
   _id: ObjectId;
@@ -4375,6 +4396,9 @@ export class Database {
   }
   get hallBookings() {
     return this.db.collection<HallBookingDoc>("hall_bookings");
+  }
+  get signupDrafts() {
+    return this.db.collection<SignupDraftDoc>("signup_drafts");
   }
   get businessVisits() {
     return this.db.collection<BusinessVisitDoc>("business_visits");

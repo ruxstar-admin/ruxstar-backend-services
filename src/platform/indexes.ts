@@ -157,6 +157,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.businessVisits.createIndex({ businessId: 1, day: 1, device: 1 }, { unique: true }),
     db.businessVisits.createIndex({ vendorId: 1, day: 1 }),
     db.businessVisits.createIndex({ day: 1 }),
+    db.signupDrafts.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
     db.businessVisits.createIndex({ at: 1 }, { expireAfterSeconds: 400 * 24 * 60 * 60 }),
     db.notifications.createIndex({ userId: 1, readAt: 1 }),
     db.notifications.createIndex({ userId: 1, type: 1, "link.id": 1, actorId: 1 }),

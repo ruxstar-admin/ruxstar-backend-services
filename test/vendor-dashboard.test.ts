@@ -40,7 +40,7 @@ describe("vendor dashboard", () => {
     forgetModuleState();
   });
 
-  const call = (method: "GET" | "POST" | "PATCH" | "PUT", url: string, token: string, payload?: object) =>
+  const call = (method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, token: string, payload?: object) =>
     stack.app.inject({
       method,
       url: `/v1${url}`,
@@ -406,6 +406,37 @@ describe("vendor dashboard", () => {
     expect(await visits(`?business=${b}`)).toMatchObject({ views: 1, visitors: 1, buyers: 0 });
     expect((await get("/vendor/customers", (await person(true)).token)).data).toMatchObject({ new: 0, returning: 0, businesses: [] });
   }, 120_000);
+
+  it("keeps a half-added business for its vendor until it is created, and scores its setup", async () => {
+    const [owner, other] = [await person(true), await person(true)];
+    const empty = { name: "", phone: "", description: "", state: "", city: "", doorNo: "", building: "", street: "", area: "", pincode: "", point: null };
+    const draft = { module: "pod", type: null, values: { ...empty, name: "Print Hub", phone: "123" } };
+    expect((await get("/vendor/signup-draft", owner.token)).data).toBeNull();
+    expect((await call("PUT", "/vendor/signup-draft", owner.token, draft)).json().data).toEqual(draft);
+    const next = { ...draft, type: "print_shop", values: { ...draft.values, city: "Hyderabad" } };
+    await call("PUT", "/vendor/signup-draft", owner.token, next);
+    expect((await get("/vendor/signup-draft", owner.token)).data).toMatchObject({ values: { name: "Print Hub", phone: "123", city: "Hyderabad" } });
+    expect((await get("/vendor/signup-draft", other.token)).data).toBeNull();
+    // Saving makes no business.
+    expect((await get("/vendor/businesses", owner.token)).data).toEqual([]);
+
+    const type = (await get("/vendor/catalog", owner.token)).data.categories.find((c: { module: string }) => c.module === "pod").types[0].id;
+    const created = await call("POST", "/vendor/businesses", owner.token, { module: "pod", type, name: "Print Hub", phone: "9876500011", location: { state: "Telangana", city: "Hyderabad" } });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json().data).toMatchObject({ status: "draft", open: false });
+    expect(created.json().data.setup).toEqual([
+      { item: "phone", done: true },
+      { item: "location", done: true },
+      { item: "photo", done: false },
+      { item: "products", done: false },
+      { item: "area", done: false },
+      { item: "pricing", done: false },
+    ]);
+    expect((await get("/vendor/signup-draft", owner.token)).data).toBeNull();
+    await call("PUT", "/vendor/signup-draft", owner.token, draft);
+    expect((await call("DELETE", "/vendor/signup-draft", owner.token)).statusCode).toBe(200);
+    expect((await get("/vendor/signup-draft", owner.token)).data).toBeNull();
+  }, 60_000);
 
   it("shows the latest business news once each, without personal ones or orders it already rings for", async () => {
     const owner = await person(true);

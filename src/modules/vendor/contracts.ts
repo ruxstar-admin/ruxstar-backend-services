@@ -185,6 +185,7 @@ export const Business = Strict({
   open: Type.Boolean({ description: "A live business takes orders and bookings only while open" }),
   moduleLive: Type.Boolean({ description: "False while the Ruxstar team has paused this module" }),
   missing: Type.Array(Missing, { description: "What is still needed before it can be published" }),
+  setup: Type.Array(Strict({ item: Missing, done: Type.Boolean() }), { description: "Everything it needs to be published, in the order to set it up" }),
   suspension: Nullable(Strict({ reason: Type.String(), at: DateTime })),
   rating: Rating,
   publishedAt: Nullable(DateTime),
@@ -228,6 +229,26 @@ export const CreateBusinessBody = Strict({
   phone: Phone,
   location: Location,
   description: Type.Optional(Nullable(Type.String({ maxLength: DESCRIPTION_MAX }))),
+});
+
+const Typed = (maxLength: number) => Type.String({ maxLength });
+/** A business being added, as typed so far: nothing is checked until it is created. */
+export const SignupDraftBody = Strict({
+  module: Nullable(BusinessModule),
+  type: Nullable(BusinessTypeId),
+  values: Strict({
+    name: Typed(80),
+    phone: Typed(10),
+    description: Typed(DESCRIPTION_MAX),
+    state: Typed(60),
+    city: Typed(60),
+    doorNo: Typed(60),
+    building: Typed(120),
+    street: Typed(120),
+    area: Typed(120),
+    pincode: Typed(6),
+    point: Nullable(Point),
+  }),
 });
 
 export const UpdateBusinessBody = Strict(
