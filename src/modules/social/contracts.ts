@@ -120,7 +120,11 @@ export const ReportBody = Strict({ reason: ReportReason });
 export const IdParams = Strict({ id: ObjectIdString });
 export const UserParams = Strict({ ref: Type.String({ minLength: 3, maxLength: 24, description: "A username, or a user id" }) });
 export const Page = Strict(PageQuery);
-export const UserPostsQuery = Strict({ ...PageQuery, kind: Type.Optional(PostKind) });
+export const UserPostsQuery = Strict({
+  ...PageQuery,
+  kind: Type.Optional(PostKind),
+  business: Type.Optional(ObjectIdString),
+});
 export const FeedTab = Type.Union([Type.Literal("for_you"), Type.Literal("following")]);
 export const FeedQuery = Strict({
   ...PageQuery,

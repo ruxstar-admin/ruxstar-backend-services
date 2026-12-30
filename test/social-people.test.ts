@@ -187,8 +187,25 @@ describe("business posts", () => {
 
     const draft = await shop(vendor, "Second Shop", "draft");
     expect((await call("POST", "/social/posts", vendor, { text: "Which one?", kind: "business" })).statusCode).toBe(400);
-    const picked = await makePost(vendor, { text: "Coming soon", kind: "business", businessId: draft });
-    expect(picked.business).toMatchObject({ id: draft, orderable: false });
+    const early = await call("POST", "/social/posts", vendor, { text: "Coming soon", kind: "business", businessId: draft });
+    expect(early.statusCode).toBe(400);
+    expect(early.json().error.message).toContain("Second Shop is still a draft");
+    await stack.db.businesses.updateOne({ _id: new ObjectId(draft) }, { $set: { status: "live" } });
+    const picked = await makePost(vendor, { text: "Now open", kind: "business", businessId: draft });
+    expect(picked.business).toMatchObject({ id: draft, orderable: true });
+    // Posts made before a shop went back to draft stay, without an Order button.
+    await stack.db.businesses.updateOne({ _id: new ObjectId(draft) }, { $set: { status: "draft" } });
+    expect((await call("GET", `/social/posts/${picked.id}`)).json().data.business).toMatchObject({ id: draft, orderable: false });
+
+    const postsAt = async (query: string) =>
+      (await call("GET", `/social/users/${vendor.username}/posts?kind=business${query}`)).json().data.map((p: { id: string }) => p.id);
+    expect(await postsAt("")).toEqual([picked.id, first.id]);
+    expect(await postsAt(`&business=${live}`)).toEqual([first.id]);
+    expect(await postsAt(`&business=${draft}`)).toEqual([picked.id]);
+
+    const fresh = await person("New Vendor", { vendor: true });
+    await shop(fresh, "Not Ready", "draft");
+    expect((await call("POST", "/social/posts", fresh, { text: "Hello", kind: "business" })).statusCode).toBe(400);
 
     const other = await person("Other Vendor", { vendor: true });
     const theirs = await shop(other, "Not Yours");

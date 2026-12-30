@@ -169,6 +169,9 @@ const outsideCommunity = (field: "visibility" | "announcement") =>
 
 const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.code === 11000;
 
+const stillDraft = (name: string) =>
+  new AppError("VALIDATION_FAILED", `${name} is still a draft. Finish its setup and publish it before you post for it.`, [{ path: "body/businessId", message: "Still a draft" }]);
+
 /**
  * The business a business post is for, and who it's posted as: the vendor's pick or their only business, or a business whose
  * team the person posts for (with "Post as the business"), posted as its owner so it sits with the owner's other business posts.
@@ -176,20 +179,23 @@ const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.cod
 async function businessFor(db: Database, auth: AuthContext, picked: string | null | undefined): Promise<{ businessId: ObjectId; authorId: ObjectId } | null> {
   const notYours = () => new AppError("VALIDATION_FAILED", "Pick one of your businesses.", [{ path: "body/businessId", message: "Not your business" }]);
   if (picked) {
-    const business = await db.businesses.findOne({ _id: new ObjectId(picked) }, { projection: { _id: 1, ownerId: 1 } });
+    const business = await db.businesses.findOne({ _id: new ObjectId(picked) }, { projection: { _id: 1, ownerId: 1, name: 1, status: 1 } });
     if (!business) throw notYours();
     if (business.ownerId.equals(auth.userId)) {
       if (!auth.roles.vendor) throw new AppError("FORBIDDEN", "Only vendors can post as a business.");
+      if (business.status === "draft") throw stillDraft(business.name);
       return { businessId: business._id, authorId: auth.userId };
     }
     await teamAccess(db, auth, { businessId: business._id }, "posts.create").catch((err: unknown) => {
       throw err instanceof AppError && err.code === "NOT_FOUND" ? notYours() : err;
     });
+    if (business.status === "draft") throw stillDraft(business.name);
     return { businessId: business._id, authorId: business.ownerId };
   }
   if (!auth.roles.vendor) throw new AppError("FORBIDDEN", "Only vendors can post as a business.");
-  const mine = await db.businesses.find({ ownerId: auth.userId }, { projection: { _id: 1 } }).limit(2).toArray();
+  const mine = await db.businesses.find({ ownerId: auth.userId }, { projection: { _id: 1, name: 1, status: 1 } }).limit(2).toArray();
   if (mine.length > 1) throw new AppError("VALIDATION_FAILED", "Pick which business this post is for.", [{ path: "body/businessId", message: "Required" }]);
+  if (mine[0]?.status === "draft") throw stillDraft(mine[0].name);
   return mine[0] ? { businessId: mine[0]._id, authorId: auth.userId } : null;
 }
 
@@ -315,7 +321,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Someone's posts on one profile tab, newest first",
-        description: "No sign-in needed. `kind` is personal (the default) or business; only vendors have business posts.",
+        description: "No sign-in needed. `kind` is personal (the default) or business; only vendors have business posts. `business` keeps one business's posts.",
         params: UserParams,
         querystring: UserPostsQuery,
         response: { 200: PostList, ...Errors },
@@ -328,7 +334,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const byId = /^[0-9a-f]{24}$/.test(ref) ? new ObjectId(ref) : null;
       const postsOf = (authorId: ObjectId) =>
         findPage(db.posts, {
-          filter: { authorId, kind: request.query.kind ?? "personal", status: "live", communityId: null },
+          filter: { authorId, kind: request.query.kind ?? "personal", status: "live", communityId: null, ...(request.query.business ? { businessId: new ObjectId(request.query.business) } : {}) },
           sortField: "createdAt",
           cursor: request.query.cursor,
           limit: request.query.limit,
