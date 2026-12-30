@@ -158,7 +158,10 @@ export const ProductsQuery = Strict({
   ...PageQuery,
   city: Type.Optional(Type.String({ minLength: 2, maxLength: 60 })),
   shop: Type.Optional(ObjectIdString),
-  q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the product's title" })),
+  type: Type.Optional(Type.String({ pattern: "^[a-z_]{2,30}$", description: "Products of one kind of local shop, such as clothing" })),
+  priceMin: Type.Optional(Type.Integer({ minimum: 0, description: "Paise; the product's lowest price is at least this" })),
+  priceMax: Type.Optional(Type.Integer({ minimum: 0, description: "Paise; the product's lowest price is at most this" })),
+  q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the product's title, or the shop's name when no `shop` is given" })),
   inStock: Type.Optional(Type.Boolean()),
   diet: Type.Optional(Diet),
 });

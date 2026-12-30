@@ -860,6 +860,14 @@ describe("shop", () => {
     expect((await anon(`/shop/${bizId}`)).json().data).toMatchObject({ canOrder: true, returnDays: 2, setup: { deliveryFee: FEE, returns: true }, products: 1 });
     expect((await anon("/shop/products?city=Hyderabad")).json().data).toMatchObject([{ id: p.id, priceFrom: 49_900, business: { id: bizId } }]);
     expect((await anon(`/shop/products?shop=${bizId}&q=cotton`)).json().data).toHaveLength(1);
+    // The Shopping page: by kind of shop, price, and the shop's name.
+    const found = async (query: string) => ((await anon(`/shop/products?${query}`)).json().data as { id: string }[]).map((x) => x.id);
+    expect(await found("type=clothing&priceMin=40000&priceMax=50000&inStock=true")).toEqual([p.id]);
+    expect(await found("type=electronics")).toEqual([]);
+    expect(await found("priceMax=40000")).toEqual([]);
+    expect(await found("priceMin=50000")).toEqual([]);
+    expect(await found("q=asha")).toEqual([p.id]);
+    expect(await found(`shop=${bizId}&q=asha`)).toEqual([]);
     const detail = (await anon(`/shop/products/${p.id}`)).json().data;
     expect(detail).toMatchObject({ canOrder: true, options: [{ name: "Size" }, { name: "Colour" }], delivery: true });
     expect(detail.variants).toHaveLength(3);

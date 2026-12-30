@@ -180,7 +180,7 @@ export function shopRoutes(module: ShopModule, options: ShopRoutesOptions = {}):
           summary: t("Products for sale at local shops, newest first"),
           description: grocery
             ? "No sign-in needed. Filter by city, one store, category, words in the title, and in stock. A store's own page lists its products with `shop`."
-            : "No sign-in needed. Filter by city, one shop, words in the title, and in stock. A shop's own page lists its products with `shop`.",
+            : "No sign-in needed. Filter by city, one shop, kind of shop, price, words in the title or the shop's name, and in stock. A shop's own page lists its products with `shop`.",
           querystring: grocery ? GroceryProductsQuery : ProductsQuery,
           response: { 200: ProductList, ...Errors },
           security: signedInOrNot,
@@ -194,7 +194,16 @@ export function shopRoutes(module: ShopModule, options: ShopRoutesOptions = {}):
         if (q.city) filters.push({ city: q.city.trim().toLowerCase() });
         if (q.shop) filters.push({ businessId: new ObjectId(q.shop) });
         if ("category" in q && q.category) filters.push({ "grocery.category": q.category });
-        if (q.q?.trim()) filters.push({ title: { $regex: escapeRegex(q.q.trim()), $options: "i" } });
+        if (q.q?.trim()) {
+          const words = { $regex: escapeRegex(q.q.trim()), $options: "i" };
+          filters.push(grocery || q.shop ? { title: words } : { $or: [{ title: words }, { businessName: words }] });
+        }
+        if ("type" in q && q.type) {
+          const ofType = await db().businesses.find({ ...visibleStores, type: q.type as BusinessDoc["type"] }, { projection: { _id: 1 } }).toArray();
+          filters.push({ businessId: { $in: ofType.map((b) => b._id) } });
+        }
+        if ("priceMin" in q && q.priceMin !== undefined) filters.push({ priceFrom: { $gte: q.priceMin } });
+        if ("priceMax" in q && q.priceMax !== undefined) filters.push({ priceFrom: { $lte: q.priceMax } });
         if (q.inStock !== undefined) filters.push({ inStock: q.inStock });
         if (q.diet) filters.push({ "about.diet": q.diet });
         const { items, nextCursor } = await findPage(db().shopProducts, { filter: { $and: filters }, sortField: "createdAt", cursor: q.cursor, limit: q.limit });
