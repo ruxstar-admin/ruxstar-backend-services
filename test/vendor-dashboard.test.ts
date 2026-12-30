@@ -280,6 +280,133 @@ describe("vendor dashboard", () => {
     await Promise.all([stack.db.events.deleteMany({}), stack.db.staysRooms.deleteMany({}), stack.db.staysBeds.deleteMany({}), stack.db.staysReservations.deleteMany({}), stack.db.turfBookings.deleteMany({})]);
   }, 90_000);
 
+  it("adds up sales and earnings by day and shop, exactly as the statement does", async () => {
+    const owner = await person(true);
+    const customer = await person();
+    const prints = await business(owner, "pod", "Print Hub");
+    const shop = await business(owner, "shop", "Coal And Crave");
+    const empty = (await get("/vendor/earnings", owner.token)).data;
+    expect(empty).toMatchObject({ sales: 0, earnings: 0, orders: 0, businesses: [], today: { sales: 0, orders: 0 } });
+    expect(empty.days).toHaveLength(30);
+
+    const print = await printOrder(customer, prints);
+    const sale = await shopOrder(customer, shop, await product(owner, shop));
+    const declined = await printOrder(customer, prints);
+    expect((await call("POST", `/vendor/orders/${declined.id}/status`, owner.token, { status: "rejected", reason: "Out of paper today" })).statusCode).toBe(200);
+    // One sale moves to yesterday, a minute before midnight in India.
+    const today = empty.to as string;
+    const midnight = new Date(`${today}T00:00:00+05:30`).getTime();
+    await stack.db.ledgerEntries.updateMany({ "source.id": new ObjectId(sale.id) }, { $set: { at: new Date(midnight - 60_000) } });
+    // Money becoming available and a withdrawal change the balance, never what was earned.
+    const vendor = `vendor:${owner.userId.toHexString()}`;
+    const id = new ObjectId();
+    await stack.db.ledgerEntries.insertMany([
+      { txnId: `release:${id}`, kind: "release", accountId: vendor, bucket: "withdrawable", signedPaise: 5_000, source: { type: "payout", id }, at: new Date() },
+      { txnId: `payout:${id}`, kind: "payout", accountId: vendor, bucket: "withdrawable", signedPaise: -5_000, source: { type: "payout", id }, at: new Date() },
+    ]);
+
+    const priceOf = async (which: "podOrders" | "shopOrders", order: string) => (await stack.db[which].findOne({ _id: new ObjectId(order) } as never))!.price.total;
+    const [a, b, c] = [await priceOf("podOrders", print.id), await priceOf("shopOrders", sale.id), await priceOf("podOrders", declined.id)];
+    const got = (await get("/vendor/earnings", owner.token)).data;
+    expect(got).toMatchObject({ sales: a + b + c, orders: 3, today: { sales: a + c, orders: 2 } });
+    expect(got.refunds).toBeGreaterThan(0);
+    const statement = (await get("/vendor/payments/statement?limit=50", owner.token)).data as { kind: string; amount: number }[];
+    const added = statement.filter((l) => ["paid", "refund", "delivery"].includes(l.kind)).reduce((n, l) => n + l.amount, 0);
+    expect(got.earnings).toBe(added);
+    const sum = (list: { sales: number; earnings: number }[], key: "sales" | "earnings") => list.reduce((n, d) => n + d[key], 0);
+    for (const key of ["sales", "earnings"] as const) {
+      expect(sum(got.days, key)).toBe(got[key]);
+      expect(sum(got.businesses, key)).toBe(got[key]);
+    }
+    expect(got.days.at(-2).sales).toBe(b);
+
+    const one = (await get(`/vendor/earnings?business=${shop}&from=${today}&to=${today}`, owner.token)).data;
+    expect(one).toMatchObject({ sales: 0, earnings: 0, businesses: [], days: [{ day: today, sales: 0, earnings: 0 }] });
+    expect((await call("GET", "/vendor/earnings?from=2024-01-01&to=2026-01-01", owner.token)).statusCode).toBe(400);
+    expect((await call("GET", `/vendor/earnings?from=${today}&to=2020-01-01`, owner.token)).statusCode).toBe(400);
+    expect((await get("/vendor/earnings", (await person(true)).token)).data.sales).toBe(0);
+  }, 90_000);
+
+  it("finds orders, products and invoices of your own by number and name", async () => {
+    const owner = await person(true);
+    const customer = await person();
+    const prints = await business(owner, "pod", "Print Hub");
+    const shop = await business(owner, "shop", "Coal And Crave");
+    const print = await printOrder(customer, prints);
+    const sale = await shopOrder(customer, shop, await product(owner, shop));
+    const saleNo = (await stack.db.shopOrders.findOne({ _id: new ObjectId(sale.id) }))!.orderNo;
+    const find = async (q: string, token = owner.token, extra = "") => (await get(`/vendor/search?q=${encodeURIComponent(q)}${extra}`, token)).data as { kind: string; id: string; title: string; business: string }[];
+
+    for (const q of [String(saleNo), `#${saleNo}`]) expect((await find(q)).filter((f) => f.kind === "order").map((f) => f.id)).toContain(sale.id);
+    expect((await find(String(saleNo).slice(1))).map((f) => f.id)).toContain(sale.id);
+    expect((await find("cotton t")).map((f) => [f.kind, f.title, f.business])).toEqual([["product", "Cotton T-shirt", "Coal And Crave"]]);
+    expect((await find(String(saleNo), owner.token, `&business=${prints}`)).map((f) => f.id)).not.toContain(sale.id);
+    expect(await find(".*")).toEqual([]);
+    expect(await find("#")).toEqual([]);
+    expect(await find(String(saleNo), (await person(true)).token)).toEqual([]);
+    const printNo = (await stack.db.podOrders.findOne({ _id: new ObjectId(print.id) }))!.orderNo;
+    expect((await find(String(printNo))).filter((f) => f.kind === "order").map((f) => f.id)).toEqual([print.id]);
+  }, 90_000);
+
+  it("averages over all reviews and lists the unanswered ones", async () => {
+    const owner = await person(true);
+    const [a, b] = [await business(owner, "pod", "Print Hub"), await business(owner, "shop", "Coal And Crave")];
+    expect((await get("/vendor/reviews/summary", owner.token)).data).toEqual({ average: null, count: 0, unanswered: 0, businesses: [] });
+    const review = (shop: string, rating: number, replied: boolean) => ({
+      _id: new ObjectId(), orderId: new ObjectId(), orderNo: 1, shopId: new ObjectId(shop), vendorId: owner.userId, customerId: owner.userId, productLabel: "x", rating, text: null, status: "live", editedAt: null,
+      reply: replied ? { text: "Thanks", by: owner.userId, at: new Date(), editedAt: null } : null, createdAt: new Date(), updatedAt: new Date(), schemaVersion: 1,
+    });
+    const waiting = review(b, 1, false);
+    await stack.db.reviews.insertMany([review(a, 5, true), review(a, 5, true), review(a, 5, true), waiting, { ...review(a, 1, false), status: "removed" }] as never);
+    const all = (await get("/vendor/reviews/summary", owner.token)).data;
+    // (5+5+5+1)/4, not the average of 5 and 1.
+    expect(all).toMatchObject({ average: 4, count: 4, unanswered: 1 });
+    expect(all.businesses).toHaveLength(2);
+    expect((await get(`/vendor/businesses/${b}/reviews?unanswered=true`, owner.token)).data.map((r: { id: string }) => r.id)).toEqual([waiting._id.toHexString()]);
+    expect((await get(`/vendor/businesses/${a}/reviews?unanswered=true`, owner.token)).data).toEqual([]);
+    await stack.db.reviews.deleteMany({});
+  }, 60_000);
+
+  it("splits new and returning customers and measures visits, without counting refunds or the owner", async () => {
+    const owner = await person(true);
+    const [x, y, z] = [await person(), await person(), await person()];
+    const a = await business(owner, "pod", "Print Hub");
+    const b = await business(owner, "pod", "Second Hub");
+    const device = (n: string) => n.repeat(32);
+    const visit = (shop: string, who: string, token?: string) => stack.app.inject({ method: "POST", url: `/v1/vendor/businesses/${shop}/visit`, headers: { "x-client": "web", ...(token ? { authorization: `Bearer ${token}` } : {}) }, payload: { device: device(who) } });
+    const visits = async (query = "") => (await get(`/vendor/visits${query}`, owner.token)).data;
+    expect(await visits()).toMatchObject({ since: null, views: 0, visitors: 0 });
+
+    // x bought from A long ago; the owner's page is opened by x twice, by someone signed out, and by the owner.
+    const old = await printOrder(x, a);
+    await stack.db.ledgerEntries.updateMany({ "source.id": new ObjectId(old.id) }, { $set: { at: new Date(Date.now() - 90 * 86_400_000) } });
+    expect((await visit(a, "a")).statusCode).toBe(200);
+    await visit(a, "a", x.token);
+    await visit(a, "c", x.token);
+    await visit(a, "b");
+    await visit(a, "d", owner.token);
+    await visit(b, "e", y.token);
+    expect((await visit(a, "Z")).statusCode).toBe(400);
+
+    await printOrder(x, a);
+    await printOrder(x, a);
+    await printOrder(x, b);
+    await printOrder(y, a);
+    const refunded = await printOrder(z, a);
+    await call("POST", `/vendor/orders/${refunded.id}/status`, owner.token, { status: "rejected", reason: "Out of paper today" });
+
+    const people = (await get("/vendor/customers", owner.token)).data;
+    expect(people).toMatchObject({ new: 1, returning: 1 });
+    expect(people.businesses.map((r: { name: string; new: number; returning: number }) => [r.name, r.new, r.returning]).sort()).toEqual([["Print Hub", 1, 1], ["Second Hub", 1, 0]]);
+    expect((await get(`/vendor/customers?business=${b}`, owner.token)).data).toMatchObject({ new: 1, returning: 0 });
+
+    const got = await visits();
+    // x on two devices is one visitor; y visited B but bought at A, which isn't a sale from that visit.
+    expect(got).toMatchObject({ since: got.to, views: 5, visitors: 3, buyers: 1 });
+    expect(await visits(`?business=${b}`)).toMatchObject({ views: 1, visitors: 1, buyers: 0 });
+    expect((await get("/vendor/customers", (await person(true)).token)).data).toMatchObject({ new: 0, returning: 0, businesses: [] });
+  }, 120_000);
+
   it("shows the latest business news once each, without personal ones or orders it already rings for", async () => {
     const owner = await person(true);
     const note = (type: string, screen: string, minutes: number) => ({

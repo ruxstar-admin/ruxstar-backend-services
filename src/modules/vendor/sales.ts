@@ -7,7 +7,7 @@ import type { PodOrderDoc, PodOrderStatus, ShopOrderDoc, ShopOrderStatus } from 
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { DEFAULT_LIMIT, encodeCursor, findPage } from "../../platform/pagination.js";
-import { addDays, atTime } from "../coaching/rules.js";
+import { addDays, atTime, DAY_MS, dayOf } from "../coaching/rules.js";
 import { ShopOrder } from "../pod/contracts.js";
 import { dueApplied } from "../pod/order-rules.js";
 import { photoLinks, shopOrderView } from "../pod/orders.js";
@@ -142,3 +142,22 @@ const sales: FastifyPluginAsyncTypebox = async (app) => {
 };
 
 export default sales;
+
+export const MAX_DAYS = 366;
+export const DEFAULT_DAYS = 30;
+export const PeriodQuery = Strict({ ...BusinessQuery.properties, from: Type.Optional(Day), to: Type.Optional(Day) });
+
+/** The days asked for, or the last `DEFAULT_DAYS` in India. */
+export function periodOf(query: { from?: string; to?: string }): { from: string; to: string } {
+  const today = dayOf(new Date());
+  const to = query.to ?? (query.from && query.from > today ? query.from : today);
+  return { from: query.from ?? addDays(to, 1 - DEFAULT_DAYS), to };
+}
+
+/** How many days that is, both included. Refuses days the wrong way round and more than a year. */
+export function daysIn(from: string, to: string): number {
+  dayRange(from, to);
+  const length = Math.round((atTime(to, "00:00").getTime() - atTime(from, "00:00").getTime()) / DAY_MS) + 1;
+  if (length > MAX_DAYS) throw new AppError("VALIDATION_FAILED", "Choose a year or less.", [{ path: "query/from", message: "Choose a year or less." }]);
+  return length;
+}

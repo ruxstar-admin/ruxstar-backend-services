@@ -103782,6 +103782,977 @@
         }
       }
     },
+    "/v1/vendor/earnings": {
+      "get": {
+        "summary": "Sales and earnings for a period: in total, for each day and for each business, and today's",
+        "tags": [
+          "vendor"
+        ],
+        "description": "India's days, both included; the last 30 days when none are given, 366 at most. Money counts on the day it moved: a sale when it was paid, a refund when it was made. A cancelled order is a sale and a refund.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "YYYY-MM-DD, India time"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "YYYY-MM-DD, India time"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "sales",
+                        "orders",
+                        "refunds",
+                        "delivery",
+                        "earnings",
+                        "days",
+                        "businesses",
+                        "today"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "description": "YYYY-MM-DD, India time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "description": "YYYY-MM-DD, India time"
+                        },
+                        "sales": {
+                          "type": "integer",
+                          "description": "Paise customers paid for orders in the period, before refunds"
+                        },
+                        "orders": {
+                          "type": "integer",
+                          "description": "How many payments that was"
+                        },
+                        "refunds": {
+                          "type": "integer",
+                          "description": "Paise taken back from your share for refunds in the period"
+                        },
+                        "delivery": {
+                          "type": "integer",
+                          "description": "Paise taken from your share for riders and couriers"
+                        },
+                        "earnings": {
+                          "type": "integer",
+                          "description": "Your share after fees, refunds and delivery: the statement's paid, refund and delivery lines added up"
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "day",
+                              "sales",
+                              "earnings"
+                            ],
+                            "properties": {
+                              "day": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                                "description": "YYYY-MM-DD, India time"
+                              },
+                              "sales": {
+                                "type": "integer"
+                              },
+                              "earnings": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Every day of the period, quiet ones too"
+                        },
+                        "businesses": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "sales",
+                              "orders",
+                              "refunds",
+                              "delivery",
+                              "earnings"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "sales": {
+                                "type": "integer",
+                                "description": "Paise customers paid for orders in the period, before refunds"
+                              },
+                              "orders": {
+                                "type": "integer",
+                                "description": "How many payments that was"
+                              },
+                              "refunds": {
+                                "type": "integer",
+                                "description": "Paise taken back from your share for refunds in the period"
+                              },
+                              "delivery": {
+                                "type": "integer",
+                                "description": "Paise taken from your share for riders and couriers"
+                              },
+                              "earnings": {
+                                "type": "integer",
+                                "description": "Your share after fees, refunds and delivery: the statement's paid, refund and delivery lines added up"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Those with money in or out, the highest earning first"
+                        },
+                        "today": {
+                          "type": "object",
+                          "required": [
+                            "day",
+                            "sales",
+                            "orders",
+                            "refunds",
+                            "delivery",
+                            "earnings"
+                          ],
+                          "properties": {
+                            "day": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                              "description": "YYYY-MM-DD, India time"
+                            },
+                            "sales": {
+                              "type": "integer",
+                              "description": "Paise customers paid for orders in the period, before refunds"
+                            },
+                            "orders": {
+                              "type": "integer",
+                              "description": "How many payments that was"
+                            },
+                            "refunds": {
+                              "type": "integer",
+                              "description": "Paise taken back from your share for refunds in the period"
+                            },
+                            "delivery": {
+                              "type": "integer",
+                              "description": "Paise taken from your share for riders and couriers"
+                            },
+                            "earnings": {
+                              "type": "integer",
+                              "description": "Your share after fees, refunds and delivery: the statement's paid, refund and delivery lines added up"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/search": {
+      "get": {
+        "summary": "Find your orders, bookings, products and invoices",
+        "tags": [
+          "vendor"
+        ],
+        "description": "By order number, whole or part, with or without #; by the customer's name; by a product's name; or by an invoice number. Up to 10 of each kind of record, the newest first.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "q",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "id",
+                          "module",
+                          "listingId",
+                          "title",
+                          "detail",
+                          "business",
+                          "businessId"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "order"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "booking"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "product"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "invoice"
+                                ]
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "module": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pod"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "events"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "coaching"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gigs"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym"
+                                ]
+                              }
+                            ],
+                            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                          },
+                          "listingId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The event or course of a booking"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "business": {
+                            "type": "string"
+                          },
+                          "businessId": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/customers": {
+      "get": {
+        "summary": "How many customers were new and how many came back, for a period",
+        "tags": [
+          "vendor"
+        ],
+        "description": "Each customer counts once. New: their first purchase was in the period. Returning: they had bought before it. A purchase is one paid for and not refunded in full. For a business, only purchases there count; the total looks at all of them together, so a customer of two businesses counts once.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "YYYY-MM-DD, India time"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "YYYY-MM-DD, India time"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "new",
+                        "returning",
+                        "businesses"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "description": "YYYY-MM-DD, India time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "description": "YYYY-MM-DD, India time"
+                        },
+                        "new": {
+                          "type": "integer"
+                        },
+                        "returning": {
+                          "type": "integer"
+                        },
+                        "businesses": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "new",
+                              "returning"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "new": {
+                                "type": "integer"
+                              },
+                              "returning": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/businesses/{id}/visit": {
+      "post": {
+        "summary": "Count one opening of a live business's public page",
+        "tags": [
+          "vendor"
+        ],
+        "description": "No sign-in needed. `device` is a random code the website or app made for this device. The owner's own visits aren't counted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "device"
+                ],
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{32}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "done"
+                      ],
+                      "properties": {
+                        "done": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/visits": {
+      "get": {
+        "summary": "Views, visitors and how many of them bought, for a period",
+        "tags": [
+          "vendor"
+        ],
+        "description": "`since` is the first day Ruxstar counted any visit, or null before that: earlier days have no numbers, which isn't the same as no visits. A purchase is one paid for and not refunded in full, at the business visited.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "YYYY-MM-DD, India time"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "YYYY-MM-DD, India time"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "since",
+                        "views",
+                        "visitors",
+                        "buyers",
+                        "businesses"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "description": "YYYY-MM-DD, India time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "description": "YYYY-MM-DD, India time"
+                        },
+                        "since": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                              "description": "YYYY-MM-DD, India time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "views": {
+                          "type": "integer",
+                          "description": "Times the page was opened"
+                        },
+                        "visitors": {
+                          "type": "integer",
+                          "description": "Different people or devices"
+                        },
+                        "buyers": {
+                          "type": "integer",
+                          "description": "Visitors who bought after visiting, in the same days"
+                        },
+                        "businesses": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "views",
+                              "visitors",
+                              "buyers"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "views": {
+                                "type": "integer",
+                                "description": "Times the page was opened"
+                              },
+                              "visitors": {
+                                "type": "integer",
+                                "description": "Different people or devices"
+                              },
+                              "buyers": {
+                                "type": "integer",
+                                "description": "Visitors who bought after visiting, in the same days"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vendor/coupons": {
       "get": {
         "summary": "Your coupons, newest first",
@@ -196871,6 +197842,154 @@
         }
       }
     },
+    "/v1/vendor/reviews/summary": {
+      "get": {
+        "summary": "Your rating over all reviews, and how many have no reply yet",
+        "tags": [
+          "vendor"
+        ],
+        "description": "The average is over every review, not over each business's average.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "average",
+                        "count",
+                        "unanswered",
+                        "businesses"
+                      ],
+                      "properties": {
+                        "average": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "count": {
+                          "type": "integer"
+                        },
+                        "unanswered": {
+                          "type": "integer"
+                        },
+                        "businesses": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "average",
+                              "count",
+                              "unanswered"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "average": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "unanswered": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vendor/businesses/{id}/reviews": {
       "get": {
         "summary": "Your shop's reviews, newest first",
@@ -196898,6 +198017,15 @@
             "in": "query",
             "name": "limit",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "unanswered",
+            "required": false,
+            "description": "Only those you haven't replied to"
           },
           {
             "schema": {

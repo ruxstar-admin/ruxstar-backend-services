@@ -261,6 +261,21 @@ export interface FreelancerProfile {
   portfolio: { photos: BusinessPhoto[]; links: { id: string; title: string; url: string }[] };
 }
 
+/** One device's openings of a business's public page on one day in India. Kept 13 months. */
+export interface BusinessVisitDoc {
+  _id: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  day: string;
+  /** A random code the website or app made for the device. */
+  device: string;
+  /** Who was signed in, once they were. */
+  userId?: ObjectId;
+  views: number;
+  firstAt: Date;
+  at: Date;
+}
+
 export interface BusinessDoc extends Stamped {
   _id: ObjectId;
   ownerId: ObjectId;
@@ -4360,6 +4375,9 @@ export class Database {
   }
   get hallBookings() {
     return this.db.collection<HallBookingDoc>("hall_bookings");
+  }
+  get businessVisits() {
+    return this.db.collection<BusinessVisitDoc>("business_visits");
   }
   get hallVisits() {
     return this.db.collection<HallVisitDoc>("hall_visits");
