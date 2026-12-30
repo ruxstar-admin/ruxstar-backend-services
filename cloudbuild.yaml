@@ -50,6 +50,8 @@ steps:
       - --region=${_REGION}
       - --platform=managed
       - --port=8080
+      # Starting the API needs about 250 MB of heap, and Node only gets about half of the memory given here.
+      - --memory=1Gi
       - --allow-unauthenticated
       - --service-account=${_RUNTIME_SA}
       # All outgoing traffic leaves through connector ruxstar-connector (subnet ruxstar-connector-subnet) and Cloud NAT
