@@ -144,6 +144,7 @@ export const QueueQuery = Strict({
   category: Type.Optional(SupportCategory),
   assignee: Type.Optional(Type.Union([Type.Literal("me"), Type.Literal("none")])),
   q: Type.Optional(Type.String({ maxLength: 20, description: "A ticket number, with or without RX-" })),
+  overdue: Type.Optional(Type.Boolean({ description: "Open tickets past their reply-by time. The same count as the dashboard's past-reply-by tile." })),
 });
 
 export const StaffReply = Strict({

@@ -8,6 +8,7 @@ import { ok } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { StatsQuery, StatsResult, type StatsData, type StatsModule } from "./contracts.js";
 import { ofModule } from "../shop/rules.js";
+import { heldNets } from "./held-balances.js";
 import { accessOf, type Permission } from "./permissions.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -141,7 +142,12 @@ async function listings(d: Database, module: StatsModule): Promise<ModuleBlock["
 }
 
 /** Paid, or free: free tickets and classes have no payment. Unpaid checkouts never count. */
-const PAID_OR_FREE = { $or: [{ "payment.paidAt": { $type: "date" } }, { payment: null }] };
+export const PAID_OR_FREE = { $or: [{ "payment.paidAt": { $type: "date" } }, { payment: null }] };
+
+/** Print orders the dashboard counts as under way. */
+export const OPEN_POD_ORDERS = ["placed", "accepted", "printing", "ready", "out_for_delivery"] as const;
+/** Shop and grocery orders the dashboard counts as under way. */
+export const OPEN_SHOP_ORDERS = ["paid", "accepted", "packed", "out_for_delivery", "ready_for_pickup"] as const;
 
 /** Placed today and this week, from the `createdAt` index; at most a week of documents is read. */
 async function placed<T extends Document>(collection: Collection<T>, p: Periods, filter: Document = PAID_OR_FREE) {
@@ -157,7 +163,7 @@ async function placed<T extends Document>(collection: Collection<T>, p: Periods,
 async function openCount(d: Database, module: StatsModule, now: Date): Promise<number> {
   switch (module) {
     case "pod":
-      return d.podOrders.countDocuments({ status: { $in: ["placed", "accepted", "printing", "ready", "out_for_delivery"] } });
+      return d.podOrders.countDocuments({ status: { $in: [...OPEN_POD_ORDERS] } });
     case "events":
       return d.eventOrders.countDocuments({ status: "confirmed", endsAt: { $gt: now } });
     case "coaching": {
@@ -170,7 +176,7 @@ async function openCount(d: Database, module: StatsModule, now: Date): Promise<n
       return d.staysReservations.countDocuments({ status: { $in: ["confirmed", "moved_in"] } });
     case "shop":
     case "grocery":
-      return d.shopOrders.countDocuments({ status: { $in: ["paid", "accepted", "packed", "out_for_delivery", "ready_for_pickup"] }, ...ofModule(module) });
+      return d.shopOrders.countDocuments({ status: { $in: [...OPEN_SHOP_ORDERS] }, ...ofModule(module) });
     case "gigs":
       return d.gigOrders.countDocuments({ status: { $in: [...OPEN_GIG_ORDERS] } });
     case "salon":
@@ -253,18 +259,12 @@ async function flows(d: Database, p: Periods): Promise<Partial<Record<BusinessMo
   return out;
 }
 
-/** Vendors' and partners' pending balances by module. Released and refunded orders net to zero, so this is what's still held. */
+/** Vendors' and partners' pending balances by module. A sale nets to zero once it is released or refunded. */
 async function held(d: Database): Promise<Partial<Record<BusinessModule, number>>> {
-  const rows = await d.ledgerEntries
-    .aggregate<{ _id: LedgerEntryDoc["source"]["type"]; held: number }>(
-      [{ $match: { bucket: "pending", accountId: { $ne: "ruxstar" } } }, { $group: { _id: "$source.type", held: { $sum: "$signedPaise" } } }],
-      { hint: "pending_by_source" },
-    )
-    .toArray();
   const out: Partial<Record<BusinessModule, number>> = {};
-  for (const row of rows) {
-    const module = SOURCE_MODULE[row._id];
-    if (module) out[module] = Math.max(0, row.held);
+  for (const row of await heldNets(d)) {
+    const module = SOURCE_MODULE[row.type];
+    if (module) out[module] = (out[module] ?? 0) + row.amount;
   }
   return out;
 }

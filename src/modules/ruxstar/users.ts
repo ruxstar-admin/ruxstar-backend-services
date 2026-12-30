@@ -12,6 +12,7 @@ import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { SuspendBody, UserList, UserOne, UserParams, UsersQuery, type UserDetail, type UserRow } from "./contracts.js";
 import { assertCanManage, isPermission } from "./permissions.js";
+import { indiaPeriods } from "./stats.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -134,16 +135,22 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["ruxstar"],
         summary: "Find people",
-        description: "Newest first. Without `status`, deleted accounts are left out.",
+        description: "Newest first. Without `status`, deleted accounts are left out. `verified` and `joined` are the dashboard's people tiles.",
         querystring: UsersQuery,
         response: { 200: UserList, ...Errors },
         security,
       },
     },
     async (request) => {
-      const { q, status, cursor, limit } = request.query;
+      const { q, status, verified, joined, cursor, limit } = request.query;
+      const from = joined ? indiaPeriods(new Date())[joined === "today" ? "today" : "week"] : null;
       const { items, nextCursor } = await findPage(db().users, {
-        filter: { ...matching(q), status: status ?? { $ne: "deleted" } },
+        filter: {
+          ...matching(q),
+          status: status ?? { $ne: "deleted" },
+          ...(verified ? { "kyc.base": "approved" } : {}),
+          ...(from ? { createdAt: { $gte: from } } : {}),
+        },
         sortField: "createdAt",
         cursor,
         limit,

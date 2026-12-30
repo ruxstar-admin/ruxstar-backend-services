@@ -449,6 +449,11 @@ export const ConsoleOrdersQuery = Strict({
   status: Type.Optional(OrderStatus),
   freelancer: Type.Optional(ObjectIdString),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "An order number, or words in the title" })),
+  when: Type.Optional(
+    Type.Union([Type.Literal("today"), Type.Literal("week"), Type.Literal("open")], {
+      description: "`today` and `week` are paid orders placed since midnight or Monday in India. `open` is orders not yet completed or cancelled. Same counts as the dashboard. A `status` replaces `open`.",
+    }),
+  ),
 });
 export const DecideBody = Strict({
   outcome: Type.Union([Type.Literal("full"), Type.Literal("part"), Type.Literal("none")], {

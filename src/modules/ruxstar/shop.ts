@@ -37,6 +37,7 @@ import { returnPhotos, ReturnPhotos } from "../shop/return-photos.js";
 import { loadBanned } from "../shop/products.js";
 import { emptyGrocery, eventOf, moduleOfDoc, ofModule, say, shopSettings, type ShopSettings } from "../shop/rules.js";
 import { consoleOrderViews, setupView, storeCard, vendorProduct } from "../shop/views.js";
+import { OPEN_SHOP_ORDERS, PAID_OR_FREE, indiaPeriods } from "./stats.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const bannedView = (b: ShopBannedDoc) => ({ key: b._id, name: b.name, words: b.words, active: b.active, updatedAt: b.updatedAt.toISOString() });
@@ -327,10 +328,15 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
         },
       },
       async (request) => {
-        const { shop: shopId, status, returns, cursor, limit } = request.query;
+        const { shop: shopId, status, returns, when, cursor, limit } = request.query;
         const filter: Filter<ShopOrderDoc> = { ...ofModule(module) };
         if (shopId) filter.businessId = new ObjectId(shopId);
-        if (status) filter.status = status;
+        if (when === "open") filter.status = { $in: [...OPEN_SHOP_ORDERS] };
+        else if (status) filter.status = status;
+        if (when === "today" || when === "week") {
+          filter.createdAt = { $gte: indiaPeriods(new Date())[when === "today" ? "today" : "week"] };
+          Object.assign(filter, PAID_OR_FREE);
+        }
         if (returns) filter["return.status"] = returns === "open" ? { $in: ["requested", "approved"] } : "rejected";
         const { items, nextCursor } = await findPage(db().shopOrders, { filter, sortField: "createdAt", cursor, limit });
         return page(request, await consoleOrderViews(db(), await freshShop(app, db(), items)), nextCursor);

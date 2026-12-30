@@ -681,6 +681,8 @@ export const UsersQuery = Strict({
   ...PageQuery,
   q: Type.Optional(Type.String({ maxLength: 80, description: "Phone digits, @username, a name, a card number like RUX-1A2B-3C4D, or an id" })),
   status: Type.Optional(UserStatus),
+  verified: Type.Optional(Type.Boolean({ description: "Only accounts whose base verification is approved. Deleted accounts stay out unless `status` is `deleted`." })),
+  joined: Type.Optional(Type.Union([Type.Literal("today"), Type.Literal("week")], { description: "Joined since midnight, or since Monday, in India time. Same windows as the dashboard." })),
 });
 
 const Roles = Strict({ vendor: Type.Boolean(), delivery: Type.Boolean(), ruxstarStaff: Type.Boolean(), admin: Type.Boolean() });
@@ -776,6 +778,11 @@ const Party = Strict({ id: ObjectIdString, name: Type.String() });
 export const PayoutsQuery = Strict({
   ...PageQuery,
   status: Type.Optional(Type.Union([Type.Literal("pending"), Type.Literal("failed"), Type.Literal("paid")], { default: "pending" })),
+  paidSince: Type.Optional(
+    Type.Union([Type.Literal("month"), DateTime], {
+      description: "With `status=paid`: `month` is since the 1st 00:00 India time (the dashboard's paid-this-month total), or a date-time the payout was paid at or after",
+    }),
+  ),
 });
 export const PayoutParams = Strict({ id: ObjectIdString });
 
@@ -799,7 +806,33 @@ export type StaffPayout = Static<typeof StaffPayout>;
 export const StaffPayoutList = ListEnvelope(StaffPayout);
 export const StaffPayoutOne = Envelope(StaffPayout);
 
-export const HeldQuery = Strict({ ...PageQuery, orderNo: Type.Optional(Type.Integer({ minimum: 1, description: "Find one order by its number" })) });
+export const HeldQuery = Strict({
+  ...PageQuery,
+  orderNo: Type.Optional(Type.Integer({ minimum: 1, description: "Find one order by its number. Ignored when `balances` is set." })),
+  balances: Type.Optional(
+    Type.Boolean({
+      description:
+        "Pending vendor and partner balances, one row per sale, across every module. Their amounts add up to the dashboard's held total. `module` limits that list. Without this, the list is delivered print orders still on hold.",
+    }),
+  ),
+  module: Type.Optional(BusinessModule),
+});
+
+export const PodOrdersQuery = Strict({
+  ...PageQuery,
+  when: Type.Optional(
+    Type.Union([Type.Literal("today"), Type.Literal("week"), Type.Literal("open")], {
+      description: "`today` and `week` are paid or free orders placed since midnight or Monday in India. `open` is orders still being printed or delivered. Same counts as the dashboard.",
+    }),
+  ),
+});
+export const PodOrderRow = Strict({
+  id: ObjectIdString,
+  orderNo: Type.Integer(),
+  status: Type.String(),
+  createdAt: DateTime,
+});
+export const PodOrderList = ListEnvelope(PodOrderRow);
 export const HeldParams = Strict({ id: ObjectIdString });
 
 export const HeldOrder = Strict({

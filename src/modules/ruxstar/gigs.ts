@@ -11,6 +11,7 @@ import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { notifyGigs } from "../notifications/notify.js";
+import { OPEN_GIG_ORDERS, indiaPeriods } from "./stats.js";
 import { escapeRegex } from "../pod/shops.js";
 import {
   ConsoleFreelancerList,
@@ -243,9 +244,14 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { status, freelancer, q, cursor, limit } = request.query;
+      const { status, freelancer, q, when, cursor, limit } = request.query;
       const filter: Filter<GigOrderDoc> = {};
       if (status) filter.status = status;
+      else if (when === "open") filter.status = { $in: [...OPEN_GIG_ORDERS] };
+      if (when === "today" || when === "week") {
+        filter.createdAt = { $gte: indiaPeriods(new Date())[when === "today" ? "today" : "week"] };
+        filter["payment.paidAt"] = { $type: "date" };
+      }
       if (freelancer) filter.businessId = new ObjectId(freelancer);
       const words = q?.trim().replace(/^#/, "");
       if (words) filter.$or = /^\d+$/.test(words) ? [{ orderNo: Number(words) }] : [{ title: { $regex: escapeRegex(words), $options: "i" } }];

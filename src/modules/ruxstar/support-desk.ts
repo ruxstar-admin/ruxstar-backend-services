@@ -182,19 +182,20 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["ruxstar"],
         summary: "Help tickets, latest activity first",
-        description: "`status` defaults to open (waiting for Ruxstar). `assignee` is `me` or `none`; `q` finds a ticket by number.",
+        description: "`status` defaults to open (waiting for Ruxstar). `assignee` is `me` or `none`; `q` finds a ticket by number. `overdue` is open tickets past their reply-by time.",
         querystring: QueueQuery,
         response: { 200: StaffTicketList, ...Errors },
         security,
       },
     },
     async (request) => {
-      const { status = "open", category, assignee, q, cursor, limit } = request.query;
+      const { status = "open", category, assignee, q, overdue, cursor, limit } = request.query;
       const number = q?.trim().match(/^(?:rx-?)?(\d{1,9})$/i);
       const filter: Filter<SupportTicketDoc> = number
         ? { ticketNo: Number(number[1]) }
         : {
-            status,
+            status: overdue ? "open" : status,
+            ...(overdue ? { slaDueAt: { $lt: new Date() } } : {}),
             ...(category ? { category } : {}),
             ...(assignee === "me" ? { assigneeId: request.auth!.userId } : assignee === "none" ? { assigneeId: null } : {}),
           };

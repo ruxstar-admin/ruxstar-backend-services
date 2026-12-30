@@ -1,18 +1,20 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { ObjectId, type WithId } from "mongodb";
+import { ObjectId, type Collection, type Document, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { PayoutDoc, PodOrderDoc } from "../../platform/db.js";
+import type { Database, PayoutDoc, PodOrderDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
-import { findPage } from "../../platform/pagination.js";
+import { DEFAULT_LIMIT, MAX_LIMIT, decodeCursor, encodeCursor, findPage } from "../../platform/pagination.js";
 import { releaseRiderPay, riderPayHeld } from "../delivery/pay.js";
 import { dueApplied, releaseEarly } from "../pod/order-rules.js";
 import { shopShareLeft } from "../pod/orders.js";
 import { failureText, payeeOf, settlePayout } from "../vendor/payouts.js";
+import { heldNets, moduleOfHold, type HeldNet } from "./held-balances.js";
+import { indiaPeriods } from "./stats.js";
 import {
   HeldList,
   HeldParams,
@@ -29,6 +31,93 @@ import {
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const iso = (date: Date | null | undefined) => date?.toISOString() ?? null;
+
+const salesOf = (db: Database, type: HeldNet["type"]): Collection<Document> | null => {
+  switch (type) {
+    case "pod_order":
+      return db.podOrders as unknown as Collection<Document>;
+    case "event_order":
+      return db.eventOrders as unknown as Collection<Document>;
+    case "coaching_order":
+      return db.coachingOrders as unknown as Collection<Document>;
+    case "turf_booking":
+      return db.turfBookings as unknown as Collection<Document>;
+    case "stay_reservation":
+      return db.staysReservations as unknown as Collection<Document>;
+    case "shop_order":
+    case "grocery_order":
+      return db.shopOrders as unknown as Collection<Document>;
+    case "gig_order":
+      return db.gigOrders as unknown as Collection<Document>;
+    case "salon_booking":
+    case "clinic_booking":
+      return db.apptBookings as unknown as Collection<Document>;
+    case "hall_booking":
+      return db.hallBookings as unknown as Collection<Document>;
+    case "gym_membership":
+      return db.gymMemberships as unknown as Collection<Document>;
+    default:
+      return null;
+  }
+};
+
+/** One page of pending balances, newest movement first. Amounts on every page add up to the dashboard held total. */
+async function balancePage(db: Database, module: string | undefined, cursor: string | undefined, limit: number | undefined): Promise<[HeldOrder[], string | null]> {
+  const cap = Math.min(limit ?? DEFAULT_LIMIT, MAX_LIMIT);
+  const hex = (id: ObjectId) => id.toHexString();
+  let rows = (await heldNets(db)).filter((row) => !module || moduleOfHold(row.type) === module);
+  rows.sort((a, b) => b.at.getTime() - a.at.getTime() || hex(b.id).localeCompare(hex(a.id)));
+  if (cursor) {
+    const decoded = decodeCursor(cursor);
+    const at = decoded.value instanceof Date ? decoded.value.getTime() : NaN;
+    const id = hex(decoded.id);
+    rows = rows.filter((row) => row.at.getTime() < at || (row.at.getTime() === at && hex(row.id) < id));
+  }
+  const chosen = rows.slice(0, cap);
+  const last = chosen.at(-1);
+  return [await balanceViews(db, chosen), rows.length > cap && last ? encodeCursor(last.at, last.id) : null];
+}
+
+async function balanceViews(db: Database, rows: HeldNet[]): Promise<HeldOrder[]> {
+  const groups = new Map<HeldNet["type"], HeldNet[]>();
+  for (const row of rows) groups.set(row.type, [...(groups.get(row.type) ?? []), row]);
+  const sales = new Map<string, { orderNo: number; vendorId?: ObjectId; businessId?: ObjectId }>();
+  await Promise.all(
+    [...groups.entries()].map(async ([type, group]) => {
+      const collection = salesOf(db, type);
+      if (!collection) return;
+      const docs = await collection.find({ _id: { $in: group.map((row) => row.id) } }, { projection: { orderNo: 1, vendorId: 1, shopId: 1, businessId: 1 } }).toArray();
+      for (const doc of docs) {
+        const vendorId = doc.vendorId instanceof ObjectId ? doc.vendorId : undefined;
+        const businessId = doc.businessId instanceof ObjectId ? doc.businessId : doc.shopId instanceof ObjectId ? doc.shopId : undefined;
+        sales.set(doc._id.toHexString(), { orderNo: typeof doc.orderNo === "number" ? doc.orderNo : 0, vendorId, businessId });
+      }
+    }),
+  );
+  const vendorIds = [...sales.values()].flatMap((sale) => (sale.vendorId ? [sale.vendorId] : []));
+  const businessIds = [...sales.values()].flatMap((sale) => (sale.businessId ? [sale.businessId] : []));
+  const [users, businesses] = await Promise.all([
+    vendorIds.length ? db.users.find({ _id: { $in: vendorIds } }, { projection: { name: 1 } }).toArray() : [],
+    businessIds.length ? db.businesses.find({ _id: { $in: businessIds } }, { projection: { name: 1 } }).toArray() : [],
+  ]);
+  return rows.map((row) => {
+    const sale = sales.get(row.id.toHexString());
+    const vendor = sale?.vendorId ? users.find((user) => user._id.equals(sale.vendorId!)) : undefined;
+    const business = sale?.businessId ? businesses.find((shop) => shop._id.equals(sale.businessId!)) : undefined;
+    return {
+      id: row.id.toHexString(),
+      orderNo: sale?.orderNo ?? 0,
+      module: moduleOfHold(row.type) as HeldOrder["module"],
+      business: business ? { id: business._id.toHexString(), name: business.name } : null,
+      vendor: { id: (sale?.vendorId ?? row.id).toHexString(), name: vendor?.name || "Held balance" },
+      amount: row.amount,
+      deliveredAt: null,
+      releaseAt: row.at.toISOString(),
+      problemOpen: false,
+      partner: null,
+    };
+  });
+}
 
 /** Vendors' and partners' withdrawals and the order shares still on hold, for the Ruxstar team. */
 const payouts: FastifyPluginAsyncTypebox = async (app) => {
@@ -101,15 +190,23 @@ const payouts: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["ruxstar"],
         summary: "Vendors' and delivery partners' withdrawals, newest first",
-        description: "`pending` is on the way, `failed` came back to the payee's balance, `paid` reached their account. `payee` says whose it is.",
+        description:
+          "`pending` is on the way, `failed` came back to the payee's balance, `paid` reached their account. `payee` says whose it is. " +
+          "`paidSince=month` is the dashboard's paid-this-month total.",
         querystring: PayoutsQuery,
         response: { 200: StaffPayoutList, ...Errors },
         security,
       },
     },
     async (request) => {
-      const { status = "pending", cursor, limit } = request.query;
-      const { items, nextCursor } = await findPage(db().payouts, { filter: { status }, sortField: "createdAt", cursor, limit });
+      const { status = "pending", paidSince, cursor, limit } = request.query;
+      const paidFrom = status === "paid" && paidSince ? (paidSince === "month" ? indiaPeriods(new Date()).month : new Date(paidSince)) : null;
+      const { items, nextCursor } = await findPage(db().payouts, {
+        filter: { status, ...(paidFrom ? { paidAt: { $gte: paidFrom } } : {}) },
+        sortField: "createdAt",
+        cursor,
+        limit,
+      });
       return page(request, await payoutRows(items), nextCursor);
     },
   );
@@ -159,15 +256,20 @@ const payouts: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["ruxstar"],
         summary: "Delivered orders whose share is still on hold, latest release date first",
         description:
-          "Print orders wait 48 hours after delivery, and while a reported problem is open. A Ruxstar partner's pay for the delivery " +
-          "waits 48 hours too, and longer only while a report that it never arrived is open.",
+          "Without `balances`, print orders wait 48 hours after delivery, and while a reported problem is open. A Ruxstar partner's pay for the delivery " +
+          "waits 48 hours too, and longer only while a report that it never arrived is open. With `balances`, each row is one sale's pending " +
+          "vendor and partner balance, and the amounts add up to the dashboard held total for that module, or for every module.",
         querystring: HeldQuery,
         response: { 200: HeldList, ...Errors },
         security,
       },
     },
     async (request) => {
-      const { orderNo, cursor, limit } = request.query;
+      const { orderNo, balances, module, cursor, limit } = request.query;
+      if (balances) {
+        const [rows, next] = await balancePage(db(), module, cursor, limit);
+        return page(request, rows, next);
+      }
       const { items, nextCursor } = await findPage(db().podOrders, {
         filter: { status: "delivered", releasedAt: null, releaseAt: { $ne: null }, ...(orderNo ? { orderNo } : {}) },
         sortField: "releaseAt",

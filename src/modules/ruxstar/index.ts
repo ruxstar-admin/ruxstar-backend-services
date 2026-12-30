@@ -36,6 +36,7 @@ import collegesConsole from "./colleges.js";
 import shareRules from "./share-rules.js";
 import orderProblems from "./order-problems.js";
 import payouts from "./payouts.js";
+import podOrders from "./pod-orders.js";
 import peopleReports from "./people-reports.js";
 import { notifyAreaOpened } from "../notifications/notify.js";
 import deliveries from "./deliveries.js";
@@ -106,6 +107,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(refunds);
   await app.register(deliveries);
   await app.register(deliveryReport);
+  await app.register(podOrders);
   await app.register(coupons);
   await app.register(users);
   await app.register(staff);

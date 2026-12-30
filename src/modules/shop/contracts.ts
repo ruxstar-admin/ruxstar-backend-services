@@ -574,6 +574,11 @@ export const ConsoleOrdersQuery = Strict({
   returns: Type.Optional(
     Type.Union([Type.Literal("open"), Type.Literal("rejected")], { description: "open: requested or approved. rejected: the shop turned it down; Ruxstar can still approve" }),
   ),
+  when: Type.Optional(
+    Type.Union([Type.Literal("today"), Type.Literal("week"), Type.Literal("open")], {
+      description: "`today` and `week` are paid or free orders placed since midnight or Monday in India. `open` is orders still with the shop or on the way. Same counts as the dashboard.",
+    }),
+  ),
 });
 export const ConsoleCancelBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "The customer and the shop are told" }) });
 export const ConsoleReturnBody = Strict({

@@ -167,31 +167,46 @@ describe("console stats", () => {
       { _id: new ObjectId(), status: "delivered", ...stamp(old) },
     ] as never);
 
-    const entry = (kind: string, accountId: string, bucket: string, signedPaise: number, type: string, at = p.today) => ({
+    const entry = (kind: string, accountId: string, bucket: string, signedPaise: number, type: string, at = p.today, sourceId = new ObjectId()) => ({
       txnId: `${kind}:${no()}`,
       kind,
       accountId,
       bucket,
       signedPaise,
-      source: { type, id: new ObjectId() },
+      source: { type, id: sourceId },
       at,
     });
     const vendor = `vendor:${new ObjectId().toHexString()}`;
+    const released = new ObjectId();
     await d.ledgerEntries.insertMany([
       ...times.map((t) => entry("payment", "gateway", "withdrawable", -1000, "pod_order", t)),
       entry("payment", "gateway", "withdrawable", -500, "event_order"),
       entry("refund", "gateway", "withdrawable", 300, "pod_order"),
       entry("refund", "gateway", "withdrawable", 700, "pod_order", ago(p.month, 1)),
       entry("payout", "gateway", "withdrawable", 5000, "payout"),
+      entry("payment", vendor, "pending", 900, "pod_order", p.today, released),
       entry("payment", vendor, "pending", 900, "pod_order"),
-      entry("payment", vendor, "pending", 900, "pod_order"),
-      entry("release", vendor, "pending", -900, "pod_order"),
+      entry("release", vendor, "pending", -900, "pod_order", p.today, released),
       entry("rider_pay", `rider:${new ObjectId().toHexString()}`, "pending", 100, "pod_order"),
       entry("payment", "ruxstar", "pending", 100, "pod_order"),
       entry("payment", vendor, "pending", 400, "shop_order"),
     ] as never);
 
-    const payout = (status: string, amount: number, paidAt: Date | null = null) => ({ _id: new ObjectId(), vendorId: new ObjectId(), status, amount, fee: 0, paidAt, ...stamp() });
+    const payout = (status: string, amount: number, paidAt: Date | null = null) => ({
+      _id: new ObjectId(),
+      vendorId: new ObjectId(),
+      status,
+      amount,
+      fee: 0,
+      to: "bank",
+      transferId: `tr_${no()}`,
+      utr: null,
+      failure: null,
+      attempts: 1,
+      checkedAt: null,
+      paidAt,
+      ...stamp(),
+    });
     await d.payouts.insertMany([
       payout("pending", 5000),
       payout("pending", 3000),
@@ -324,5 +339,41 @@ describe("console stats", () => {
     expect(delivery.modules).toEqual([{ module: "delivery", businesses: null, listings: null, orders: { today: 1, thisWeek: 1, open: 1 }, money: null }]);
 
     expect((await stats(admin.token, "?module=ledger")).statusCode).toBe(400);
+  });
+
+  /** Every page of a staff list. */
+  async function every(path: string) {
+    const rows: { amount: number }[] = [];
+    let cursor: string | null = null;
+    do {
+      const url: string = cursor ? `${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}` : path;
+      const res = await stack.app.inject({ method: "GET", url, headers: web(admin.token) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as { data: { amount: number }[]; meta: { nextCursor: string | null } };
+      rows.push(...body.data);
+      cursor = body.meta.nextCursor;
+    } while (cursor);
+    return rows;
+  }
+
+  it("makes each payout total the sum of the list it opens", async () => {
+    const data = await fresh(admin.token);
+    const sum = (rows: { amount: number }[]) => rows.reduce((total, row) => total + row.amount, 0);
+    const balances = await every("/v1/ruxstar/held-orders?balances=true");
+    expect(sum(balances)).toBe(data.money.held);
+    const podHeld = await every("/v1/ruxstar/held-orders?balances=true&module=pod");
+    expect(sum(podHeld)).toBe((block(data, "pod").money as { held: number }).held);
+    const shopHeld = await every("/v1/ruxstar/held-orders?balances=true&module=shop");
+    expect(sum(shopHeld)).toBe((block(data, "shop").money as { held: number }).held);
+    for (const status of ["pending", "failed"] as const) {
+      const rows = await every(`/v1/ruxstar/payouts?status=${status}`);
+      expect(rows.length).toBe(data.money.payouts[status].count);
+      expect(sum(rows)).toBe(data.money.payouts[status].amount);
+    }
+    const paid = await every("/v1/ruxstar/payouts?status=paid&paidSince=month");
+    expect(paid.length).toBe(data.money.payouts.paidThisMonth.count);
+    expect(sum(paid)).toBe(data.money.payouts.paidThisMonth.amount);
+    const open = await every("/v1/ruxstar/pod-orders?when=open");
+    expect(open.length).toBe((block(data, "pod").orders as { open: number }).open);
   });
 });
