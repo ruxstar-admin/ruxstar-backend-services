@@ -265,6 +265,46 @@ describe("colleges", () => {
       const back = await stack.db.institutionShares.findOne({ kind: "clawback" });
       expect(back).toMatchObject({ percent: 30, commission: -5_000, amount: -1_500, rule: { version: 1, scope: "module" } });
     });
+
+    it("applies a rule only inside its effective dates and claws back at the percent booked at release", async () => {
+      const { id, rep } = await verified();
+      const student = await link(id, rep);
+      const shop = await business({ state: "Telangana", city: "Hyderabad", pincode: "500081" });
+      const yesterday = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+      await rule({ scope: "business", value: shop.toHexString(), percent: 50, effectiveFrom: tomorrow });
+      await rule({ scope: "pincode", value: "500081", percent: 40, effectiveTo: yesterday });
+      const current = await rule({ scope: "module", value: "shop", percent: 15, effectiveFrom: yesterday, effectiveTo: tomorrow });
+      const inverted = await rux("POST", "/institution-share-rules", admin.token, {
+        scope: "city",
+        value: "Hyderabad",
+        percent: 10,
+        effectiveFrom: tomorrow,
+        effectiveTo: yesterday,
+      });
+      expect(inverted.statusCode).toBe(400);
+
+      const first = await shopOrder(student.userId, shop);
+      expect((await run()).shares).toBe(1);
+      expect(await shareOf(first)).toMatchObject({ percent: 15, amount: 1_500, rule: { version: 1, scope: "module", value: "shop" } });
+
+      const changed = await rux("PATCH", `/institution-share-rules/${current.id}`, admin.token, { percent: 8, effectiveTo: null });
+      expect(changed.json().data).toMatchObject({ version: 2, percent: 8, effectiveTo: null });
+      const second = await shopOrder(student.userId, shop);
+      expect((await run()).shares).toBe(1);
+      expect(await shareOf(second)).toMatchObject({ percent: 8, amount: 800, rule: { version: 2 } });
+      expect(await shareOf(first)).toMatchObject({ percent: 15, amount: 1_500, rule: { version: 1 } });
+
+      const detail = (await rux("GET", `/institution-share-rules/${current.id}`, admin.token)).json().data;
+      expect(detail.versions.map((v: { version: number; percent: number; effectiveTo: string | null }) => [v.version, v.percent, v.effectiveTo === null])).toEqual([
+        [2, 8, true],
+        [1, 15, false],
+      ]);
+
+      await lateRefund(first, 5_000);
+      expect((await run()).clawbacks).toBe(1);
+      expect(await stack.db.institutionShares.findOne({ kind: "clawback", "source.id": first })).toMatchObject({ percent: 15, amount: -750, rule: { version: 1 } });
+    });
   });
 
   describe("campus ambassadors", () => {

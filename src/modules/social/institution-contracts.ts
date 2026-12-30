@@ -609,10 +609,18 @@ export const ShareRuleCreate = Strict({
   }),
   percent: SharePercent,
   active: Type.Optional(Type.Boolean({ description: "An inactive rule is skipped. Defaults to true." })),
+  effectiveFrom: Type.Optional(Nullable(DateTime, { description: "This version counts from this moment, at the release a share is booked. Null or omitted: no start." })),
+  effectiveTo: Type.Optional(Nullable(DateTime, { description: "This version stops counting at this moment. A share booked earlier keeps its percent. Null or omitted: no end." })),
   note: Type.Optional(RuleNote),
 });
 export const ShareRulePatch = Strict(
-  { percent: Type.Optional(SharePercent), active: Type.Optional(Type.Boolean()), note: Type.Optional(Nullable(RuleNote)) },
+  {
+    percent: Type.Optional(SharePercent),
+    active: Type.Optional(Type.Boolean()),
+    effectiveFrom: Type.Optional(Nullable(DateTime)),
+    effectiveTo: Type.Optional(Nullable(DateTime)),
+    note: Type.Optional(Nullable(RuleNote)),
+  },
   { minProperties: 1 },
 );
 export const ShareRuleParams = Strict({ id: ObjectIdString });
@@ -625,6 +633,8 @@ const ShareRuleVersion = Strict({
   version: Type.Integer(),
   percent: Type.Integer(),
   active: Type.Boolean(),
+  effectiveFrom: Nullable(DateTime),
+  effectiveTo: Nullable(DateTime),
   note: Nullable(Type.String()),
   by: Person,
   at: DateTime,
@@ -639,6 +649,8 @@ export const ShareRule = Strict({
   business: Nullable(Strict({ id: ObjectIdString, name: Type.String(), module: Type.String() }), { description: "On a `business` rule" }),
   percent: Type.Integer(),
   active: Type.Boolean(),
+  effectiveFrom: Nullable(DateTime, { description: "Counts from this moment when a share is booked. Null: no start." }),
+  effectiveTo: Nullable(DateTime, { description: "Stops counting at this moment. Shares already booked are left as they are." }),
   note: Nullable(Type.String()),
   removed: Type.Boolean(),
   by: Person,

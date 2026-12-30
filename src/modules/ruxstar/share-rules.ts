@@ -28,6 +28,16 @@ const TAKEN = "There is already a rule for that. Change it instead.";
 
 const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.code === 11000;
 
+/** A date-time from the request, or null when the bound is cleared. */
+const when = (value: string | null | undefined) => (value ? new Date(value) : null);
+
+/** The window has to open before it closes. */
+function assertWindow(from: Date | null, to: Date | null) {
+  if (from && to && from.getTime() >= to.getTime()) {
+    throw new AppError("VALIDATION_FAILED", "The rule has to start before it ends.", [{ path: "body/effectiveTo", message: "End is not after the start" }]);
+  }
+}
+
 /** The value a rule matches on, checked for its scope: a known module, an existing business, a 6-digit pincode. */
 async function valueOf(db: Database, scope: InstitutionShareRuleDoc["scope"], typed: string): Promise<string> {
   const bad = (message: string) => new AppError("VALIDATION_FAILED", message, [{ path: "body/value", message }]);
@@ -77,6 +87,8 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
         business: business ? { id: business._id.toHexString(), name: business.name, module: business.module } : null,
         percent: r.percent,
         active: r.active,
+        effectiveFrom: r.effectiveFrom?.toISOString() ?? null,
+        effectiveTo: r.effectiveTo?.toISOString() ?? null,
         note: r.note,
         removed: r.removed,
         by: person(r.by),
@@ -98,6 +110,8 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
         version: v.version,
         percent: v.percent,
         active: v.active,
+        effectiveFrom: v.effectiveFrom?.toISOString() ?? null,
+        effectiveTo: v.effectiveTo?.toISOString() ?? null,
         note: v.note,
         by: person(v.by),
         at: v.createdAt.toISOString(),
@@ -156,7 +170,8 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
         description:
           "Applies to every institution's share of commission released from now on, instead of its own share, when it is the most specific active rule " +
           "that matches: business, pincode, city, state, then module. Location is the selling business's; businesses without a pincode " +
-          "match only state and city rules. 0% shares nothing on matching purchases. One rule per scope and value. Audited.",
+          "match only state and city rules. 0% shares nothing on matching purchases. Optional effective dates limit when a release uses this version; " +
+          "a share already booked keeps its percent. One rule per scope and value. Audited.",
         body: ShareRuleCreate,
         response: { 201: ShareRuleResult, ...Errors },
         security,
@@ -165,6 +180,9 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       const { scope, percent, active = true } = request.body;
       const value = await valueOf(db(), scope, request.body.value);
+      const effectiveFrom = when(request.body.effectiveFrom);
+      const effectiveTo = when(request.body.effectiveTo);
+      assertWindow(effectiveFrom, effectiveTo);
       const now = new Date();
       const doc: InstitutionShareRuleDoc = {
         _id: new ObjectId(),
@@ -176,6 +194,8 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
         label: request.body.value.trim(),
         percent,
         active,
+        effectiveFrom,
+        effectiveTo,
         note: request.body.note?.trim() || null,
         by: request.auth!.userId,
         createdAt: now,
@@ -213,7 +233,7 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
         await db().institutionShareRules.insertOne({ ...before, ...next, _id: new ObjectId(), version: before.version + 1, current: true, by: me, createdAt: now, endedAt: null, endedBy: null }, { session });
       }
       const diff: Record<string, { from: unknown; to: unknown }> = { version: { from: before.version, to: next ? before.version + 1 : null } };
-      for (const key of ["percent", "active", "note"] as const) {
+      for (const key of ["percent", "active", "note", "effectiveFrom", "effectiveTo"] as const) {
         if (next && next[key] !== undefined && next[key] !== before[key]) diff[key] = { from: before[key], to: next[key] };
       }
       await audit(request, next ? "institution_share_rule.update" : "institution_share_rule.remove", ruleId, diff, session);
@@ -227,8 +247,8 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: [requireRuxstar("institutions.manage"), idempotent],
       schema: {
         tags: ["ruxstar"],
-        summary: "Change a share rule's percent, switch it on or off, or change its note",
-        description: "Saves a new version and keeps the one before. Commission released before the change keeps the version that was in force. Audited.",
+        summary: "Change a share rule's percent, dates, switch it on or off, or change its note",
+        description: "Saves a new version and keeps the one before. A share keeps the percent in force when it was booked, which is the release. Audited.",
         params: ShareRuleParams,
         body: ShareRulePatch,
         response: { 200: ShareRuleResult, ...Errors },
@@ -236,12 +256,17 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { percent, active, note } = request.body;
+      const { percent, active, note, effectiveFrom, effectiveTo } = request.body;
       const next: Partial<InstitutionShareRuleDoc> = {
         ...(percent !== undefined ? { percent } : {}),
         ...(active !== undefined ? { active } : {}),
+        ...(effectiveFrom !== undefined ? { effectiveFrom: when(effectiveFrom) } : {}),
+        ...(effectiveTo !== undefined ? { effectiveTo: when(effectiveTo) } : {}),
         ...(note !== undefined ? { note: note?.trim() || null } : {}),
       };
+      const before = await db().institutionShareRules.findOne({ ruleId: new ObjectId(request.params.id), current: true });
+      if (!before) throw new AppError("NOT_FOUND", "That share rule isn't here, or it was removed.");
+      assertWindow(next.effectiveFrom !== undefined ? next.effectiveFrom : (before.effectiveFrom ?? null), next.effectiveTo !== undefined ? next.effectiveTo : (before.effectiveTo ?? null));
       return ok(request, await change(request, new ObjectId(request.params.id), next));
     },
   );

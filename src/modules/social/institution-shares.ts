@@ -82,8 +82,9 @@ export const placeKey = (text: string) => text.trim().toLowerCase().replace(/\s+
 /**
  * The percent of Ruxstar's commission a purchase shares: the most specific console rule, active at `at`, matching the
  * selling business, its location or its module, or else the institution's own share. Rules are read as they were at
- * `at`, the commission's release, so a later scan of the same release decides the same way. Location is the business's,
- * as its vendor gave it.
+ * `at`, the commission's release, so a later scan of the same release decides the same way. A version also has to be
+ * inside its own effective window. Location is the business's, as its vendor gave it. A share already booked is not
+ * recomputed when a rule's dates or percent change.
  */
 export async function rateFor(
   db: Database,
@@ -103,7 +104,16 @@ export async function rateFor(
   ];
   const rules = wanted.length
     ? await db.institutionShareRules
-        .find({ active: true, createdAt: { $lte: at }, $and: [{ $or: wanted }, { $or: [{ endedAt: null }, { endedAt: { $gt: at } }] }] })
+        .find({
+          active: true,
+          createdAt: { $lte: at },
+          $and: [
+            { $or: wanted },
+            { $or: [{ endedAt: null }, { endedAt: { $gt: at } }] },
+            { $or: [{ effectiveFrom: null }, { effectiveFrom: { $lte: at } }] },
+            { $or: [{ effectiveTo: null }, { effectiveTo: { $gt: at } }] },
+          ],
+        })
         .toArray()
     : [];
   for (const scope of PRECEDENCE) {

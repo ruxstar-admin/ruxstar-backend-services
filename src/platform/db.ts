@@ -720,6 +720,12 @@ export interface InstitutionShareRuleDoc {
   percent: number;
   /** An inactive rule is skipped, as if it wasn't there. */
   active: boolean;
+  /**
+   * When this version starts and stops counting, at the moment a share is booked (the commission's release).
+   * Missing or null means no bound. A share already booked keeps the percent it was given.
+   */
+  effectiveFrom?: Date | null;
+  effectiveTo?: Date | null;
   note: string | null;
   by: ObjectId;
   createdAt: Date;
