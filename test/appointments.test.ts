@@ -565,6 +565,23 @@ describe("salons and clinics", () => {
     expect((await call("GET", `/salon/orders/${id}`, customer.token)).statusCode).toBe(404);
   });
 
+  it("lists hospitals apart from every other clinic, and both when nothing is asked", async () => {
+    const clinic = await setup(await vendor(), "clinic");
+    const lab = await setup(await vendor(), "clinic");
+    const hospital = await setup(await vendor(), "clinic");
+    await stack.db.businesses.updateOne({ _id: new ObjectId(lab.bizId) }, { $set: { type: "diagnostic" } });
+    await stack.db.businesses.updateOne({ _id: new ObjectId(hospital.bizId) }, { $set: { type: "hospital" } });
+    const ids = async (query: string) => ((await anon(`/clinic${query}`)).json().data as { id: string }[]).map((p) => p.id).sort();
+    expect(await ids("?kind=hospital")).toEqual([hospital.placeId]);
+    expect(await ids("?kind=clinic")).toEqual([clinic.placeId, lab.placeId].sort());
+    expect(await ids("")).toEqual([clinic.placeId, lab.placeId, hospital.placeId].sort());
+    expect(await ids("?kind=hospital&city=pune")).toEqual([]);
+    expect((await anon("/clinic?kind=spa")).statusCode).toBe(400);
+
+    const salon = await setup(await vendor(), "salon");
+    expect((await anon("/salon?kind=hospital")).json().data).toMatchObject([{ id: salon.placeId }]);
+  });
+
   it("lets the console list places, take one down refunding appointments to come, and set each module's rules, audited", async () => {
     const owner = await vendor();
     const { placeId, services } = await setup(owner, "clinic");

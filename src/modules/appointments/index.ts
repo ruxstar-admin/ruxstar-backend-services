@@ -154,11 +154,15 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
       async (request, reply) => {
         publicCache(request, reply);
         if (!(await isModuleLive(db(), module))) return page(request, [], null);
-        const { city, category, audience, q, cursor, limit } = request.query;
+        const { city, category, audience, kind, q, cursor, limit } = request.query;
         const filters: Filter<ApptPlaceDoc>[] = [{ module, status: "live" }];
         if (city) filters.push({ city: city.trim().toLowerCase() });
         if (category) filters.push({ categories: category });
         if (audience) filters.push({ audience: audience === "unisex" ? "unisex" : { $in: [audience, "unisex"] } });
+        if (kind && module === "clinic") {
+          const hospitals = await db().businesses.distinct("_id", { module: "clinic", type: "hospital" });
+          filters.push({ businessId: kind === "hospital" ? { $in: hospitals } : { $nin: hospitals } });
+        }
         if (q?.trim()) {
           const found = { $regex: escapeRegex(q.trim()), $options: "i" };
           filters.push({ $or: [{ name: found }, { businessName: found }] });

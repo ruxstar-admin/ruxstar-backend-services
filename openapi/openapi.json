@@ -383995,6 +383995,28 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "hospital"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "description": "Clinics only, by the type of the business: `hospital` is hospitals, `clinic` is every other kind. Left out: both. Salons ignore it"
+          },
+          {
+            "schema": {
               "type": "string",
               "minLength": 1,
               "maxLength": 60
@@ -394731,6 +394753,28 @@
             "name": "audience",
             "required": false,
             "description": "Salons: who it serves"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "hospital"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "description": "Clinics only, by the type of the business: `hospital` is hospitals, `clinic` is every other kind. Left out: both. Salons ignore it"
           },
           {
             "schema": {

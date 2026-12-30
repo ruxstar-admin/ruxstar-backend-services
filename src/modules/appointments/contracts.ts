@@ -113,6 +113,11 @@ export const PlacesQuery = Strict({
   city: Type.Optional(Type.String({ minLength: 2, maxLength: 60 })),
   category: Type.Optional(CategoryKey),
   audience: Type.Optional(Audience),
+  kind: Type.Optional(
+    Type.Union([Type.Literal("clinic"), Type.Literal("hospital")], {
+      description: "Clinics only, by the type of the business: `hospital` is hospitals, `clinic` is every other kind. Left out: both. Salons ignore it",
+    }),
+  ),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the place's or business's name" })),
 });
 
