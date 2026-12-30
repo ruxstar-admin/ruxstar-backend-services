@@ -399,6 +399,38 @@ export const WaitOne = Envelope(MyWait);
 
 // The gate.
 
+export const StaffPermission = Type.Union(
+  [
+    Type.Literal("scan.entry"),
+    Type.Literal("scan.exit"),
+    Type.Literal("counts"),
+    Type.Literal("guests"),
+    Type.Literal("sales"),
+    Type.Literal("refunds"),
+    Type.Literal("staff"),
+  ],
+  {
+    description:
+      "scan.entry: let people in. scan.exit: record people leaving. counts: the live gate dashboard and scan history. guests: the guest list and ticket problems. " +
+      "sales: money collected, to look at. refunds: refund a booking in full. staff: add and change staff, giving only what they have themselves",
+  },
+);
+const Gate = Strict({ id: Type.String(), name: Type.String() });
+export const GateSetup = Strict({
+  gates: Type.Array(Gate),
+  exits: Type.Boolean({ description: "People are scanned out too, and a second entry while inside is refused" }),
+  reentry: Type.Boolean({ description: "With exits: people who left can come back in" }),
+});
+export const MAX_GATES = 20;
+export const GateSetupBody = Strict({
+  gates: Type.Array(Strict({ id: Type.Optional(Type.String({ maxLength: 40, description: "Keep it to rename a gate" })), name: Type.String({ minLength: 1, maxLength: 40 }) }), {
+    maxItems: MAX_GATES,
+  }),
+  exits: Type.Boolean(),
+  reentry: Type.Boolean(),
+});
+export const GateSetupOne = Envelope(GateSetup);
+
 export const DeskEvent = Strict({
   id: ObjectIdString,
   title: Type.String(),
@@ -413,6 +445,18 @@ export const DeskEvent = Strict({
   counts: Strict({ tickets: Type.Integer(), inToday: Type.Integer() }),
   canSeeGuests: Type.Boolean(),
   role: Type.Union([Type.Literal("owner"), Type.Literal("team")]),
+  can: Type.Array(StaffPermission, { description: "What you may do at this event" }),
+  gate: GateSetup,
+  mine: Nullable(
+    Strict({
+      id: ObjectIdString,
+      gateId: Nullable(Type.String(), { description: "The only gate you can scan at; null for any" }),
+      from: Nullable(DateTime),
+      until: Nullable(DateTime),
+      dutySince: Nullable(DateTime, { description: "On duty since; null when off" }),
+    }),
+    { description: "Your place when you were added to this event only; null for its organiser and the business's team" },
+  ),
 });
 export const DeskEventList = ListEnvelope(DeskEvent);
 export const DeskEventOne = Envelope(DeskEvent);
@@ -436,10 +480,20 @@ export const ScanResult = Strict({
   ticket: Nullable(ScanTicket),
   firstAt: Nullable(DateTime, { description: "With inside: when they first came in today" }),
   message: Type.String(),
+  admit: Type.Boolean({ description: "Let them in. With exits scanned, `inside` means don't" }),
   counts: Strict({ tickets: Type.Integer(), inToday: Type.Integer() }),
 });
 export const ScanResultOne = Envelope(ScanResult);
-export const ScanBody = Strict({ qr: Type.String({ minLength: 1, maxLength: 200, description: "What the camera read" }) });
+const GateId = Type.Optional(Nullable(Type.String({ maxLength: 40 }), { description: "The gate you're at. Someone assigned to a gate always scans there" }));
+export const ScanBody = Strict({ qr: Type.String({ minLength: 1, maxLength: 200, description: "What the camera read" }), gateId: GateId });
+export const ByHandBody = Type.Optional(Nullable(Strict({ gateId: GateId })));
+export const ExitResult = Strict({
+  result: Type.Union([Type.Literal("ok"), Type.Literal("not_inside"), Type.Literal("wrong_event"), Type.Literal("unknown")]),
+  ticket: Nullable(ScanTicket),
+  message: Type.String(),
+  counts: Strict({ tickets: Type.Integer(), inToday: Type.Integer() }),
+});
+export const ExitResultOne = Envelope(ExitResult);
 export const LookupQuery = Strict({
   q: Type.String({ minLength: 4, maxLength: 20, description: "A ticket's six letters, or a phone number's 10 digits" }),
 });
@@ -458,6 +512,7 @@ export const OfflineList = Envelope(
     eventId: ObjectIdString,
     day: Type.String(),
     at: DateTime,
+    gate: GateSetup,
     tickets: Type.Array(
       Strict({
         h: Type.String({ description: "SHA-256 of the QR text, hex" }),
@@ -468,6 +523,7 @@ export const OfflineList = Envelope(
         p: Type.String({ description: "SHA-256 of the phone's 10 digits, hex, for looking up by phone" }),
         s: Type.Union([Type.Literal("v"), Type.Literal("x")], { description: "v: valid. x: cancelled" }),
         i: Nullable(DateTime, { description: "When they first came in today" }),
+        o: Type.Boolean({ description: "They left and are outside now" }),
       }),
     ),
   }),
@@ -479,6 +535,8 @@ export const SyncBody = Strict({
       at: DateTime,
       manual: Type.Boolean(),
       fresh: Type.Boolean({ description: "This phone showed green: it thought they were coming in for the first time today" }),
+      kind: Type.Optional(Type.Union([Type.Literal("entry"), Type.Literal("exit")], { default: "entry" })),
+      gateId: GateId,
     }),
     { minItems: 1, maxItems: 500 },
   ),
@@ -495,7 +553,12 @@ export const SyncResult = Envelope(
 
 export const GuestsQuery = Strict({
   ...PageQuery,
-  view: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("arrived"), Type.Literal("not_arrived")], { default: "all" })),
+  view: Type.Optional(
+    Type.Union([Type.Literal("all"), Type.Literal("arrived"), Type.Literal("not_arrived"), Type.Literal("inside"), Type.Literal("doubles")], {
+      default: "all",
+      description: "inside: in now, for events that scan exits. doubles: let in as new on two phones while offline",
+    }),
+  ),
 });
 export const GuestList = ListEnvelope(
   Strict({
@@ -505,5 +568,123 @@ export const GuestList = ListEnvelope(
     by: Nullable(Type.String({ description: "Who checked them in today" })),
     manual: Type.Boolean(),
     clash: Type.Boolean({ description: "Let in as new on two phones while offline" }),
+    inside: Type.Boolean({ description: "In now, as far as the gates know" }),
   }),
 );
+
+// The people an organiser adds to one event.
+
+const Person = Strict({ id: ObjectIdString, name: Type.String(), username: Nullable(Type.String()), avatar: Nullable(Type.String()) });
+const Window = {
+  from: Type.Optional(Nullable(DateTime, { description: "Their access starts then; null for at once" })),
+  until: Type.Optional(Nullable(DateTime, { description: "Their access ends then; null for never" })),
+};
+const Permissions = Type.Array(StaffPermission, { minItems: 1, maxItems: 7, uniqueItems: true });
+export const AddStaffBody = Strict({ username: Type.String({ minLength: 3, maxLength: 21 }), permissions: Permissions, gateId: GateId, ...Window });
+export const ChangeStaffBody = Strict({ permissions: Type.Optional(Permissions), gateId: GateId, ...Window }, { minProperties: 1 });
+export const StaffParams = Strict({ id: ObjectIdString, staffId: ObjectIdString });
+export const EventStaffView = Strict({
+  id: ObjectIdString,
+  person: Person,
+  status: Type.Union([Type.Literal("invited"), Type.Literal("active")]),
+  permissions: Type.Array(StaffPermission),
+  gateId: Nullable(Type.String()),
+  from: Nullable(DateTime),
+  until: Nullable(DateTime),
+  needsVerification: Type.Boolean({ description: "Something they were given works only once they're verified" }),
+  signedIn: Type.Boolean({ description: "Their phone asked for this event in the last 3 minutes" }),
+  dutySince: Nullable(DateTime),
+  scans: Strict({ let: Type.Integer(), out: Type.Integer(), duplicates: Type.Integer(), refused: Type.Integer() }),
+  canChange: Type.Boolean({ description: "You may change or remove them" }),
+});
+export type EventStaffView = Static<typeof EventStaffView>;
+export const EventStaffOne = Envelope(EventStaffView);
+export const EventStaffList = ListEnvelope(EventStaffView);
+export const EventInvite = Strict({
+  id: ObjectIdString,
+  event: Strict({ id: ObjectIdString, title: Type.String(), startsAt: DateTime, endsAt: DateTime, venueName: Nullable(Type.String()), by: Type.String() }),
+  permissions: Type.Array(StaffPermission),
+  gate: Nullable(Type.String()),
+  from: Nullable(DateTime),
+  until: Nullable(DateTime),
+});
+export const EventInviteList = ListEnvelope(EventInvite);
+export const InviteParams = Strict({ inviteId: ObjectIdString });
+export const DutyBody = Strict({ on: Type.Boolean() });
+export const StaffHistoryList = ListEnvelope(
+  Strict({ id: ObjectIdString, at: DateTime, by: Type.String(), person: Type.String(), what: Type.String({ description: "A sentence, ready to show" }) }),
+);
+
+const Tally = { first: Type.Integer(), reentries: Type.Integer(), exits: Type.Integer(), duplicates: Type.Integer(), refused: Type.Integer() };
+export const LiveGates = Strict({
+  at: DateTime,
+  day: Type.String(),
+  exits: Type.Boolean(),
+  totals: Strict({ ...Tally, inside: Type.Integer({ description: "First entries + re-entries − exits, across the whole venue" }), tickets: Type.Integer() }),
+  gates: Type.Array(
+    Strict({
+      id: Nullable(Type.String(), { description: "Null: scanned without picking a gate" }),
+      name: Type.String(),
+      ...Tally,
+      staff: Strict({ assigned: Type.Integer(), signedIn: Type.Integer(), onDuty: Type.Integer() }),
+      lastSyncAt: Nullable(DateTime),
+      delayed: Type.Boolean({ description: "Someone is on duty there but nothing was heard for 10 minutes" }),
+    }),
+  ),
+  doubles: Type.Integer({ description: "Let in on two phones while offline; look at them in the guest list" }),
+  notOut: Type.Integer({ description: "The event is over and these were never scanned out" }),
+  estimate: Type.Boolean({ description: "A device is behind, a ticket was let in twice, or exits were missed, so inside is an estimate" }),
+});
+export const LiveGatesOne = Envelope(LiveGates);
+
+export const ScansQuery = Strict({
+  ...PageQuery,
+  by: Type.Optional(ObjectIdString),
+  gateId: Type.Optional(Type.String({ maxLength: 40 })),
+  kind: Type.Optional(
+    Type.Union([Type.Literal("entry"), Type.Literal("reentry"), Type.Literal("exit"), Type.Literal("duplicate"), Type.Literal("refused")]),
+  ),
+});
+export const ScanList = ListEnvelope(
+  Strict({
+    id: ObjectIdString,
+    at: DateTime,
+    kind: Type.Union([Type.Literal("entry"), Type.Literal("reentry"), Type.Literal("exit"), Type.Literal("duplicate"), Type.Literal("refused")]),
+    name: Nullable(Type.String()),
+    gate: Nullable(Type.String()),
+    by: Type.String(),
+    reason: Nullable(Type.String()),
+    manual: Type.Boolean(),
+    offline: Type.Boolean(),
+  }),
+);
+
+export const EventSales = Strict({
+  bookings: Type.Integer({ description: "Confirmed" }),
+  tickets: Type.Integer(),
+  collected: Paise,
+  refunded: Paise,
+  share: Type.Integer({ description: "Paise. The organiser's part of what's collected, after Ruxstar's commission" }),
+  tiers: Type.Array(Strict({ id: Type.String(), name: Type.String(), price: Paise, sold: Type.Integer() })),
+  released: Type.Boolean({ description: "The money went to the organiser, so nothing can be refunded here" }),
+});
+export const EventSalesOne = Envelope(EventSales);
+export const DeskBookingsQuery = Strict({
+  ...PageQuery,
+  q: Type.Optional(Type.String({ minLength: 4, maxLength: 20, description: "A booking number, a ticket's six letters or a phone number" })),
+});
+export const DeskBooking = Strict({
+  id: ObjectIdString,
+  orderNo: Type.Integer(),
+  status: Type.Union([Type.Literal("confirmed"), Type.Literal("cancelled")]),
+  total: Paise,
+  refunded: Paise,
+  reason: Nullable(Type.String()),
+  tickets: Type.Array(Strict({ name: Type.String(), phone: Type.String({ description: "The last four digits only" }), tier: Type.String(), in: Type.Boolean() })),
+  canRefund: Type.Boolean(),
+  createdAt: DateTime,
+});
+export const DeskBookingOne = Envelope(DeskBooking);
+export const DeskBookingList = ListEnvelope(DeskBooking);
+export const DeskRefundBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "The customer is told" }) });
+export const DeskOrderParams = Strict({ id: ObjectIdString, orderId: ObjectIdString });

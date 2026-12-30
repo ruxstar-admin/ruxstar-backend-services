@@ -2115,6 +2115,64 @@ export interface EventDoc extends Stamped {
   status: "draft" | "live" | "cancelled";
   publishedAt: Date | null;
   cancellation: { by: "vendor" | "staff"; actorId: ObjectId; reason: string; at: Date } | null;
+  /** Missing until the organiser sets the gates up. */
+  gate?: EventGateSetup;
+}
+
+/**
+ * How the gates work. With `exits`, people are scanned out too, a second entry while inside is refused, and coming back
+ * after leaving needs `reentry`. Without it, a second scan on the same day lets them back in, as before gates.
+ */
+export interface EventGateSetup {
+  gates: { id: string; name: string }[];
+  exits: boolean;
+  reentry: boolean;
+}
+
+export type EventStaffPermission = "scan.entry" | "scan.exit" | "counts" | "guests" | "sales" | "refunds" | "staff";
+
+/** Someone the organiser added to one event, and what they may do there. Not the business's team, which works at all its events. */
+export interface EventStaffDoc extends Stamped {
+  _id: ObjectId;
+  eventId: ObjectId;
+  userId: ObjectId;
+  status: "invited" | "active" | "declined" | "removed" | "left";
+  /** Set while invited or active, so a person has one place per event. */
+  current?: true;
+  permissions: EventStaffPermission[];
+  /** The only gate they can scan at; null for any. */
+  gateId: string | null;
+  /** Their access works between these; null for no limit. */
+  from: Date | null;
+  until: Date | null;
+  addedBy: ObjectId;
+  respondedAt: Date | null;
+  endedAt: Date | null;
+  /** On duty since; null when off. */
+  dutySince: Date | null;
+  /** The last time their phone asked for this event at the gate. */
+  seenAt: Date | null;
+}
+
+/** One scan at a gate, let in or not. Kept for the organiser; the ticket itself says who is inside. */
+export interface EventScanDoc {
+  _id: ObjectId;
+  eventId: ObjectId;
+  ticketId: ObjectId | null;
+  /** The ticket holder's name, when it was a ticket. */
+  name: string | null;
+  gateId: string | null;
+  by: ObjectId;
+  kind: "entry" | "reentry" | "exit" | "duplicate" | "refused";
+  /** Why it was refused. */
+  reason: string | null;
+  manual: boolean;
+  offline: boolean;
+  /** The entry day it counts on, YYYY-MM-DD in India. */
+  day: string;
+  /** When it happened, and when it reached Ruxstar. */
+  at: Date;
+  receivedAt: Date;
 }
 
 export type EventOrderStatus = "awaiting_payment" | "confirmed" | "cancelled";
@@ -2307,7 +2365,11 @@ export interface EventTicketDoc {
   hash: string;
   status: "awaiting_payment" | "valid" | "cancelled";
   /** One a day; `day` is the date in India. */
-  checkIns: { day: string; at: Date; by: ObjectId; manual: boolean; offline: boolean }[];
+  checkIns: { day: string; at: Date; by: ObjectId; manual: boolean; offline: boolean; gateId?: string | null }[];
+  /** Whether they are inside now. Missing before gates, and until the first scan. */
+  inside?: { in: boolean; at: Date; gateId: string | null };
+  /** The person the buyer shared it with: they see it and its QR code too, but only the buyer can cancel. */
+  shared?: { userId: ObjectId; at: Date } | null;
   /** Scanned in on two phones while they were offline; the later one is kept here for the organiser. */
   clashes: { day: string; at: Date; by: ObjectId }[];
   createdAt: Date;
@@ -4342,6 +4404,12 @@ export class Database {
   }
   get eventTickets() {
     return this.db.collection<EventTicketDoc>("event_tickets");
+  }
+  get eventStaff() {
+    return this.db.collection<EventStaffDoc>("event_staff");
+  }
+  get eventScans() {
+    return this.db.collection<EventScanDoc>("event_scans");
   }
   get eventWaits() {
     return this.db.collection<EventWaitDoc>("event_waitlist");

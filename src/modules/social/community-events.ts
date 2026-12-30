@@ -21,7 +21,7 @@ import {
   ScanResultOne,
   VendorEventOne,
 } from "../events/contracts.js";
-import { checkIn, deskCounts } from "../events/desk.js";
+import { checkIn, deskCounts } from "../events/gate.js";
 import {
   bookingsOf,
   cancelByOrganiser,
@@ -332,7 +332,7 @@ const communityEvents: FastifyPluginAsyncTypebox = async (app) => {
         ? ticketId && (await db().eventTickets.findOne({ _id: ticketId }))
         : await db().eventTickets.findOne({ eventId: event._id, code: code!.trim().toUpperCase() });
       const manual = !qr;
-      const result = await checkIn(db(), event, ticket || null, request.auth!.userId, { manual });
+      const result = await checkIn(db(), event, ticket || null, { by: request.auth!.userId, manual });
       if (manual && result.result === "ok") {
         await writeAudit(db(), {
           actor: actorOf(request),
@@ -343,7 +343,7 @@ const communityEvents: FastifyPluginAsyncTypebox = async (app) => {
           ip: request.ip,
         });
       }
-      return ok(request, { ...result, counts: await deskCounts(db(), event._id) });
+      return ok(request, { ...result, counts: await deskCounts(db(), event) });
     },
   );
 };

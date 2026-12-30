@@ -1,21 +1,21 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import type { FastifyRequest } from "fastify";
-import { ObjectId, type Filter, type WithId } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import type { Static } from "typebox";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { Database, EventDoc, EventTicketDoc, TeamPermission } from "../../platform/db.js";
+import type { EventStaffPermission, EventTicketDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { findPage } from "../../platform/pagination.js";
 import { signingKey } from "../pod/orders.js";
-import { teamAccess } from "../team/team.js";
 import {
+  ByHandBody,
   DeskEventList,
   DeskEventOne,
   EventParams,
+  ExitResultOne,
   GuestList,
   GuestsQuery,
   LookupList,
@@ -26,80 +26,31 @@ import {
   SyncBody,
   SyncResult,
   TicketParams,
-  ScanResult,
 } from "./contracts.js";
-
-type ScanResult = Static<typeof ScanResult>;
-import { auditScope, businessView, dayOf, daysOf, hostView, lastFour, managesCommunity, readQr, sha256 } from "./rules.js";
+import {
+  ALL_STAFF_PERMISSIONS,
+  canSeeGuests,
+  checkIn,
+  checkOut,
+  comeBack,
+  deskCounts,
+  enter,
+  entryDay,
+  gateAccess,
+  gateOf,
+  gateSetup,
+  leave,
+  scanLog,
+  scanTicket,
+  syncGate,
+  teamCan,
+  type Desk,
+} from "./gate.js";
+import insightRoutes from "./insights.js";
+import { auditScope, businessView, daysOf, hostView, lastFour, readQr, sha256 } from "./rules.js";
+import staffRoutes from "./staff.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
-const time = (at: Date) => at.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
-const date = (day: string) =>
-  new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
-
-interface Desk {
-  event: WithId<EventDoc>;
-  role: "owner" | "team";
-  canSeeGuests: boolean;
-}
-
-export async function deskCounts(db: Database, eventId: ObjectId, day = dayOf(new Date())) {
-  const [tickets, inToday] = await Promise.all([
-    db.eventTickets.countDocuments({ eventId, status: "valid" }),
-    db.eventTickets.countDocuments({ eventId, status: "valid", "checkIns.day": day }),
-  ]);
-  return { tickets, inToday };
-}
-
-const scanTicket = (t: EventTicketDoc) => ({ id: t._id.toHexString(), name: t.holder.name, tier: t.tierName, team: t.team, code: t.code });
-
-/**
- * One check-in a day. Coming back the same day is amber and allowed; another event's ticket, a day the event isn't on,
- * or a cancelled ticket is red.
- */
-export async function checkIn(
-  db: Database,
-  event: WithId<EventDoc>,
-  ticket: EventTicketDoc | null,
-  by: ObjectId,
-  { manual, at = new Date() }: { manual: boolean; at?: Date },
-): Promise<Omit<ScanResult, "counts">> {
-  if (!ticket) return { result: "unknown", ticket: null, firstAt: null, message: "Not a Ruxstar ticket." };
-  if (!ticket.eventId.equals(event._id)) {
-    const other = await db.events.findOne({ _id: ticket.eventId }, { projection: { title: 1 } });
-    return { result: "wrong_event", ticket: scanTicket(ticket), firstAt: null, message: `This ticket is for ${other?.title ?? "another event"}.` };
-  }
-  if (ticket.status !== "valid") {
-    const message = ticket.status === "cancelled" ? "This ticket was cancelled." : "This ticket isn't paid for.";
-    return { result: "cancelled", ticket: scanTicket(ticket), firstAt: null, message };
-  }
-  const day = dayOf(at);
-  const days = daysOf(event);
-  if (!days.includes(day)) {
-    const on = days.length === 1 ? date(days[0]!) : `${date(days[0]!)} to ${date(days.at(-1)!)}`;
-    return { result: "wrong_day", ticket: scanTicket(ticket), firstAt: null, message: `Not today. This event is on ${on}.` };
-  }
-  const inside = (first: EventTicketDoc["checkIns"][number]) => ({
-    result: "inside" as const,
-    ticket: scanTicket(ticket),
-    firstAt: first.at.toISOString(),
-    message: `Already inside since ${time(first.at)}.`,
-  });
-  const earlier = ticket.checkIns.find((c) => c.day === day);
-  if (earlier) return inside(earlier);
-  const res = await db.eventTickets.updateOne(
-    { _id: ticket._id, status: "valid", "checkIns.day": { $ne: day } },
-    { $push: { checkIns: { day, at, by, manual, offline: false } }, $set: { updatedAt: new Date() } },
-  );
-  if (!res.modifiedCount) {
-    const now = await db.eventTickets.findOne({ _id: ticket._id });
-    const first = now?.checkIns.find((c) => c.day === day);
-    if (first) return inside(first);
-    return { result: "cancelled", ticket: scanTicket(ticket), firstAt: null, message: "This ticket was cancelled." };
-  }
-  return { result: "ok", ticket: scanTicket(ticket), firstAt: null, message: `Welcome, ${ticket.holder.name}.` };
-}
-
 /**
  * The gate: the owner and people on the team allowed to scan, or a community's admins and posters for its events, check
  * tickets in, online or offline.
@@ -108,26 +59,11 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
   const key = signingKey(app);
 
-  async function access(request: FastifyRequest, id: string, permission: TeamPermission): Promise<Desk> {
-    const event = await db().events.findOne({ _id: new ObjectId(id) });
-    if (!event || event.status === "draft") throw new AppError("NOT_FOUND", "Event not found.");
-    if (event.online) throw new AppError("CONFLICT", "Online events have no tickets to scan.");
-    if (event.community) {
-      if (!(await managesCommunity(db(), event.community.id, request.auth!.userId))) throw new AppError("NOT_FOUND", "Event not found.");
-      return { event, role: "owner", canSeeGuests: true };
-    }
-    const business = await db().businesses.findOne({ _id: event.businessId! }, { projection: { ownerId: 1, suspension: 1 } });
-    if (!business) throw new AppError("NOT_FOUND", "Event not found.");
-    if (business.ownerId.equals(request.auth!.userId)) {
-      if (business.suspension) throw new AppError("BUSINESS_SUSPENDED");
-      return { event, role: "owner", canSeeGuests: true };
-    }
-    const { place } = await teamAccess(db(), request.auth!, { businessId: business._id }, permission);
-    return { event, role: "team", canSeeGuests: place.permissions.includes("tickets.guests") && request.auth!.kyc.base === "approved" };
-  }
-
-  const deskView = async ({ event, role, canSeeGuests }: Desk) => {
+  /** The organiser, the business's team or someone added to this event sees it; a phone at the gate asking for it counts as signed in. */
+  const deskView = async (desk: Desk) => {
+    const { event, role, can, staff } = desk;
     const days = daysOf(event);
+    const now = new Date();
     return {
       id: event._id.toHexString(),
       title: event.title,
@@ -137,13 +73,31 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       endsAt: event.endsAt.toISOString(),
       venueName: event.venue?.name ?? null,
       photo: event.photo ? { url: event.photo.url, width: event.photo.width, height: event.photo.height } : null,
-      today: days.includes(dayOf(new Date())) && event.status === "live",
+      today: days.includes(entryDay(event, now)) && event.status === "live" && !event.online,
       days,
-      counts: await deskCounts(db(), event._id),
-      canSeeGuests,
+      counts: await deskCounts(db(), event),
+      canSeeGuests: canSeeGuests(desk),
       role,
+      can,
+      gate: gateSetup(event),
+      mine: staff && {
+        id: staff._id.toHexString(),
+        gateId: staff.gateId,
+        from: staff.from?.toISOString() ?? null,
+        until: staff.until?.toISOString() ?? null,
+        dutySince: staff.dutySince?.toISOString() ?? null,
+      },
     };
   };
+  const SCAN: EventStaffPermission[] = ["scan.entry", "scan.exit"];
+
+  const ticketOfQr = async (qr: string) => {
+    const ticketId = readQr(key, qr);
+    return ticketId ? db().eventTickets.findOne({ _id: ticketId }) : null;
+  };
+
+  await app.register(staffRoutes);
+  await app.register(insightRoutes);
 
   app.get(
     "/",
@@ -153,7 +107,8 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["events"],
         summary: "Events you can check people in at, soonest first",
         description:
-          "Your own events, those of businesses where you're on the team with “Scan tickets”, and those of communities where you're an admin or poster. " +
+          "Your own events, those of businesses where you're on the team with “Scan tickets”, those of communities where you're an admin or poster, " +
+          "and events you were added to as staff. " +
           "Online events have nothing to scan.",
         response: { 200: DeskEventList, ...Errors },
         security,
@@ -161,10 +116,12 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const userId = request.auth!.userId;
-      const [owned, places, runs] = await Promise.all([
+      const now = new Date();
+      const [owned, places, runs, added] = await Promise.all([
         db().businesses.find({ ownerId: userId, module: "events", suspension: { $exists: false } }, { projection: { _id: 1 } }).toArray(),
         db().employments.find({ userId, status: "active", current: true, permissions: "tickets.scan" }, { projection: { businessId: 1, permissions: 1 } }).toArray(),
         db().communityMembers.find({ userId, role: { $in: ["admin", "poster"] } }, { projection: { communityId: 1 } }).toArray(),
+        db().eventStaff.find({ userId, status: "active", current: true, $or: [{ until: null }, { until: { $gt: now } }] }).toArray(),
       ]);
       const ownedIds = owned.map((b) => b._id);
       const teamIds = places.map((p) => p.businessId);
@@ -172,10 +129,13 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       const ids = [...ownedIds, ...teamIds.filter((id) => !held.some((h) => h._id.equals(id)))];
       const events = await db()
         .events.find({
-          $or: [{ businessId: { $in: ids } }, { "community.id": { $in: runs.map((r) => r.communityId) } }],
+          $or: [
+            { businessId: { $in: ids }, online: null },
+            { "community.id": { $in: runs.map((r) => r.communityId) }, online: null },
+            { _id: { $in: added.map((a) => a.eventId) } },
+          ],
           status: "live",
-          online: null,
-          endsAt: { $gt: new Date() },
+          endsAt: { $gt: now },
         })
         .sort({ startsAt: 1 })
         .limit(30)
@@ -183,10 +143,13 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       const verified = request.auth!.kyc.base === "approved";
       const views = await Promise.all(
         events.map((event) => {
-          if (event.community) return deskView({ event, role: "owner", canSeeGuests: true });
-          const mine = ownedIds.some((id) => id.equals(event.businessId!));
-          const place = places.find((p) => p.businessId.equals(event.businessId!));
-          return deskView({ event, role: mine ? "owner" : "team", canSeeGuests: mine || (verified && !!place?.permissions.includes("tickets.guests")) });
+          const mine = event.community
+            ? runs.some((r) => r.communityId.equals(event.community!.id))
+            : ownedIds.some((id) => id.equals(event.businessId!));
+          if (mine) return deskView({ event, role: "owner", can: ALL_STAFF_PERMISSIONS, staff: null, verified: true });
+          const staff = added.find((a) => a.eventId.equals(event._id)) ?? null;
+          const place = event.businessId ? places.find((p) => p.businessId.equals(event.businessId!)) : null;
+          return deskView({ event, role: "team", can: staff?.permissions ?? teamCan(place?.permissions ?? []), staff, verified });
         }),
       );
       return page(request, views, null);
@@ -206,7 +169,19 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
         security,
       },
     },
-    async (request) => ok(request, await deskView(await access(request, request.params.id, "tickets.scan"))),
+    async (request) => {
+      // Someone whose shift hasn't started still sees the event and when it starts.
+      const desk = await gateAccess(request, request.params.id, []);
+      if (!desk.can.length) throw new AppError("FORBIDDEN", "The organiser hasn't given you this.");
+      if (desk.staff) {
+        const now = new Date();
+        await db().eventStaff.updateOne(
+          { _id: desk.staff._id, $or: [{ seenAt: null }, { seenAt: { $lt: new Date(now.getTime() - 60_000) } }] },
+          { $set: { seenAt: now } },
+        );
+      }
+      return ok(request, await deskView(desk));
+    },
   );
 
   app.post(
@@ -224,11 +199,33 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { event } = await access(request, request.params.id, "tickets.scan");
-      const ticketId = readQr(key, request.body.qr);
-      const ticket = ticketId ? await db().eventTickets.findOne({ _id: ticketId }) : null;
-      const result = await checkIn(db(), event, ticket, request.auth!.userId, { manual: false });
-      return ok(request, { ...result, counts: await deskCounts(db(), event._id) });
+      const desk = await gateAccess(request, request.params.id, ["scan.entry"]);
+      const gateId = gateOf(desk, request.body.gateId);
+      const result = await checkIn(db(), desk.event, await ticketOfQr(request.body.qr), { by: request.auth!.userId, manual: false, gateId });
+      return ok(request, { ...result, counts: await deskCounts(db(), desk.event) });
+    },
+  );
+
+  app.post(
+    "/:id/scan-out",
+    {
+      preHandler: requireAuth,
+      config: { rateLimit: { max: 600, timeWindow: 60_000 } },
+      schema: {
+        tags: ["events"],
+        summary: "Record someone leaving",
+        description: "Only for events whose organiser turned exits on.",
+        params: EventParams,
+        body: ScanBody,
+        response: { 200: ExitResultOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const desk = await gateAccess(request, request.params.id, ["scan.exit"]);
+      const gateId = gateOf(desk, request.body.gateId);
+      const result = await checkOut(db(), desk.event, await ticketOfQr(request.body.qr), { by: request.auth!.userId, manual: false, gateId });
+      return ok(request, { ...result, counts: await deskCounts(db(), desk.event) });
     },
   );
 
@@ -248,12 +245,12 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { event } = await access(request, request.params.id, "tickets.scan");
+      const { event } = await gateAccess(request, request.params.id, [...SCAN, "guests"]);
       const q = request.query.q.trim().toUpperCase().replace(/\s+/g, "");
       const phone = q.replace(/^\+?91/, "");
       const filter: Filter<EventTicketDoc> = /^[6-9]\d{9}$/.test(phone) ? { eventId: event._id, "holder.phone": phone } : { eventId: event._id, code: q };
       const tickets = await db().eventTickets.find(filter).limit(20).toArray();
-      const day = dayOf(new Date());
+      const day = entryDay(event, new Date());
       return page(
         request,
         tickets.map((t) => ({
@@ -276,14 +273,17 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Check a ticket in by hand",
         description: "Recorded with who did it, for the organiser.",
         params: TicketParams,
+        body: ByHandBody,
         response: { 200: ScanResultOne, ...Errors },
         security,
       },
     },
     async (request) => {
-      const { event } = await access(request, request.params.id, "tickets.scan");
+      const desk = await gateAccess(request, request.params.id, ["scan.entry"]);
+      const { event } = desk;
+      const gateId = gateOf(desk, request.body?.gateId);
       const ticket = await db().eventTickets.findOne({ _id: new ObjectId(request.params.ticketId), eventId: event._id });
-      const result = await checkIn(db(), event, ticket, request.auth!.userId, { manual: true });
+      const result = await checkIn(db(), event, ticket, { by: request.auth!.userId, manual: true, gateId });
       if (result.result === "ok") {
         await writeAudit(db(), {
           actor: actorOf(request),
@@ -294,7 +294,29 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
           ip: request.ip,
         });
       }
-      return ok(request, { ...result, counts: await deskCounts(db(), event._id) });
+      return ok(request, { ...result, counts: await deskCounts(db(), event) });
+    },
+  );
+
+  app.post(
+    "/:id/tickets/:ticketId/check-out",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["events"],
+        summary: "Record someone leaving, by hand",
+        params: TicketParams,
+        body: ByHandBody,
+        response: { 200: ExitResultOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const desk = await gateAccess(request, request.params.id, ["scan.exit"]);
+      const gateId = gateOf(desk, request.body?.gateId);
+      const ticket = await db().eventTickets.findOne({ _id: new ObjectId(request.params.ticketId), eventId: desk.event._id });
+      const result = await checkOut(db(), desk.event, ticket, { by: request.auth!.userId, manual: true, gateId });
+      return ok(request, { ...result, counts: await deskCounts(db(), desk.event) });
     },
   );
 
@@ -315,12 +337,12 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { event } = await access(request, request.params.id, "tickets.scan");
-      const day = dayOf(new Date());
+      const { event } = await gateAccess(request, request.params.id, SCAN);
+      const day = entryDay(event, new Date());
       const tickets = await db()
         .eventTickets.find(
           { eventId: event._id, status: { $in: ["valid", "cancelled"] } },
-          { projection: { hash: 1, code: 1, "holder.name": 1, "holder.phone": 1, tierName: 1, status: 1, checkIns: 1 } },
+          { projection: { hash: 1, code: 1, "holder.name": 1, "holder.phone": 1, tierName: 1, status: 1, checkIns: 1, inside: 1 } },
         )
         .limit(50_000)
         .toArray();
@@ -328,6 +350,7 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
         eventId: event._id.toHexString(),
         day,
         at: new Date().toISOString(),
+        gate: gateSetup(event),
         tickets: tickets.map((t) => ({
           h: t.hash,
           id: t._id.toHexString(),
@@ -337,6 +360,7 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
           p: t.holder.phone ? sha256(t.holder.phone) : "",
           s: t.status === "valid" ? ("v" as const) : ("x" as const),
           i: t.checkIns.find((c) => c.day === day)?.at.toISOString() ?? null,
+          o: t.inside?.in === false,
         })),
       });
     },
@@ -359,7 +383,8 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { event } = await access(request, request.params.id, "tickets.scan");
+      const desk = await gateAccess(request, request.params.id, SCAN);
+      const { event } = desk;
       const userId = request.auth!.userId;
       const scans = [...request.body.scans].sort((a, b) => a.at.localeCompare(b.at));
       const tickets = await db()
@@ -372,24 +397,37 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       for (const scan of scans) {
         const ticket = tickets.find((t) => t._id.toHexString() === scan.ticketId);
         const at = new Date(Math.min(new Date(scan.at).getTime(), now));
-        const day = dayOf(at);
-        if (!ticket || ticket.status !== "valid" || !days.includes(day)) continue;
-        const res = await db().eventTickets.updateOne(
-          { _id: ticket._id, "checkIns.day": { $ne: day } },
-          { $push: { checkIns: { day, at, by: userId, manual: scan.manual, offline: true } }, $set: { updatedAt: new Date() } },
-        );
-        if (res.modifiedCount) {
+        const day = entryDay(event, at);
+        const out = scan.kind === "exit";
+        if (!ticket || !days.includes(day) || (!out && ticket.status !== "valid")) continue;
+        if (!desk.can.includes(out ? "scan.exit" : "scan.entry")) continue;
+        // Sent before, but the phone never heard back.
+        if (await db().eventScans.findOne({ eventId: event._id, ticketId: ticket._id, by: userId, at }, { projection: { _id: 1 } })) continue;
+        const gateId = syncGate(desk, scan.gateId);
+        const how = { by: userId, manual: scan.manual, gateId, at, offline: true };
+        const log = (kind: "duplicate" | "refused", reason: string) => db().eventScans.insertOne(scanLog(event, ticket, how, kind, reason));
+        if (out) {
+          if (!event.gate?.exits) continue;
+          if (await leave(db(), event, ticket, how)) saved++;
+          else await log("refused", "Scanned out with no entry on record.");
+          continue;
+        }
+        if (await enter(db(), event, ticket, how)) {
           saved++;
-          ticket.checkIns.push({ day, at, by: userId, manual: scan.manual, offline: true });
+          continue;
+        }
+        if (event.gate?.exits && event.gate.reentry && (await comeBack(db(), event, ticket, how))) {
+          saved++;
           continue;
         }
         const first = (await db().eventTickets.findOne({ _id: ticket._id }, { projection: { checkIns: 1 } }))?.checkIns.find((c) => c.day === day);
         if (scan.fresh && first && !(first.by.equals(userId) && Math.abs(first.at.getTime() - at.getTime()) < 60_000)) {
           await db().eventTickets.updateOne({ _id: ticket._id }, { $push: { clashes: { day, at, by: userId } } });
+          await log("duplicate", "Let in on two phones while offline.");
           clashes.push({ ticketId: scan.ticketId, name: ticket.holder.name, code: ticket.code, firstAt: first.at.toISOString() });
         }
       }
-      return ok(request, { saved, clashes, counts: await deskCounts(db(), event._id) });
+      return ok(request, { saved, clashes, counts: await deskCounts(db(), event) });
     },
   );
 
@@ -408,13 +446,14 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const desk = await access(request, request.params.id, "tickets.guests");
-      if (!desk.canSeeGuests) throw new AppError("KYC_REQUIRED", "Get verified to see the guest list.");
-      const day = dayOf(new Date());
+      const desk = await gateAccess(request, request.params.id, ["guests"]);
+      const day = entryDay(desk.event, new Date());
       const view = request.query.view ?? "all";
       const filter: Filter<EventTicketDoc> = { eventId: desk.event._id, status: "valid" };
       if (view === "arrived") filter["checkIns.day"] = day;
       if (view === "not_arrived") filter["checkIns.day"] = { $ne: day };
+      if (view === "inside") filter["inside.in"] = true;
+      if (view === "doubles") filter["clashes.0"] = { $exists: true };
       const { items, nextCursor } = await findPage(db().eventTickets, { filter, sortField: "createdAt", cursor: request.query.cursor, limit: request.query.limit });
       const byIds = [...new Set(items.flatMap((t) => t.checkIns.filter((c) => c.day === day).map((c) => c.by.toHexString())))];
       const people = await db()
@@ -431,7 +470,8 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
             inToday: today?.at.toISOString() ?? null,
             by: who ? (who.name ?? (who.username ? `@${who.username}` : null)) : null,
             manual: Boolean(today?.manual),
-            clash: t.clashes.some((c) => c.day === day),
+            clash: view === "doubles" || t.clashes.some((c) => c.day === day),
+            inside: Boolean(t.inside?.in),
           };
         }),
         nextCursor,

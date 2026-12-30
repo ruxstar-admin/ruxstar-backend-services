@@ -350,6 +350,7 @@ export async function deleteDraft(app: FastifyInstance, db: Database, event: Wit
   if (event.status !== "draft") throw new AppError("CONFLICT", "Only drafts can be deleted. Cancel it instead.");
   const res = await db.events.deleteOne({ _id: event._id, status: "draft" });
   if (!res.deletedCount) throw new AppError("CONFLICT");
+  await db.eventStaff.deleteMany({ eventId: event._id });
   if (event.photo) await Promise.all(photoKeys(event.photo).map((key) => app.media.remove(key)));
 }
 
