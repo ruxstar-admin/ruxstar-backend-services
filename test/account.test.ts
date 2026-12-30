@@ -1,5 +1,6 @@
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ObjectId } from "mongodb";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startStack, type Stack } from "./helpers.js";
 
 let stack: Stack;
@@ -702,6 +703,37 @@ describe("profile photos and public profiles", () => {
     expect(await usernames(handle, found)).not.toContain(handle);
     expect((await search("k", searcher)).statusCode).toBe(400);
     expect((await search(handle)).statusCode).toBe(401);
+  });
+
+  it("shows only people, or only vendors, when asked", async () => {
+    const at = cookieMap((await signUp()).res).rx_at!;
+    const stem = `vk${Date.now().toString(36)}`;
+    for (const role of ["a", "b"]) {
+      const user = (await signUp()).res.json().data.user as { id: string };
+      await stack.db.users.updateOne({ _id: new ObjectId(user.id) }, { $set: { username: `${stem}${role}`, ...(role === "b" ? { "roles.vendor": true } : {}) } });
+    }
+    const names = async (query: string) => {
+      const res = await stack.app.inject({ method: "GET", url: `/v1/account/profiles?${query}`, headers: APP, cookies: { rx_at: at } });
+      return (res.json().data as { username: string; badges: { vendor: boolean } }[]).filter((p) => p.username.startsWith(stem)).map((p) => p.username);
+    };
+    expect(await names(`q=${stem}`)).toEqual([`${stem}a`, `${stem}b`]);
+    expect(await names(`q=${stem}&kind=people`)).toEqual([`${stem}a`]);
+    expect(await names(`q=${stem}&kind=vendors`)).toEqual([`${stem}b`]);
+    expect(await names("kind=vendors")).toEqual([`${stem}b`]);
+  });
+
+  it("finds the city of a PIN code without an account, and says when it can't", async () => {
+    const pin = (code: string) => stack.app.inject({ method: "GET", url: `/v1/account/city/by-pin?pincode=${code}`, headers: WEB });
+    const locate = vi.spyOn(stack.app.geocoder, "locate").mockResolvedValueOnce({ lat: 17.45, lng: 78.38 });
+    try {
+      expect((await pin("500081")).json().data.city).toBe("Hyderabad");
+      locate.mockResolvedValueOnce(null);
+      expect((await pin("999999")).json().data.city).toBeNull();
+      expect((await pin("0500081")).statusCode).toBe(400);
+      expect((await pin("50008")).statusCode).toBe(400);
+    } finally {
+      locate.mockRestore();
+    }
   });
 
   it("hides a deleted account's profile and deletes its photo", async () => {

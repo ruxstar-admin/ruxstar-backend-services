@@ -30,6 +30,7 @@ import {
   ProfileList,
   ProfileParams,
   ProfileResult,
+  PinQuery,
   ProfileSearchQuery,
   RefreshBody,
   RefreshResult,
@@ -722,7 +723,9 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
       const db = requireDatabase(app.db);
       const hidden = await blockedAround(db, request.auth!.userId);
       const notMe = { $nin: [request.auth!.userId, ...hidden] };
-      const listed = { _id: notMe, status: { $ne: "deleted" as const }, username: { $type: "string" as const } };
+      const kind = request.query.kind;
+      const roles = kind === "vendors" ? { "roles.vendor": true } : kind === "people" ? { "roles.vendor": { $ne: true } } : {};
+      const listed = { _id: notMe, status: { $ne: "deleted" as const }, username: { $type: "string" as const }, ...roles };
       if (q === undefined) {
         const newest = await db.users.find(listed).sort({ createdAt: -1, _id: -1 }).limit(limit).toArray();
         return page(request, newest.map(publicView), null);
@@ -735,6 +738,7 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
           _id: notMe,
           status: { $ne: "deleted" },
           username: { $type: "string" },
+          ...roles,
           $or: [{ username: { $regex: `^${escaped}` } }, { name: { $regex: `(^|\\s)${escaped}`, $options: "i" } }],
         })
         .sort({ username: 1 })
@@ -946,6 +950,25 @@ const account: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const city = await app.geocoder.cityAt(request.query.lat, request.query.lng);
+      return ok(request, { city, attribution: "© OpenStreetMap contributors" });
+    },
+  );
+
+  app.get(
+    "/city/by-pin",
+    {
+      config: secured(1, 10),
+      schema: {
+        tags: ["account"],
+        summary: "The city a PIN code is in, to browse what is near it",
+        description: "No sign-in needed. `city` is null when the map doesn't know the PIN; ask for the city's name instead.",
+        querystring: PinQuery,
+        response: { 200: CityResult, ...Errors },
+      },
+    },
+    async (request) => {
+      const point = await app.geocoder.locate(request.query.pincode);
+      const city = point ? await app.geocoder.cityAt(point.lat, point.lng) : null;
       return ok(request, { city, attribution: "© OpenStreetMap contributors" });
     },
   );

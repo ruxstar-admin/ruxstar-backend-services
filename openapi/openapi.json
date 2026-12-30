@@ -7606,6 +7606,28 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "people"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "vendors"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "description": "Only accounts with a vendor portal, or only the rest. Leave out for everyone."
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 20,
@@ -9147,6 +9169,101 @@
           },
           {
             "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "city",
+                        "attribution"
+                      ],
+                      "properties": {
+                        "city": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attribution": {
+                          "type": "string",
+                          "description": "Show this wherever the city is shown as looked up"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/city/by-pin": {
+      "get": {
+        "summary": "The city a PIN code is in, to browse what is near it",
+        "tags": [
+          "account"
+        ],
+        "description": "No sign-in needed. `city` is null when the map doesn't know the PIN; ask for the city's name instead.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{5}$"
+            },
+            "in": "query",
+            "name": "pincode",
+            "required": true
           }
         ],
         "responses": {

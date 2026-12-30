@@ -169,6 +169,7 @@ export const CityQuery = Strict({
   lat: Type.Number({ minimum: -90, maximum: 90 }),
   lng: Type.Number({ minimum: -180, maximum: 180 }),
 });
+export const PinQuery = Strict({ pincode: Type.String({ pattern: "^[1-9][0-9]{5}$" }) });
 export const CityResult = Envelope(
   Strict({
     city: Nullable(Type.String()),
@@ -205,6 +206,7 @@ export const ProfileParams = Strict({
 });
 export const ProfileSearchQuery = Strict({
   q: Type.Optional(Type.String({ minLength: 2, maxLength: 40, description: "The start of a username, or of any word in a name. Leave out for the newest members." })),
+  kind: Type.Optional(Type.Union([Type.Literal("people"), Type.Literal("vendors")], { description: "Only accounts with a vendor portal, or only the rest. Leave out for everyone." })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20, default: 20 })),
 });
 export const ProfileList = ListEnvelope(PublicProfile);
