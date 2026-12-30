@@ -531,6 +531,113 @@ describe("stays", () => {
     expect((await reserve(await person(), r102.id, { bedId: r102.bedList[0]!.id, moveIn: day(8) })).json().error.code).toBe("CONFLICT");
   });
 
+  it("reserves beds and rooms together in one payment, or none of them, and prices and invoices each", async () => {
+    const owner = await vendor();
+    const night = (n: number) => ({ month: null, night: n });
+    const { propertyId, rooms } = await setup(owner, {
+      type: "hostel",
+      gstin: true,
+      body: hostelBody(),
+      rooms: [sharedRoom({ beds: 4, prices: night(50_000) }), sharedRoom({ name: "Room 102", beds: 2, prices: night(60_000) }), privateRoom({ name: "Room 1" })],
+    });
+    const [dorm, pair, single] = rooms as [Room, Room, Room];
+    const together = (who: User, picks: object[], extra: object = {}) =>
+      call("POST", `/stays/${propertyId}/reserve`, who.token, { returnTo: BACK, moveIn: day(5), stay: "night", nights: 2, rooms: picks, ...extra });
+    const beds = (r: Room, ...at: number[]) => at.map((i) => r.bedList[i]!.id);
+    const customer = await person();
+
+    expect((await together(customer, [{ roomId: dorm.id, bedIds: beds(dorm, 0) }, { roomId: dorm.id, bedIds: beds(dorm, 1) }])).json().error.details[0].path).toBe("body/rooms");
+    expect((await together(customer, [{ roomId: dorm.id, bedIds: beds(pair, 0) }])).json().error.details[0].path).toBe("body/rooms/0");
+    const elsewhere = await setup(await vendor());
+    expect((await together(customer, [{ roomId: elsewhere.rooms[0]!.id, whole: true }])).statusCode).toBe(404);
+
+    const picks = [{ roomId: dorm.id, bedIds: beds(dorm, 0, 1, 2, 3) }, { roomId: pair.id, whole: true }, { roomId: single.id }];
+    const offers = await call("POST", `/stays/${propertyId}/offers`, customer.token, { moveIn: day(5), stay: "night", nights: 2, rooms: picks });
+    expect(offers.statusCode).toBe(200);
+    const placed = await together(customer, picks);
+    expect(placed.statusCode).toBe(201);
+    const r = placed.json().data.reservation;
+    expect(r).toMatchObject({
+      guests: 7,
+      room: { name: "Room 101, Room 102, Room 1" },
+      price: { items: 820_000, platformFee: 500, total: 820_500 },
+      rooms: [
+        { name: "Room 101", whole: false, unitPrice: 50_000, quantity: 4, items: 400_000, beds: [{ label: "A" }, { label: "B" }, { label: "C" }, { label: "D" }] },
+        { name: "Room 102", whole: true, unitPrice: 60_000, quantity: 2, items: 240_000 },
+        { name: "Room 1", kind: "private", unitPrice: 90_000, quantity: 1, items: 180_000 },
+      ],
+    });
+    expect(r.price.unitPrice * r.price.quantity * r.units).toBe(r.price.items);
+    await pay(placed.json().data.checkoutUrl);
+    const invoices = await invoicesOf(r.id);
+    expect(invoices[0]!.lines).toHaveLength(3);
+    expect(invoices[0]!.totals.total).toBe(820_000);
+    expect(await balanceOf(owner)).toEqual({ pending: 738_000 });
+
+    // Every bed is taken now, whichever way it's asked for: alone, or as part of its room.
+    const other = await person();
+    expect((await reserve(other, pair.id, { bedId: pair.bedList[1]!.id, moveIn: day(6), stay: "night" })).json().error.code).toBe("CONFLICT");
+    expect((await reserve(other, single.id, { moveIn: day(5), stay: "night" })).json().error.code).toBe("CONFLICT");
+    const partly = await together(other, [{ roomId: dorm.id, bedIds: beds(dorm, 2) }, { roomId: single.id }], { moveIn: day(6) });
+    expect(partly.json().error.message).toBe("Room 101 bed C, Room 1 are taken for these dates, so nothing was reserved. Pick others or other dates.");
+    expect(await stack.db.staysReservations.countDocuments({ customerId: other.userId })).toBe(0);
+
+    // The room can't be removed while it's in a reservation, and a new name shows on it.
+    expect((await call("DELETE", `/vendor/rooms/${pair.id}`, owner.token)).json().error.code).toBe("CONFLICT");
+    expect((await call("PATCH", `/vendor/rooms/${pair.id}`, owner.token, { name: "Room 202" })).statusCode).toBe(200);
+    expect((await call("GET", `/stays/orders/${r.id}`, customer.token)).json().data.room.name).toBe("Room 101, Room 202, Room 1");
+
+    const cancelled = await call("POST", `/stays/orders/${r.id}/cancel`, customer.token, {});
+    expect(cancelled.json().data).toMatchObject({ status: "cancelled", refund: { amount: 820_500 } });
+    expect(await balanceOf(owner)).toEqual({ pending: 0 });
+    expect((await together(other, picks)).statusCode).toBe(201);
+  });
+
+  it("gives overlapping picks of several beds to one person only, never part of them", async () => {
+    const owner = await vendor();
+    const { propertyId, rooms } = await setup(owner, { rooms: [sharedRoom({ beds: 4 })] });
+    const ids = rooms[0]!.bedList.map((b) => b.id);
+    const people = await Promise.all([1, 2, 3, 4, 5].map(() => person()));
+    // Each wants bed B and one more, in different orders.
+    const wants = [[1, 0], [2, 1], [1, 3], [0, 1], [3, 1]];
+    const results = await Promise.all(
+      people.map((p, i) => call("POST", `/stays/${propertyId}/reserve`, p.token, { returnTo: BACK, moveIn: day(5), rooms: [{ roomId: rooms[0]!.id, bedIds: wants[i]!.map((x) => ids[x]!) }] })),
+    );
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409, 409, 409, 409]);
+    const held = await stack.db.staysReservations.find({ status: { $ne: "cancelled" } }).toArray();
+    expect(held).toHaveLength(1);
+    expect(held[0]!.bedIds).toHaveLength(2);
+    expect(held[0]!.price).toMatchObject({ unitPrice: 800_000, quantity: 2, items: 1_600_000 });
+  });
+
+  it("shares a booked bed's details by username, with nothing about the payment", async () => {
+    const owner = await vendor();
+    const { propertyId, rooms } = await setup(owner);
+    const [a, b] = rooms[0]!.bedList;
+    const customer = await person();
+    const friend = await person({ name: "Ravi Kumar" });
+    const placed = (await call("POST", `/stays/${propertyId}/reserve`, customer.token, { returnTo: BACK, moveIn: day(5), rooms: [{ roomId: rooms[0]!.id, bedIds: [a!.id, b!.id] }] })).json().data;
+    const url = `/stays/orders/${placed.reservation.id}/beds/${b!.id}/share`;
+    expect((await call("POST", url, customer.token, { username: friend.username })).json().error.code).toBe("ORDER_STATE");
+    await pay(placed.checkoutUrl);
+
+    expect((await call("POST", url, customer.token, { username: "nobody_here_1" })).json().error.details[0].path).toBe("body/username");
+    expect((await call("POST", url, customer.token, { username: customer.username })).json().error.details[0].path).toBe("body/username");
+    expect((await call("POST", url, friend.token, { username: friend.username })).statusCode).toBe(404);
+    const shared = await call("POST", url, customer.token, { username: `@${friend.username}` });
+    expect(shared.json().data.shares).toEqual([{ bedId: b!.id, name: "Ravi Kumar", username: friend.username }]);
+
+    const list = (await call("GET", "/stays/shared", friend.token)).json().data;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ property: { name: "Sunrise Boys PG", city: "Hyderabad" }, room: "Room 101", bed: "B", moveIn: day(5), until: null, sharedBy: "Kiran Das" });
+    expect(Object.keys(list[0]).sort()).toEqual(["bed", "id", "moveIn", "property", "room", "sharedBy", "stay", "until"]);
+    expect((await call("GET", `/stays/orders/${placed.reservation.id}`, friend.token)).statusCode).toBe(404);
+    expect((await notesFor(friend.userId)).at(-1)!.title).toBe("Your bed at Sunrise Boys PG");
+
+    expect((await call("DELETE", url, customer.token)).json().data.shares).toEqual([]);
+    expect((await call("GET", "/stays/shared", friend.token)).json().data).toEqual([]);
+  });
+
   it("gives held beds back once the hold runs out, on the next reservation or the sweep", async () => {
     const owner = await vendor();
     const { rooms } = await setup(owner);

@@ -86,6 +86,19 @@ export const HallView = Strict({
   status: LiveOrPaused,
 });
 export type HallView = Static<typeof HallView>;
+const Outside = Type.Union([Type.Literal("not_allowed"), Type.Literal("free"), Type.Literal("royalty")], { description: "May the customer bring someone else for it: no, free, or for a royalty paid to the venue" });
+const Basis = Type.Union([Type.Literal("event"), Type.Literal("session")], { description: "What the royalty is for. It's charged once per booking" });
+export const ServiceView = Strict({
+  id: ObjectIdString,
+  name: Type.String(),
+  description: Nullable(Type.String()),
+  price: Nullable(Paise, { description: "The venue's own price for it; null when it doesn't offer it" }),
+  outside: Outside,
+  royalty: Nullable(Paise),
+  basis: Nullable(Basis),
+  status: LiveOrPaused,
+});
+export type ServiceView = Static<typeof ServiceView>;
 export const PackageView = Strict({
   id: ObjectIdString,
   kind: PackageKind,
@@ -95,6 +108,7 @@ export const PackageView = Strict({
   minPlates: Nullable(Type.Integer({ description: "Catering only: the fewest plates charged, whatever the guest count" })),
   menu: Nullable(Type.String()),
   status: LiveOrPaused,
+  services: Type.Array(ServiceView, { description: "Sound, a DJ, decoration…: what the venue offers and what customers may bring" }),
 });
 export type PackageView = Static<typeof PackageView>;
 export const AddOnView = Strict({ id: ObjectIdString, name: Type.String(), description: Nullable(Type.String()), price: Paise, status: LiveOrPaused });
@@ -189,6 +203,12 @@ const pick = {
   packageId: Type.Optional(Nullable(ObjectIdString, { description: "Leave out or null for the hall alone" })),
   guests: Type.Optional(Nullable(Type.Integer({ minimum: 1, maximum: 100_000, description: "Needed with a catering package. At most the hall's floating capacity" }))),
   addOnIds: Type.Optional(Type.Array(ObjectIdString, { maxItems: 30, uniqueItems: true })),
+  services: Type.Optional(
+    Type.Array(Strict({ id: ObjectIdString, by: Type.Union([Type.Literal("venue"), Type.Literal("outside")]) }), {
+      maxItems: 30,
+      description: "Services of the package: the venue's own (`venue`, at its price) or someone you bring (`outside`, free or for the royalty). Each once",
+    }),
+  ),
 };
 export const BookBody = Strict({
   ...pick,
@@ -239,8 +259,12 @@ const bookingFields = {
     { description: "As booked; null for the hall alone" },
   ),
   addOns: Type.Array(Strict({ id: ObjectIdString, name: Type.String(), price: Paise })),
+  services: Type.Array(
+    Strict({ id: ObjectIdString, name: Type.String(), by: Type.Union([Type.Literal("venue"), Type.Literal("outside")]), price: Paise, basis: Nullable(Basis) }),
+    { description: "As booked. `outside`: the customer brings their own, and `price` is the venue's royalty (0: free), separate from that provider's bill" },
+  ),
   note: Nullable(Type.String()),
-  price: Strict({ hall: Paise, catering: Paise, addOns: Paise, items: Paise, discount: Paise, platformFee: Paise, total: Paise }),
+  price: Strict({ hall: Paise, catering: Paise, addOns: Paise, services: Paise, items: Paise, discount: Paise, platformFee: Paise, total: Paise }),
   coupon: Nullable(AppliedCoupon),
   payment: Strict({
     advance: Paise,
@@ -352,6 +376,16 @@ export const HallBody = Strict({
 });
 export const UpdateHallBody = Type.Partial(HallBody, { additionalProperties: false, minProperties: 1 });
 
+export const ServiceBody = Strict({
+  id: Type.Optional(ObjectIdString),
+  name: Type.String({ minLength: 2, maxLength: NAME_MAX }),
+  description: Type.Optional(Nullable(Type.String({ maxLength: 300 }))),
+  price: Type.Optional(Nullable(Type.Integer({ minimum: 100, maximum: MAX_ADD_ON_PRICE, description: "Paise, once per booking. Null when you don't offer it yourself" }))),
+  outside: Outside,
+  royalty: Type.Optional(Nullable(Type.Integer({ minimum: 100, maximum: MAX_ADD_ON_PRICE, description: "Paise, once per booking. Needed with `royalty`" }))),
+  basis: Type.Optional(Nullable(Basis)),
+  status: Type.Optional(LiveOrPaused),
+});
 export const PackageBody = Strict({
   kind: PackageKind,
   name: Type.String({ minLength: 2, maxLength: NAME_MAX }),
@@ -360,6 +394,7 @@ export const PackageBody = Strict({
   minPlates: Type.Optional(Nullable(Type.Integer({ minimum: 1, maximum: 100_000, description: "Catering: the fewest plates charged" }))),
   menu: Type.Optional(Nullable(Type.String({ maxLength: 2000 }))),
   status: Type.Optional(LiveOrPaused),
+  services: Type.Optional(Type.Array(ServiceBody, { maxItems: 30, description: "Every service of the package; send an existing one's `id` to keep it. Names can't repeat" })),
 });
 export const UpdatePackageBody = Type.Partial(PackageBody, { additionalProperties: false, minProperties: 1 });
 export const AddOnBody = Strict({

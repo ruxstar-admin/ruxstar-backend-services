@@ -22,6 +22,7 @@ import { staysCheckoutUrl } from "./checkout.js";
 import {
   Availability,
   AvailabilityQuery,
+  BedParams,
   CancelBody,
   CheckoutLinkOne,
   FacilityList,
@@ -38,6 +39,10 @@ import {
   PropertyOne,
   PropertyQuery,
   ReserveBody,
+  ReserveRoomsBody,
+  RoomsOffersBody,
+  ShareBedBody,
+  SharedBedList,
   StayReservationList,
   StayReservationOne,
   StaysRulesOne,
@@ -50,16 +55,18 @@ import {
   objectStay,
   overlapping,
   pickBeds,
+  pickRooms,
   pickStay,
   priceOf,
   reserveStay,
+  shareBed,
   stayWindow,
   syncStayPayment,
   withdrawObjection,
   type By,
 } from "./orders.js";
 import { staysSettings, today } from "./rules.js";
-import { loadFacilities, propertyCards, propertyDetail, reservationViews, staysReviewable } from "./views.js";
+import { loadFacilities, propertyCards, propertyDetail, reservationViews, sharedBedViews, staysReviewable } from "./views.js";
 import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -115,6 +122,17 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
     const business = await db().businesses.findOne({ _id: property.businessId }, { projection: { suspension: 1 } });
     if (business?.suspension) throw new AppError("BUSINESS_SUSPENDED");
     return { room, property };
+  }
+  /** Several rooms of one property customers can reserve. */
+  async function reservableRooms(propertyId: string, asked: { roomId: string; bedIds?: string[]; whole?: boolean }[]) {
+    if (new Set(asked.map((a) => a.roomId)).size !== asked.length) {
+      const message = "Send each room once, with all of its beds.";
+      throw new AppError("ORDER_INVALID", message, [{ path: "body/rooms", message }]);
+    }
+    const found = await Promise.all(asked.map((a) => reservable(a.roomId)));
+    const property = found[0]!.property;
+    if (found.some((f) => f.property._id.toHexString() !== propertyId)) throw new AppError("NOT_FOUND", "These rooms aren't all at this property.");
+    return { property, picks: asked.map((a, i) => ({ room: found[i]!.room, bedIds: a.bedIds, whole: a.whole })) };
   }
   const one = async (r: StayReservationDoc) => (await reservationViews(db(), [r]))[0]!;
 
@@ -499,6 +517,106 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
       return reply.status(201).send(ok(request, { reservation: await one(r), checkoutUrl: staysCheckoutUrl(app, request, r, back) }));
     },
   );
+
+  app.post(
+    "/:id/offers",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["stays"],
+        summary: "Coupons that work on beds in one or more rooms, best first",
+        params: IdParams,
+        body: RoomsOffersBody,
+        response: { 200: OffersOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { property, picks } = await reservableRooms(request.params.id, request.body.rooms);
+      const settings = await staysSettings(db());
+      const stays = picks.map((p) => pickStay(p.room, settings, request.body));
+      const items = (await pickRooms(db(), picks)).reduce((sum, p, i) => sum + priceOf(p.room, p.beds.length, stays[i]!.unitPrice, stays[i]!.units).items, 0);
+      const ctx = { module: "stays" as const, shop: { id: property.businessId, name: property.businessName }, customerId: request.auth!.userId, items };
+      const [offers, check] = await Promise.all([offersFor(db(), ctx), request.body.code ? checkCode(db(), request.body.code, ctx) : null]);
+      return ok(request, {
+        offers,
+        checked: check ? { code: request.body.code!.trim().toUpperCase(), discount: check.discount, problem: check.problem } : null,
+      });
+    },
+  );
+
+  app.post(
+    "/:id/reserve",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: { rateLimit: { max: 30, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["stays"],
+        summary: "Reserve beds and rooms of one property together, for the same dates",
+        description:
+          "One reservation and one payment for all of them, or nothing: when any is taken, a CONFLICT names it and none is held. " +
+          "Otherwise the same as reserving one room.",
+        params: IdParams,
+        body: ReserveRoomsBody,
+        response: { 201: PlacedReservation, ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const back = safeReturn(app, request.body.returnTo);
+      const { rooms, ...body } = request.body;
+      const { property, picks } = await reservableRooms(request.params.id, rooms);
+      const r = await reserveStay(app, db(), { property, picks, customer: await customerOf(request), body });
+      return reply.status(201).send(ok(request, { reservation: await one(r), checkoutUrl: staysCheckoutUrl(app, request, r, back) }));
+    },
+  );
+
+  app.get(
+    "/shared",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["stays"],
+        summary: "Beds others booked and shared with you: the property, dates, room and bed",
+        response: { 200: SharedBedList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const userId = request.auth!.userId;
+      const list = await db()
+        .staysReservations.find({ "shares.userId": userId, status: { $in: ["confirmed", "moved_in"] }, $or: [{ until: null }, { until: { $gt: new Date() } }] })
+        .sort({ from: 1 })
+        .limit(50)
+        .toArray();
+      return page(request, await sharedBedViews(db(), list, userId), null);
+    },
+  );
+
+  for (const share of [true, false]) {
+    app.route({
+      method: share ? "POST" : "DELETE",
+      url: "/orders/:id/beds/:bedId/share",
+      preHandler: requireAuth,
+      config: { rateLimit: { max: 60, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["stays"],
+        summary: share ? "Share one booked bed's details with someone by their username" : "Stop sharing a bed's details",
+        description: share
+          ? "They're told, and see the property, dates, room and bed. They can't change the reservation or see its price. Sharing again moves it to the new person."
+          : "They no longer see it.",
+        params: BedParams,
+        ...(share ? { body: ShareBedBody } : {}),
+        response: { 200: StayReservationOne, ...Errors },
+        security,
+      },
+      handler: async (request) => {
+        const { id, bedId } = request.params as { id: string; bedId: string };
+        const r = await mine(request.auth!.userId, id);
+        return ok(request, await one(await shareBed(app, db(), r, bedId, share ? (request.body as { username: string }).username : null)));
+      },
+    });
+  }
 
   app.get(
     "/:id",

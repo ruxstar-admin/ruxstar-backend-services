@@ -3050,6 +3050,23 @@ export interface HallPackage {
   menu: string | null;
   status: "live" | "paused";
   order: number;
+  /** Sound, a DJ, decoration and anything else: what the venue offers, and whether customers may bring their own. */
+  services?: HallService[];
+}
+
+/** One service of a package. */
+export interface HallService {
+  id: ObjectId;
+  name: string;
+  description: string | null;
+  /** The venue's own price for it, once per booking; null when it doesn't offer it. */
+  price: number | null;
+  /** May the customer bring someone else for it? */
+  outside: "not_allowed" | "free" | "royalty";
+  /** With `royalty`: what the venue charges for that, once per booking, and what it calls that. */
+  royalty: number | null;
+  basis: "event" | "session" | null;
+  status: "live" | "paused";
 }
 
 /** Something extra at a flat price, once per booking: decoration, a DJ, rooms for the family. */
@@ -3170,11 +3187,14 @@ export interface HallBookingDoc extends Stamped {
   guests: number | null;
   package: { id: ObjectId; kind: HallPackage["kind"]; name: string; food: HallPackage["food"]; platePrice: number | null; plates: number; menu: string | null } | null;
   addOns: { id: ObjectId; name: string; price: number }[];
+  /** Services of the package as booked: the venue's own at its price, or someone the customer brings at the royalty (0: free). */
+  services?: { id: ObjectId; name: string; by: "venue" | "outside"; price: number; basis: HallService["basis"] }[];
   note: string | null;
   price: {
     hall: number;
     catering: number;
     addOns: number;
+    services?: number;
     items: number;
     platformFee: number;
     total: number;
@@ -3497,6 +3517,20 @@ export type StayActor = "customer" | "vendor" | "staff" | "system";
  * (hostel), and occupies its beds from move-in until `until`; a PG reservation has no end until a notice or move-out sets
  * one. The owner's money waits until they mark "Moved in" and the tenant's objection window passes.
  */
+/** One room's beds in a reservation of several rooms. */
+export interface StayPickDoc {
+  roomId: ObjectId;
+  name: string;
+  kind: StayRoomKind;
+  whole: boolean;
+  bedIds: ObjectId[];
+  bedLabels: string[];
+  /** Per month or night: for one bed of a shared room, or a private room. */
+  unitPrice: number;
+  quantity: number;
+  items: number;
+}
+
 export interface StayReservationDoc extends Stamped {
   _id: ObjectId;
   orderNo: number;
@@ -3506,6 +3540,13 @@ export interface StayReservationDoc extends Stamped {
   bedLabels: string[];
   /** Every bed of the room. */
   whole: boolean;
+  /**
+   * Beds in more than one room, each room with its price per month or night. `roomId` is then the first of them, `roomName`
+   * all of their names, `bedIds` every bed, and `price.unitPrice` the sum of them. Missing: one room.
+   */
+  rooms?: StayPickDoc[];
+  /** Beds whose details the tenant shared with someone else on Ruxstar. */
+  shares?: { bedId: ObjectId; userId: ObjectId; at: Date }[];
   businessId: ObjectId;
   vendorId: ObjectId;
   customerId: ObjectId;

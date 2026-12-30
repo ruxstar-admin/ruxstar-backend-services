@@ -38,6 +38,7 @@ export const packageView = (p: HallPackage): PackageView => ({
   minPlates: p.minPlates,
   menu: p.menu,
   status: p.status,
+  services: (p.services ?? []).map((s) => ({ ...s, id: s.id.toHexString() })),
 });
 
 export const addOnView = (a: HallAddOn): AddOnView => ({ id: a.id.toHexString(), name: a.name, description: a.description, price: a.price, status: a.status });
@@ -181,11 +182,13 @@ function bookingFields(b: HallBookingDoc, venue: Venue | undefined, now: Date) {
     guests: b.guests,
     package: b.package ? { ...b.package, id: b.package.id.toHexString() } : null,
     addOns: b.addOns.map((a) => ({ id: a.id.toHexString(), name: a.name, price: a.price })),
+    services: (b.services ?? []).map((s) => ({ ...s, id: s.id.toHexString() })),
     note: b.note,
     price: {
       hall: b.price.hall,
       catering: b.price.catering,
       addOns: b.price.addOns,
+      services: b.price.services ?? 0,
       items: b.price.items,
       discount: b.price.discount ?? 0,
       platformFee: b.price.platformFee,

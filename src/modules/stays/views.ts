@@ -1,13 +1,13 @@
-import { MongoBulkWriteError, type WithId } from "mongodb";
+import { MongoBulkWriteError, type ObjectId, type WithId } from "mongodb";
 import type { BusinessPhoto, Database, StayBedDoc, StayFacilityDoc, StayPropertyDoc, StayReservationDoc, StayRoomDoc } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
-import { addDays } from "../coaching/rules.js";
+import { addDays, dayOf } from "../coaching/rules.js";
 import { appliedView } from "../coupons/coupons.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
-import type { ConsoleReservation, DeskReservation, PropertyCard, PropertyDetail, RoomView, StayReservation, VendorProperty } from "./contracts.js";
-import { canGiveNotice, canMoveIn, canObject, customerCanCancel, ownerCanCancel, refundIfCancelled } from "./orders.js";
+import type { ConsoleReservation, DeskReservation, PropertyCard, PropertyDetail, RoomView, SharedBed, StayReservation, VendorProperty } from "./contracts.js";
+import { canGiveNotice, canMoveIn, canObject, customerCanCancel, ownerCanCancel, refundIfCancelled, roomsOf } from "./orders.js";
 import { paidUntil, paysRent } from "./rent.js";
 import { DEFAULT_FACILITIES, facilitiesOf, refundDaysOf, refundText, refundUntil, straightKm, today, vendorShareOf, type MapPoint, type StaysSettings } from "./rules.js";
 import { paymentPending } from "../payments/track.js";
@@ -192,6 +192,17 @@ function reservationFields(r: StayReservationDoc, property: Property | undefined
     room: { id: r.roomId.toHexString(), name: r.roomName, kind: r.roomKind },
     beds: r.bedIds.map((id, i) => ({ id: id.toHexString(), label: r.bedLabels[i] ?? "" })),
     whole: r.whole,
+    rooms: roomsOf(r).map((p) => ({
+      id: p.roomId.toHexString(),
+      name: p.name,
+      kind: p.kind,
+      whole: p.whole,
+      beds: p.bedIds.map((id, i) => ({ id: id.toHexString(), label: p.bedLabels[i] ?? "" })),
+      unitPrice: p.unitPrice,
+      quantity: p.quantity,
+      items: p.items,
+    })),
+    guests: r.bedIds.length,
     business: { id: r.businessId.toHexString(), name: r.businessName },
     stay: r.unit,
     units: r.units,
@@ -233,7 +244,12 @@ async function propertiesOf(db: Database, list: StayReservationDoc[]) {
 export async function reservationViews(db: Database, list: StayReservationDoc[]): Promise<StayReservation[]> {
   if (!list.length) return [];
   const now = new Date();
-  const [property, reviews] = await Promise.all([propertiesOf(db, list), eligibility(db, list.map((r) => staysReviewable(r, now.getTime())))]);
+  const sharedWith = list.flatMap((r) => r.shares?.map((s) => s.userId) ?? []);
+  const [property, reviews, people] = await Promise.all([
+    propertiesOf(db, list),
+    eligibility(db, list.map((r) => staysReviewable(r, now.getTime()))),
+    sharedWith.length ? db.users.find({ _id: { $in: sharedWith } }, { projection: { name: 1, username: 1 } }).toArray() : [],
+  ]);
   return list.map((r) => {
     const notice = canGiveNotice(r);
     return {
@@ -243,6 +259,10 @@ export async function reservationViews(db: Database, list: StayReservationDoc[])
       canObject: canObject(r, now),
       canGiveNotice: notice,
       noticeFrom: notice ? addDays(today(now), r.noticeDays) : null,
+      shares: (r.shares ?? []).map((s) => {
+        const who = people.find((p) => p._id.equals(s.userId));
+        return { bedId: s.bedId.toHexString(), name: who?.name || (who?.username ? `@${who.username}` : "Someone"), username: who?.username ?? null };
+      }),
       invoices: invoiceRefs(r.invoices),
       ...reviews.get(r._id.toHexString()),
     };
@@ -296,4 +316,36 @@ export async function consoleReservationViews(db: Database, list: StayReservatio
     releaseAt: iso(r.releaseAt),
     releasedAt: iso(r.releasedAt),
   }));
+}
+
+/** The beds shared with `userId` in these reservations. */
+export async function sharedBedViews(db: Database, list: StayReservationDoc[], userId: ObjectId): Promise<SharedBed[]> {
+  if (!list.length) return [];
+  const property = await propertiesOf(db, list);
+  return list.flatMap((r) =>
+    (r.shares ?? [])
+      .filter((s) => s.userId.equals(userId))
+      .flatMap((s) => {
+        const room = roomsOf(r).find((p) => p.bedIds.some((id) => id.equals(s.bedId)));
+        if (!room) return [];
+        const p = property(r);
+        return {
+          id: `${r._id.toHexString()}-${s.bedId.toHexString()}`,
+          property: {
+            id: r.propertyId.toHexString(),
+            name: p?.name ?? r.propertyName,
+            address: p?.address.line ?? "",
+            city: p?.address.city ?? "",
+            point: p?.address.point ?? null,
+            photo: p?.photos[0] ? photoView(p.photos[0]) : null,
+          },
+          room: room.name,
+          bed: room.kind === "private" ? null : (room.bedLabels[room.bedIds.findIndex((id) => id.equals(s.bedId))] ?? null),
+          stay: r.unit,
+          moveIn: r.moveIn,
+          until: r.until ? dayOf(r.until) : null,
+          sharedBy: r.customerName,
+        };
+      }),
+  );
 }

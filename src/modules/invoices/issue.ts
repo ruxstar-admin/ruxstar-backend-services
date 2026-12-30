@@ -587,6 +587,9 @@ export async function invoiceHallBooking(db: Database, booking: HallBookingDoc, 
             ? [{ description: `Catering: ${pkg.name}, ${pkg.plates} plates`, rate: catering, quantity: pkg.plates, unitPrice: pkg.platePrice ?? 0 }]
             : []),
           ...booking.addOns.map((a) => ({ description: a.name, rate: base, quantity: 1, unitPrice: a.price })),
+          ...(booking.services ?? [])
+            .filter((s) => s.price > 0)
+            .map((s) => ({ description: s.by === "venue" ? s.name : `${s.name}: royalty for an outside provider`, rate: base, quantity: 1, unitPrice: s.price })),
         ];
         const worth = full.map((l) => l.quantity * l.unitPrice);
         if (payment.kind === "full") {
@@ -693,6 +696,19 @@ export async function invoiceStayReservation(db: Database, r: StayReservationDoc
       lines: (rules) => {
         // The limits are per bed (or private room) per month or night, so each line is priced at that.
         const rate = rateFor(rules, r.unit === "month" ? "pg" : "hostel");
+        if (r.rooms) {
+          const offs = spread(r.rooms.map((p) => p.items), off);
+          return r.rooms.map((p, i) => ({
+            description: `${r.propertyName}, ${p.name}${p.kind === "private" ? "" : p.whole ? `, all ${p.bedLabels.length} beds` : `, bed ${p.bedLabels.join(", ")}`}: ${r.units} ${per}${r.units === 1 ? "" : "s"} from ${r.moveIn}`,
+            code: rate.code,
+            codeKind: rate.codeKind,
+            quantity: p.quantity * r.units,
+            unitPrice: p.unitPrice,
+            discount: offs[i]!,
+            value: p.items - offs[i]!,
+            rateBps: bpsAt(rate, p.unitPrice),
+          }));
+        }
         const beds = r.whole && r.roomKind === "shared" ? `, all ${r.bedLabels.length} beds` : r.roomKind === "shared" ? `, bed ${r.bedLabels.join(", ")}` : "";
         return [
           {

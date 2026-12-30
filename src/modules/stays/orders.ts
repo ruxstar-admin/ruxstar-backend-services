@@ -8,6 +8,7 @@ import type {
   NotificationDoc,
   StayActor,
   StayBedDoc,
+  StayPickDoc,
   StayPropertyDoc,
   StayReservationDoc,
   StayRoomDoc,
@@ -20,6 +21,7 @@ import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/t
 import { addDays, dayOf, HOUR_MS, MAX_ORDER_TOTAL } from "../coaching/rules.js";
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceStayReservation } from "../invoices/issue.js";
+import { blockBetween } from "../social/relations.js";
 import { notifyStays } from "../notifications/notify.js";
 import { rupees } from "../pod/orders.js";
 import { sendRentReminders } from "./rent.js";
@@ -43,8 +45,17 @@ const DAY_TEXT = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", we
 export const dayText = (day: string) => DAY_TEXT.format(startOf(day));
 const whenText = (r: Pick<StayReservationDoc, "unit" | "units" | "moveIn">) =>
   `moving in ${dayText(r.moveIn)}${r.unit === "night" ? ` for ${count(r.units, "night")}` : r.units > 1 ? `, ${r.units} months paid` : ""}`;
-const placeText = (r: Pick<StayReservationDoc, "roomName" | "bedLabels" | "whole" | "roomKind">) =>
-  r.roomKind === "shared" && !r.whole ? `${r.roomName}, bed ${r.bedLabels.join(", ")}` : r.roomName;
+type Placed = Pick<StayReservationDoc, "roomName" | "bedLabels" | "whole" | "roomKind" | "rooms">;
+const spotText = (name: string, kind: string, whole: boolean, labels: string[]) => (kind === "shared" && !whole ? `${name}, bed${labels.length > 1 ? "s" : ""} ${labels.join(", ")}` : name);
+/** "Room 101, bed A", or every room of a reservation of several. */
+export const placeText = (r: Placed) => (r.rooms ? r.rooms.map((p) => spotText(p.name, p.kind, p.whole, p.bedLabels)).join("; ") : spotText(r.roomName, r.roomKind, r.whole, r.bedLabels));
+/** The rooms of a reservation, however many it has. */
+export const roomsOf = (r: Pick<StayReservationDoc, "roomId" | "roomName" | "roomKind" | "whole" | "bedIds" | "bedLabels" | "price" | "rooms">): StayPickDoc[] =>
+  r.rooms ?? [
+    { roomId: r.roomId, name: r.roomName, kind: r.roomKind, whole: r.whole, bedIds: r.bedIds, bedLabels: r.bedLabels, unitPrice: r.price.unitPrice, quantity: r.price.quantity, items: r.price.items },
+  ];
+/** Reservations with a bed in this room. */
+export const inRoom = (roomId: ObjectId): Filter<StayReservationDoc> => ({ $and: [{ $or: [{ roomId }, { "rooms.roomId": roomId }] }] });
 
 /** Reservations that hold their beds: anything not cancelled. */
 const HOLDING: StayReservationDoc["status"][] = ["awaiting_payment", "confirmed", "moved_in", "moved_out"];
@@ -113,6 +124,33 @@ export function pickBeds(room: Pick<StayRoomDoc, "kind" | "wholeRoom">, beds: Wi
   return { beds: [bed], whole: false };
 }
 
+/** A room asked for, with its beds: some of a shared room, all of it, or a private room. */
+export interface RoomPick {
+  room: WithId<StayRoomDoc>;
+  bedIds?: string[] | undefined;
+  whole?: boolean | undefined;
+}
+/** Beds one reservation can take. */
+export const MAX_PICKED_BEDS = 20;
+
+/** The beds of each room picked. */
+export async function pickRooms(db: Database, picks: RoomPick[]) {
+  const beds = await db.staysBeds.find({ roomId: { $in: picks.map((p) => p.room._id) }, status: { $ne: "removed" } }).sort({ order: 1 }).toArray();
+  const out = picks.map(({ room, bedIds, whole }, i) => {
+    const mine = beds.filter((b) => b.roomId.equals(room._id));
+    try {
+      if (room.kind === "private" || whole || !bedIds?.length) return { room, ...pickBeds(room, mine, { bedId: bedIds?.[0], whole }) };
+      const wanted = new Set(bedIds.map((id) => pickBeds(room, mine, { bedId: id }).beds[0]!));
+      return { room, beds: mine.filter((b) => wanted.has(b)), whole: false };
+    } catch (err) {
+      if (err instanceof AppError && err.details) throw new AppError("ORDER_INVALID", err.message, [{ path: `body/rooms/${i}`, message: err.message }]);
+      throw err;
+    }
+  });
+  if (out.reduce((n, p) => n + p.beds.length, 0) > MAX_PICKED_BEDS) throw invalid("body/rooms", `Reserve up to ${MAX_PICKED_BEDS} beds at a time.`);
+  return out;
+}
+
 // Reserving.
 
 /** Unpaid reservations whose hold is up are checked with Cashfree and, unpaid, give their beds back. */
@@ -142,7 +180,7 @@ export const priceOf = (room: Pick<StayRoomDoc, "kind">, beds: number, unitPrice
 };
 
 /**
- * Reserves one bed of a shared room, or a whole room, from a move-in day: checks the stay, holds the beds for the checkout
+ * Reserves beds and rooms of one property together, from a move-in day, or none of them: checks the stay, holds the beds for the checkout
  * and saves the reservation. Every bed's lock is written in the same transaction as the overlap check, so two people
  * reserving the same bed at once can't both get it: one waits for the other and then sees its reservation.
  */
@@ -151,24 +189,49 @@ export async function reserveStay(
   db: Database,
   input: {
     property: WithId<StayPropertyDoc>;
-    room: WithId<StayRoomDoc>;
+    /** One room, from the route that takes a single bed or room. */
+    room?: WithId<StayRoomDoc>;
+    /** Or beds in one or more rooms. */
+    picks?: RoomPick[];
     customer: Customer;
     body: { bedId?: string | undefined; whole?: boolean | undefined; moveIn: string; stay?: StayUnit | undefined; months?: number | undefined; nights?: number | undefined; coupon?: string | undefined };
   },
 ): Promise<StayReservationDoc> {
-  const { property, room, customer, body } = input;
+  const { property, customer, body } = input;
+  const asked: RoomPick[] = input.picks ?? [{ room: input.room! }];
   const settings = await staysSettings(db);
   const now = new Date();
-  if (property.status !== "live" || room.status !== "live" || !room.propertyId.equals(property._id)) throw new AppError("NOT_FOUND", "This room isn't taking reservations.");
+  if (property.status !== "live" || asked.some(({ room }) => room.status !== "live" || !room.propertyId.equals(property._id))) throw new AppError("NOT_FOUND", "This room isn't taking reservations.");
   if (property.vendorId.equals(customer.id)) throw invalid("body", "You can't reserve at your own property. Mark beds full on your board instead.");
   requireTenantKyc(customer);
-  const stay = pickStay(room, settings, body, now);
-  const beds = await db.staysBeds.find({ roomId: room._id, status: { $ne: "removed" } }).sort({ order: 1 }).toArray();
-  const picked = pickBeds(room, beds, body);
-  if (!picked.beds.length) throw new AppError("CONFLICT", "This room has no beds to reserve.");
+  const stays = asked.map(({ room }) => pickStay(room, settings, body, now));
+  const stay = stays[0]!;
+  const picks = input.picks
+    ? await pickRooms(db, input.picks)
+    : [{ room: input.room!, ...pickBeds(input.room!, await db.staysBeds.find({ roomId: input.room!._id, status: { $ne: "removed" } }).sort({ order: 1 }).toArray(), body) }];
+  const { room } = picks[0]!;
+  const several = picks.length > 1 || picks[0]!.beds.length > 1;
+  const picked = { beds: picks.flatMap((p) => p.beds), whole: picks.every((p) => p.whole) };
+  const nameOf = (bed: WithId<StayBedDoc>) => {
+    const p = picks.find((x) => x.room._id.equals(bed.roomId))!;
+    return p.room.kind === "private" ? p.room.name : `${p.room.name} bed ${bed.label}`;
+  };
+  if (picks.some((p) => !p.beds.length)) throw new AppError("CONFLICT", "This room has no beds to reserve.");
   const closed = picked.beds.find((b) => b.status !== "open");
+  if (closed && input.picks) throw new AppError("CONFLICT", `${nameOf(closed)} is marked full, so nothing was reserved. Pick another.`);
   if (closed) throw new AppError("CONFLICT", room.kind === "private" || picked.whole ? "This room is marked full. Pick another room." : `Bed ${closed.label} is marked full. Pick another bed.`);
-  const { quantity, items } = priceOf(room, picked.beds.length, stay.unitPrice, stay.units);
+  const rooms: StayPickDoc[] = picks.map((p, i) => ({
+    roomId: p.room._id,
+    name: p.room.name,
+    kind: p.room.kind,
+    whole: p.whole,
+    bedIds: p.beds.map((b) => b._id),
+    bedLabels: p.beds.map((b) => b.label),
+    unitPrice: stays[i]!.unitPrice,
+    ...priceOf(p.room, p.beds.length, stays[i]!.unitPrice, stay.units),
+  }));
+  const items = rooms.reduce((sum, r) => sum + r.items, 0);
+  const { quantity, unitPrice } = rooms.length === 1 ? rooms[0]! : { quantity: 1, unitPrice: items / stay.units };
 
   let coupon: StayReservationDoc["price"]["coupon"] = null;
   let discount = 0;
@@ -194,21 +257,22 @@ export async function reserveStay(
     bedIds,
     bedLabels: picked.beds.map((b) => b.label),
     whole: picked.whole,
+    ...(rooms.length > 1 ? { rooms } : {}),
     businessId: property.businessId,
     vendorId: property.vendorId,
     customerId: customer.id,
     customerName: customer.name ?? "Customer",
     propertyName: property.name,
-    roomName: room.name,
+    roomName: rooms.map((r) => r.name).join(", "),
     businessName: property.businessName,
     kind: property.kind,
-    roomKind: room.kind,
+    roomKind: rooms.some((r) => r.kind === "shared") ? "shared" : "private",
     unit: stay.unit,
     units: stay.units,
     moveIn: body.moveIn,
     from: stay.from,
     until: stay.until,
-    price: { unitPrice: stay.unitPrice, quantity, items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
+    price: { unitPrice, quantity, items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
     deposit: property.deposit,
     ...(property.extras?.length ? { extras: property.extras } : {}),
     noticeDays: property.noticeDays,
@@ -232,11 +296,18 @@ export async function reserveStay(
 
   await freeLapsedHolds(app, db, bedIds, stay.from, stay.until, now);
   await db.transaction(async (session) => {
-    for (const bed of picked.beds) {
+    // Always in the same order, so two reservations of the same beds wait for each other instead of blocking each other.
+    for (const bed of [...picked.beds].sort((a, b) => (a._id.toHexString() < b._id.toHexString() ? -1 : 1))) {
       const locked = await db.staysBeds.findOneAndUpdate({ _id: bed._id, status: "open" }, { $inc: { seq: 1 } }, { session, projection: { _id: 1 } });
-      if (!locked) throw new AppError("CONFLICT", `Bed ${bed.label} was just marked full. Pick another.`);
+      if (!locked) throw new AppError("CONFLICT", input.picks ? `${nameOf(bed)} was just marked full, so nothing was reserved. Pick another.` : `Bed ${bed.label} was just marked full. Pick another.`);
     }
-    const clash = await db.staysReservations.findOne(overlapping(bedIds, stay.from, stay.until), { session, projection: { bedIds: 1 } });
+    const clashes = await db.staysReservations.find(overlapping(bedIds, stay.from, stay.until), { session, projection: { bedIds: 1 } }).toArray();
+    const clash = clashes[0];
+    if (clash && input.picks) {
+      const gone = picked.beds.filter((b) => clashes.some((c) => c.bedIds.some((x) => x.equals(b._id))));
+      const names = [...new Set(gone.map(nameOf))];
+      throw new AppError("CONFLICT", `${names.join(", ")} ${names.length === 1 ? "is" : "are"} taken for these dates, so nothing was reserved. Pick ${several ? "others" : "another"} or other dates.`);
+    }
     if (clash) {
       const taken = picked.beds.find((b) => clash.bedIds.some((x) => x.equals(b._id)));
       throw new AppError(
@@ -371,7 +442,7 @@ async function dropUnpaid(app: FastifyInstance, db: Database, r: StayReservation
       actor: r.customerId,
       type: "stays.updated",
       title: "Reservation not completed",
-      body: `The payment for ${r.propertyName} didn't finish in time, so the bed went back. Reserve again any time.`,
+      body: `The payment for ${r.propertyName} didn't finish in time, so ${r.bedIds.length > 1 ? "the beds" : "the bed"} went back. Reserve again any time.`,
       to: [{ userId: r.customerId, link: propertyLink(r.propertyId) }],
     });
   }
@@ -448,7 +519,7 @@ async function cancelPaid(
         actor: r.customerId,
         type: "stays.updated",
         title: `#${r.orderNo} cancelled`,
-        body: `${r.customerName} cancelled ${placeText(r)}, ${whenText(r)}. The bed is free again.${result.refund === 0 ? ` ${rupees(vendorShareOf(r))} moves to your balance.` : ""}`,
+        body: `${r.customerName} cancelled ${placeText(r)}, ${whenText(r)}. ${r.bedIds.length > 1 ? "The beds are" : "The bed is"} free again.${result.refund === 0 ? ` ${rupees(vendorShareOf(r))} moves to your balance.` : ""}`,
         to: await propertyPeople(db, r),
       });
     } else {
@@ -483,7 +554,7 @@ const lateStay = (app: FastifyInstance, db: Database, r: StayReservationDoc) =>
     confirm: async (answer) => {
       const take = async (session: ClientSession, s: StayReservationDoc) => {
         if (s.from.getTime() < Date.now() - 86_400_000) return false;
-        if (!(await db.staysProperties.findOne({ _id: s.propertyId, status: "live" }, { session })) || !(await db.staysRooms.findOne({ _id: s.roomId, status: "live" }, { session }))) return false;
+        if (!(await db.staysProperties.findOne({ _id: s.propertyId, status: "live" }, { session })) || (await db.staysRooms.countDocuments({ _id: { $in: roomsOf(s).map((p) => p.roomId) }, status: "live" }, { session })) !== roomsOf(s).length) return false;
         for (const bed of s.bedIds) {
           if (!(await db.staysBeds.findOneAndUpdate({ _id: bed, status: "open" }, { $inc: { seq: 1 } }, { session, projection: { _id: 1 } }))) return false;
         }
@@ -883,4 +954,38 @@ export async function freshStays(app: FastifyInstance, db: Database, list: StayR
     out.push(current);
   }
   return out;
+}
+
+// Sharing a bed's details.
+
+/** Shares one bed with someone else on Ruxstar, or stops: they see the property, dates, room and bed, and nothing else. */
+export async function shareBed(app: FastifyInstance, db: Database, r: StayReservationDoc, bedId: string, username: string | null): Promise<StayReservationDoc> {
+  const over = r.until !== null && r.until.getTime() <= Date.now();
+  if (over || (r.status !== "confirmed" && r.status !== "moved_in")) throw new AppError("ORDER_STATE", "Only the beds of a paid stay that isn't over can be shared.");
+  const bed = r.bedIds.find((id) => id.toHexString() === bedId);
+  if (!bed) throw new AppError("NOT_FOUND", "This bed isn't in your reservation.");
+  let to: ObjectId | null = null;
+  if (username !== null) {
+    const name = username.trim().replace(/^@/, "").toLowerCase();
+    const user = await db.users.findOne({ username: name, status: "active" }, { projection: { _id: 1 } });
+    if (!user) throw invalid("body/username", `There's no one with the username ${username.trim()}.`);
+    if (user._id.equals(r.customerId)) throw invalid("body/username", "That's you. You see all of your beds already.");
+    if (await blockBetween(db, r.customerId, user._id)) throw invalid("body/username", "You can't share a bed's details with this person.");
+    to = user._id;
+  }
+  const had = r.shares?.find((s) => s.bedId.equals(bed));
+  if (to ? had?.userId.equals(to) : !had) return r;
+  await db.staysReservations.updateOne({ _id: r._id }, { $pull: { shares: { bedId: bed } } });
+  const now = new Date();
+  if (to) await db.staysReservations.updateOne({ _id: r._id, "shares.bedId": { $ne: bed } }, { $push: { shares: { bedId: bed, userId: to, at: now } } });
+  if (to) {
+    await notifyStays(db, app.log, {
+      actor: r.customerId,
+      type: "stays.updated",
+      title: `Your bed at ${r.propertyName}`,
+      body: `${r.customerName} shared a bed's details with you, from ${dayText(r.moveIn)}. See it under your reservations.`,
+      to: [{ userId: to, link: propertyLink(r.propertyId) }],
+    });
+  }
+  return (await db.staysReservations.findOne({ _id: r._id })) ?? r;
 }

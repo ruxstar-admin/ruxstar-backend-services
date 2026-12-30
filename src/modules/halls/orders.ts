@@ -10,6 +10,7 @@ import type {
   HallDoc,
   HallHalf,
   HallPaymentDoc,
+  HallService,
   HallSession,
   HallSlotDoc,
   HallVenueDoc,
@@ -94,7 +95,11 @@ export interface HallPick {
   packageId?: string | null | undefined;
   guests?: number | null | undefined;
   addOnIds?: string[] | undefined;
+  services?: { id: string; by: "venue" | "outside" }[] | undefined;
 }
+
+/** The same service, however it's typed. */
+export const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** Checks a pick against the venue and hall and prices it. */
 export function quote(venue: WithId<HallVenueDoc>, hall: WithId<HallDoc>, settings: HallsSettings, body: HallPick, now: Date) {
@@ -110,10 +115,12 @@ export function quote(venue: WithId<HallVenueDoc>, hall: WithId<HallDoc>, settin
   if (guests !== null && guests > hall.floating) throw invalid("body/guests", `${hall.name} takes up to ${count(hall.floating, "guest")}. Pick a bigger hall or fewer guests.`);
   let pkg: HallBookingDoc["package"] = null;
   let catering = 0;
+  let offeredServices: HallService[] = [];
   if (body.packageId) {
     const found = venue.packages.find((p) => p.id.toHexString() === body.packageId);
     if (!found) throw invalid("body/packageId", "This package isn't offered any more.");
     if (found.status !== "live") throw invalid("body/packageId", `${found.name} isn't taking bookings right now.`);
+    offeredServices = found.services ?? [];
     let plates = 0;
     if (found.kind === "catering") {
       if (guests === null) throw invalid("body/guests", "Say how many guests are coming: catering is priced by the plate.");
@@ -128,9 +135,25 @@ export function quote(venue: WithId<HallVenueDoc>, hall: WithId<HallDoc>, settin
     if (found.status !== "live") throw invalid(`body/addOnIds/${i}`, `${found.name} isn't taking bookings right now.`);
     return { id: found.id, name: found.name, price: found.price };
   });
+  const services = (body.services ?? []).map((s, i) => {
+    const path = `body/services/${i}`;
+    const found = offeredServices.find((x) => x.id.toHexString() === s.id);
+    if (!found) throw invalid(path, "This service isn't part of the package any more.");
+    if (found.status !== "live") throw invalid(path, `${found.name} isn't offered right now.`);
+    if (body.services!.findIndex((x) => x.id === s.id) !== i) throw invalid(path, `Pick ${found.name} once: the venue's own, or yours.`);
+    // The venue's own and someone brought in are never both charged, even when the venue sells it as an add-on.
+    if (addOns.some((a) => sameName(a.name, found.name))) throw invalid(path, `${found.name} is already one of your add-ons. Keep one of them.`);
+    if (s.by === "venue") {
+      if (found.price === null) throw invalid(path, `The venue doesn't offer ${found.name} itself.`);
+      return { id: found.id, name: found.name, by: s.by, price: found.price, basis: null };
+    }
+    if (found.outside === "not_allowed") throw invalid(path, `This venue doesn't allow someone from outside for ${found.name}.`);
+    return { id: found.id, name: found.name, by: s.by, price: found.outside === "royalty" ? (found.royalty ?? 0) : 0, basis: found.outside === "royalty" ? found.basis : null };
+  });
+  const servicesTotal = services.reduce((s, x) => s + x.price, 0);
   const hallPrice = priceOn(offered, body.date).price;
   const addOnsTotal = addOns.reduce((s, a) => s + a.price, 0);
-  return { offered, startAt, endAt, guests, pkg, addOns, hall: hallPrice, catering, addOnsTotal, items: hallPrice + catering + addOnsTotal };
+  return { offered, startAt, endAt, guests, pkg, addOns, hall: hallPrice, catering, addOnsTotal, services, servicesTotal, items: hallPrice + catering + addOnsTotal + servicesTotal };
 }
 
 /** Held halves whose checkout is over: their bookings are checked with Cashfree and, unpaid, give them back. */
@@ -216,8 +239,9 @@ export async function placeBooking(
     guests: q.guests,
     package: q.pkg,
     addOns: q.addOns,
+    services: q.services,
     note: body.note?.trim() || null,
-    price: { hall: q.hall, catering: q.catering, addOns: q.addOnsTotal, items: q.items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
+    price: { hall: q.hall, catering: q.catering, addOns: q.addOnsTotal, services: q.servicesTotal, items: q.items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
     vendorShare,
     ruxstarShare: total - vendorShare,
     advance: terms.advance,

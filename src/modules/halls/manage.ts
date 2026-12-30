@@ -6,7 +6,7 @@ import type { Static } from "typebox";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
 import { requireDatabase } from "../../platform/context.js";
-import { stamp, type BusinessPhoto, type HallAddOn, type HallDoc, type HallPackage, type HallSessionPrice, type HallVenueDoc } from "../../platform/db.js";
+import { stamp, type BusinessPhoto, type HallAddOn, type HallDoc, type HallPackage, type HallService, type HallSessionPrice, type HallVenueDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -28,7 +28,7 @@ import {
   VendorVenueList,
   VendorVenueOne,
 } from "./contracts.js";
-import { refreshVenue } from "./orders.js";
+import { refreshVenue, sameName } from "./orders.js";
 import { hallsSettings, MAX_PHOTOS, type HallsSettings } from "./rules.js";
 import { minutesOf, SESSION_NAMES, SESSIONS } from "./sessions.js";
 import { missingOf, vendorVenueView } from "./views.js";
@@ -145,14 +145,39 @@ const hallsManage: FastifyPluginAsyncTypebox = async (app) => {
     status: doc.status === "live" ? "live" : "paused",
   });
 
+  /** The services sent, each checked; ones already there keep their id. */
+  function shapeServices(list: NonNullable<PackageFields["services"]>, before: HallService[]): HallService[] {
+    return list.map((s, i) => {
+      const at = (field: string) => `body/services/${i}/${field}`;
+      const name = s.name.trim().replace(/\s+/g, " ");
+      if (name.length < 2) throw invalid(at("name"), "Name the service.");
+      if (list.findIndex((x) => sameName(x.name, name)) !== i) throw invalid(at("name"), `${name} is in this package already.`);
+      if (s.outside === "royalty" && !s.royalty) throw invalid(at("royalty"), `Say what royalty you charge for ${name}.`);
+      if (s.outside === "royalty" && !s.basis) throw invalid(at("basis"), "Say whether the royalty is for the event or the session.");
+      const kept = s.id ? before.find((x) => x.id.toHexString() === s.id) : undefined;
+      return {
+        id: kept?.id ?? new ObjectId(),
+        name,
+        description: s.description?.trim() || null,
+        price: s.price ?? null,
+        outside: s.outside,
+        royalty: s.outside === "royalty" ? s.royalty! : null,
+        basis: s.outside === "royalty" ? s.basis! : null,
+        status: s.status ?? kept?.status ?? "live",
+      };
+    });
+  }
+
   function shapePackage(body: PackageFields, before: HallPackage | null): Omit<HallPackage, "id" | "order"> {
     const name = body.name.trim();
     const status = body.status ?? before?.status ?? "live";
     const menu = body.menu?.trim() || null;
-    if (body.kind === "hall_only") return { kind: "hall_only", name, food: null, platePrice: null, minPlates: null, menu, status };
+    const services = body.services ? shapeServices(body.services, before?.services ?? []) : before?.services;
+    const more = services ? { services } : {};
+    if (body.kind === "hall_only") return { kind: "hall_only", name, food: null, platePrice: null, minPlates: null, menu, status, ...more };
     if (!body.platePrice) throw invalid("body/platePrice", "Catering needs a price per plate.");
     if (!body.food) throw invalid("body/food", "Say whether the catering is veg, non-veg or both.");
-    return { kind: "catering", name, food: body.food, platePrice: body.platePrice, minPlates: body.minPlates ?? null, menu, status };
+    return { kind: "catering", name, food: body.food, platePrice: body.platePrice, minPlates: body.minPlates ?? null, menu, status, ...more };
   }
   const packageFieldsOf = (p: HallPackage): PackageFields => ({ kind: p.kind, name: p.name, food: p.food, platePrice: p.platePrice, minPlates: p.minPlates, menu: p.menu, status: p.status });
   const shapeAddOn = (body: AddOnFields, before: HallAddOn | null): Omit<HallAddOn, "id" | "order"> => ({

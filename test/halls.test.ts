@@ -355,6 +355,61 @@ describe("function halls and banquets", () => {
     expect(today).toMatchObject({ am: { state: "booked", session: "morning", booking: { orderNo: booking.orderNo, guests: 150, due: 13_125_000 } }, pm: { state: "free" } });
   });
 
+  it("lets a package say who may bring sound, a DJ or decoration, and charges the venue's own or the royalty once", async () => {
+    const owner = await vendor();
+    const s = await setup(owner, { gstin: true });
+    const set = (services: object[]) => call("PATCH", `/vendor/halls/packages/${s.hallOnly}`, owner.token, { services });
+    const sound = { name: "Sound", price: 500_000, outside: "free" };
+    const dj = { name: "DJ", price: 800_000, outside: "royalty", royalty: 100_000, basis: "event" };
+    const stage = { name: "Stage Decoration", outside: "not_allowed" };
+    expect((await set([sound, { ...stage, name: " sound " }])).json().error.details[0].path).toBe("body/services/1/name");
+    expect((await set([{ ...dj, royalty: null }])).json().error.details[0].path).toBe("body/services/0/royalty");
+    expect((await set([{ ...dj, basis: null }])).json().error.details[0].path).toBe("body/services/0/basis");
+    const saved = await set([sound, dj, stage, { name: "Generator", price: 200_000, outside: "free", status: "paused" }]);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const services = saved.json().data.packages[0].services as { id: string; name: string; royalty: number | null }[];
+    expect(services).toMatchObject([
+      { name: "Sound", price: 500_000, outside: "free", royalty: null, basis: null, status: "live" },
+      { name: "DJ", outside: "royalty", royalty: 100_000, basis: "event" },
+      { name: "Stage Decoration", price: null, outside: "not_allowed" },
+      { name: "Generator", status: "paused" },
+    ]);
+    const id = (name: string) => services.find((x) => x.name === name)!.id;
+    expect((await anon(`/halls/${s.venueId}`)).json().data.packages[0].services).toHaveLength(4);
+
+    const customer = await person();
+    const at = { ...evening(s, 60) };
+    const refused = async (list: object[], extra: object = {}) => (await book(customer, s.hallId, { ...at, ...extra, services: list })).json().error;
+    expect((await refused([{ id: id("Stage Decoration"), by: "outside" }])).message).toContain("doesn't allow");
+    expect((await refused([{ id: id("Stage Decoration"), by: "venue" }])).message).toContain("doesn't offer");
+    expect((await refused([{ id: id("Generator"), by: "venue" }])).details[0].path).toBe("body/services/0");
+    expect((await refused([{ id: id("DJ"), by: "venue" }, { id: id("DJ"), by: "outside" }])).details[0].path).toBe("body/services/1");
+    expect((await refused([{ id: id("DJ"), by: "outside" }], { packageId: null })).details[0].path).toBe("body/services/0");
+    // The venue sells stage decoration as an add-on too: never both.
+    await set([sound, { ...dj, id: id("DJ") }, { ...stage, id: id("Stage Decoration"), outside: "free" }].map((x) => (x.name === "Sound" ? { ...x, id: id("Sound") } : x)));
+    expect((await refused([{ id: id("Stage Decoration"), by: "outside" }], { addOnIds: [s.decor] })).message).toContain("already one of your add-ons");
+
+    const mine = [{ id: id("Sound"), by: "outside" }, { id: id("DJ"), by: "outside" }];
+    const booking = await bookPaid(customer, s.hallId, { ...at, services: mine });
+    const read = async () => (await call("GET", `/halls/orders/${booking.id}`, customer.token)).json().data;
+    const b = await read();
+    expect(b.services).toEqual([
+      { id: id("Sound"), name: "Sound", by: "outside", price: 0, basis: null },
+      { id: id("DJ"), name: "DJ", by: "outside", price: 100_000, basis: "event" },
+    ]);
+    expect(b.price).toMatchObject({ hall: 6_000_000, addOns: 0, services: 100_000, items: 6_100_000 });
+    const lines = (await invoicesOf(booking.id))[0]!.lines.map((l) => l.description);
+    expect(lines).toEqual([expect.stringContaining("Grand Hall"), "Advance: DJ: royalty for an outside provider"]);
+
+    // A new rate is for new bookings; this one keeps what it was booked with.
+    expect((await set([{ ...dj, id: id("DJ"), royalty: 300_000 }])).json().data.packages[0].services).toMatchObject([{ id: id("DJ"), royalty: 300_000 }]);
+    expect((await read()).price.services).toBe(100_000);
+    // A price change elsewhere leaves the services alone.
+    expect((await call("PATCH", `/vendor/halls/packages/${s.hallOnly}`, owner.token, { menu: "Chairs and a stage" })).json().data.packages[0].services).toHaveLength(1);
+    const own = await book(await person(), s.hallId, { ...evening(s, 61), services: [{ id: id("DJ"), by: "venue" }] });
+    expect(own.json().data.booking).toMatchObject({ services: [{ name: "DJ", by: "venue", price: 800_000 }], price: { services: 800_000, items: 6_800_000 } });
+  });
+
   it("never gives the same half of a day to two bookings, but a morning and an evening share a date", async () => {
     const owner = await vendor();
     const s = await setup(owner);

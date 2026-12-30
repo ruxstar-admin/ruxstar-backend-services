@@ -372,6 +372,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.staysReservations.createIndex({ "payment.gatewayOrderId": 1 }, { unique: true, partialFilterExpression: { "payment.gatewayOrderId": { $type: "string" } } }),
     db.staysReservations.createIndex({ bedIds: 1, status: 1 }),
     db.staysReservations.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
+    db.staysReservations.createIndex({ "shares.userId": 1, from: 1 }, { partialFilterExpression: { "shares.userId": { $exists: true } } }),
+    db.staysReservations.createIndex({ "rooms.roomId": 1 }, { partialFilterExpression: { "rooms.roomId": { $exists: true } } }),
     db.staysReservations.createIndex({ propertyId: 1, createdAt: -1, _id: -1 }),
     db.staysReservations.createIndex({ propertyId: 1, status: 1, from: 1 }),
     db.staysReservations.createIndex({ businessId: 1, status: 1, from: 1 }),

@@ -229,6 +229,19 @@ export const ReserveBody = Strict(
   { ...stayFields, coupon: Type.Optional(Type.String({ minLength: 3, maxLength: 20 })), returnTo: ReturnTo },
   { description: "A shared room needs `bedId` or `whole: true`" },
 );
+const { bedId: _bedId, whole: _whole, ...datesOnly } = stayFields;
+const RoomPicks = Type.Array(
+  Strict({
+    roomId: ObjectIdString,
+    bedIds: Type.Optional(Type.Array(ObjectIdString, { minItems: 1, maxItems: 20, uniqueItems: true, description: "Beds of a shared room. Left out for a private room or `whole`" })),
+    whole: Type.Optional(Type.Boolean({ description: "Every bed of a shared room" })),
+  }),
+  { minItems: 1, maxItems: 20, description: "Each room once; up to 20 beds in all" },
+);
+export const ReserveRoomsBody = Strict({ rooms: RoomPicks, ...datesOnly, coupon: Type.Optional(Type.String({ minLength: 3, maxLength: 20 })), returnTo: ReturnTo });
+export const RoomsOffersBody = Strict({ rooms: RoomPicks, ...datesOnly, code: Type.Optional(Type.String({ minLength: 3, maxLength: 20, description: "Check this code too" })) });
+export const ShareBedBody = Strict({ username: Type.String({ minLength: 3, maxLength: 21 }) });
+export const BedParams = Strict({ id: ObjectIdString, bedId: ObjectIdString });
 export const OffersBody = Strict({ ...stayFields, code: Type.Optional(Type.String({ minLength: 3, maxLength: 20, description: "Check this code too" })) });
 export const OffersOne = Envelope(
   Strict({
@@ -280,6 +293,20 @@ const reservationFields = {
   room: Strict({ id: ObjectIdString, name: Type.String(), kind: RoomKind }),
   beds: Type.Array(Bed),
   whole: Type.Boolean(),
+  rooms: Type.Array(
+    Strict({
+      id: ObjectIdString,
+      name: Type.String(),
+      kind: RoomKind,
+      whole: Type.Boolean(),
+      beds: Type.Array(Bed),
+      unitPrice: Paise,
+      quantity: Type.Integer({ description: "Beds charged; 1 for a private room" }),
+      items: Paise,
+    }),
+    { description: "Every room of the reservation with its beds and price. With more than one, `room` is the first and its name lists them all" },
+  ),
+  guests: Type.Integer({ description: "How many beds it has in all" }),
   business: Business,
   stay: Unit,
   units: Type.Integer({ description: "Months or nights paid" }),
@@ -323,12 +350,26 @@ export const StayReservation = Strict({
   canObject: Type.Boolean({ description: "Within the window after \"Moved in\", with no objection yet" }),
   canGiveNotice: Type.Boolean({ description: "A monthly stay with no end date yet" }),
   noticeFrom: Nullable(Day, { description: "The earliest move-out day a notice now can ask for" }),
+  shares: Type.Array(Strict({ bedId: ObjectIdString, name: Type.String(), username: Nullable(Type.String()) }), { description: "Beds whose details you shared" }),
   invoices: InvoiceRefs,
   ...ReviewEligibility,
 });
 export type StayReservation = Static<typeof StayReservation>;
 export const StayReservationOne = Envelope(StayReservation);
 export const StayReservationList = ListEnvelope(StayReservation);
+/** A bed someone shared with you: what you need to find it, and nothing about the payment or the others staying. */
+export const SharedBed = Strict({
+  id: Type.String({ description: "For lists" }),
+  property: Strict({ id: ObjectIdString, name: Type.String(), address: Type.String(), city: Type.String(), point: Nullable(Point), photo: Nullable(Photo) }),
+  room: Type.String(),
+  bed: Nullable(Type.String({ description: "Null for a private room" })),
+  stay: Unit,
+  moveIn: Day,
+  until: Nullable(Day, { description: "The checkout day; null while a monthly stay has no end" }),
+  sharedBy: Type.String(),
+});
+export type SharedBed = Static<typeof SharedBed>;
+export const SharedBedList = ListEnvelope(SharedBed);
 export const PlacedReservation = Envelope(Strict({ reservation: StayReservation, checkoutUrl: Type.String() }));
 export const CheckoutLinkOne = Envelope(Strict({ checkoutUrl: Type.String() }));
 export const MyStaysQuery = Strict({

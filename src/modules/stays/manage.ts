@@ -15,7 +15,7 @@ import { Done } from "../social/contracts.js";
 import { toPostPhoto } from "../social/photos.js";
 import { ownedBy, photoKeys, requireVendor } from "../vendor/businesses.js";
 import { CreatePropertyBody, IdParams, PhotoParams, RoomBody, UpdatePropertyBody, UpdateRoomBody, VendorPropertyList, VendorPropertyOne } from "./contracts.js";
-import { refreshProperty, setBeds } from "./orders.js";
+import { refreshProperty, setBeds, inRoom } from "./orders.js";
 import { MAX_PHOTOS, staysSettings, type StaysSettings } from "./rules.js";
 import { loadFacilities, missingOf, vendorPropertyView } from "./views.js";
 
@@ -491,7 +491,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       if (diff.kind) {
         const now = new Date();
         const ahead = await db().staysReservations.findOne(
-          { roomId: room._id, status: { $in: ["awaiting_payment", "confirmed", "moved_in"] }, $or: [{ until: null }, { until: { $gt: now } }] },
+          { ...inRoom(room._id), status: { $in: ["awaiting_payment", "confirmed", "moved_in"] }, $or: [{ until: null }, { until: { $gt: now } }] },
           { projection: { _id: 1 } },
         );
         if (ahead) throw new AppError("CONFLICT", "This room has reservations to come, so it can't change between private and shared.");
@@ -500,7 +500,11 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       await db().staysRooms.updateOne({ _id: room._id }, { $set: { ...shaped, updatedAt: new Date() } });
       await audit(request, property.businessId, "stay_room.update", { type: "stay_room", id: room._id }, diff);
       if (shaped.name !== room.name) {
-        await db().staysReservations.updateMany({ roomId: room._id, status: { $ne: "cancelled" } }, { $set: { roomName: shaped.name } });
+        await db().staysReservations.updateMany({ roomId: room._id, rooms: { $exists: false }, status: { $ne: "cancelled" } }, { $set: { roomName: shaped.name } });
+        for (const r of await db().staysReservations.find({ "rooms.roomId": room._id, status: { $ne: "cancelled" } }).toArray()) {
+          const rooms = r.rooms!.map((p) => (p.roomId.equals(room._id) ? { ...p, name: shaped.name } : p));
+          await db().staysReservations.updateOne({ _id: r._id }, { $set: { rooms, roomName: rooms.map((p) => p.name).join(", ") } });
+        }
       }
       await refreshProperty(db(), property._id);
       return ok(request, await reread(property._id));
@@ -524,12 +528,12 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       const { room, property } = await ownedRoom(request, request.params.id);
       const now = new Date();
       const ahead = await db().staysReservations.countDocuments({
-        roomId: room._id,
+        ...inRoom(room._id),
         status: { $in: ["awaiting_payment", "confirmed", "moved_in"] },
         $or: [{ until: null }, { until: { $gt: now } }],
       });
       if (ahead) throw new AppError("CONFLICT", `This room has ${ahead === 1 ? "a reservation" : `${ahead} reservations`} still on. Cancel or end ${ahead === 1 ? "it" : "them"} first.`);
-      const used = await db().staysReservations.findOne({ roomId: room._id }, { projection: { _id: 1 } });
+      const used = await db().staysReservations.findOne(inRoom(room._id), { projection: { _id: 1 } });
       if (used) {
         await db().staysRooms.updateOne({ _id: room._id }, { $set: { status: "removed", updatedAt: now } });
         await db().staysBeds.updateMany({ roomId: room._id }, { $set: { status: "removed", updatedAt: now }, $inc: { seq: 1 } });
