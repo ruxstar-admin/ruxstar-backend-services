@@ -126,7 +126,7 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institution-share-rules",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Share rules for every institution, the latest changed first",
@@ -148,7 +148,7 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institution-share-rules/:id",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "A share rule with every version of it",
@@ -163,7 +163,7 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institution-share-rules",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Add a share rule: the share of Ruxstar's commission on purchases from a module, a business, or a state, city or pincode",
@@ -244,7 +244,7 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
   app.patch(
     "/institution-share-rules/:id",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Change a share rule's percent, dates, switch it on or off, or change its note",
@@ -274,7 +274,7 @@ const shareRules: FastifyPluginAsyncTypebox = async (app) => {
   app.delete(
     "/institution-share-rules/:id",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Remove a share rule",

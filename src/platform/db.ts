@@ -4403,6 +4403,25 @@ export interface RuxstarStaffDoc extends Stamped {
   status: "active" | "revoked";
 }
 
+/** A sensitive change one staff member asked for, waiting for a second person. */
+export interface ChangeApprovalDoc extends Stamped {
+  _id: ObjectId;
+  kind: "module" | "staff" | "release";
+  target: string;
+  label: string;
+  module: string;
+  change: Record<string, unknown>;
+  before: Record<string, unknown>;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  /** Set while someone's decision is being carried out. */
+  claimedAt: Date | null;
+  askedBy: ObjectId;
+  decidedBy: ObjectId | null;
+  decidedAt: Date | null;
+  note: string | null;
+}
+
 export interface AuditLogDoc extends Stamped {
   _id?: ObjectId;
   actor: { id: ObjectId | null; kind: "user" | "staff" | "admin" | "system" };
@@ -4535,6 +4554,9 @@ export class Database {
   }
   get ruxstarStaff() {
     return this.db.collection<RuxstarStaffDoc>("ruxstar_staff");
+  }
+  get changeApprovals() {
+    return this.db.collection<ChangeApprovalDoc>("change_approvals");
   }
   get auditLogs() {
     return this.db.collection<AuditLogDoc>("audit_logs");

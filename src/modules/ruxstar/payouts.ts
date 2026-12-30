@@ -28,6 +28,7 @@ import {
   type HeldOrder,
   type StaffPayout,
 } from "./contracts.js";
+import { askSecondPerson, secondPerson } from "./approvals.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const iso = (date: Date | null | undefined) => date?.toISOString() ?? null;
@@ -285,6 +286,26 @@ const payouts: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
+  const held = async (target: string) => {
+    const order = await db().podOrders.findOne({ _id: new ObjectId(target) });
+    if (!order) throw new AppError("NOT_FOUND", "Order not found.");
+    return order;
+  };
+  secondPerson.release = {
+    permission: "payouts.manage",
+    async prepare(_request, target) {
+      const order = await held(target);
+      if (order.status !== "delivered" || !order.releaseAt || order.releasedAt) throw new AppError("ORDER_STATE", "Only a delivered order whose share is still on hold can be released.");
+      return { label: `Early release of ₹${shopShareLeft(order) / 100} for order #${order.orderNo}, ${order.shopName}`, module: "pod", change: { released: true } };
+    },
+    async before(target) {
+      return { released: !!(await held(target)).releasedAt };
+    },
+    async apply(target, _change, by, reason) {
+      await releaseEarly(app, db(), await held(target), { reason, staff: by });
+    },
+  };
+
   app.post(
     "/held-orders/:id/release",
     {
@@ -302,6 +323,7 @@ const payouts: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const order = await db().podOrders.findOne({ _id: new ObjectId(request.params.id) });
       if (!order) throw new AppError("NOT_FOUND", "Order not found.");
+      askSecondPerson(request);
       const done = await releaseEarly(app, db(), order, {
         reason: request.body.reason.trim(),
         staff: { actor: actorOf(request), userId: request.auth!.userId, ip: request.ip },

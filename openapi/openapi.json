@@ -87,6 +87,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "APPROVAL_NEEDED"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "CONFLICT"
                     ]
                   },
@@ -534438,6 +534444,9 @@
                         "admin",
                         "title",
                         "permissions",
+                        "leads",
+                        "onlyModules",
+                        "onlyCities",
                         "catalog"
                       ],
                       "properties": {
@@ -534584,9 +534593,33 @@
                                 "enum": [
                                   "institutions.manage"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approvals.decide"
+                                ]
                               }
                             ]
                           }
+                        },
+                        "leads": {
+                          "type": "boolean",
+                          "description": "A department head: sees and looks after the staff below them"
+                        },
+                        "onlyModules": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "They work on these modules only. Empty: every module"
+                        },
+                        "onlyCities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "They work on businesses in these cities only, lower case. Empty: all of India"
                         },
                         "catalog": {
                           "type": "array",
@@ -534723,6 +534756,12 @@
                                     "type": "string",
                                     "enum": [
                                       "institutions.manage"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "approvals.decide"
                                     ]
                                   }
                                 ]
@@ -571484,6 +571523,12 @@
                                         "enum": [
                                           "institutions.manage"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "approvals.decide"
+                                        ]
                                       }
                                     ]
                                   }
@@ -572003,6 +572048,12 @@
                                         "enum": [
                                           "institutions.manage"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "approvals.decide"
+                                        ]
                                       }
                                     ]
                                   }
@@ -572498,6 +572549,12 @@
                                         "type": "string",
                                         "enum": [
                                           "institutions.manage"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "approvals.decide"
                                         ]
                                       }
                                     ]
@@ -572995,6 +573052,12 @@
                                         "enum": [
                                           "institutions.manage"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "approvals.decide"
+                                        ]
                                       }
                                     ]
                                   }
@@ -573073,6 +573136,7 @@
         "tags": [
           "ruxstar"
         ],
+        "description": "A department head sees only the people below them.",
         "security": [
           {
             "bearer": []
@@ -573101,6 +573165,10 @@
                           "user",
                           "title",
                           "permissions",
+                          "manager",
+                          "leads",
+                          "onlyModules",
+                          "onlyCities",
                           "status",
                           "grantedAt",
                           "updatedAt"
@@ -573275,9 +573343,58 @@
                                   "enum": [
                                     "institutions.manage"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "approvals.decide"
+                                  ]
                                 }
                               ]
                             }
+                          },
+                          "manager": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leads": {
+                            "type": "boolean",
+                            "description": "A department head: looks after the staff below them"
+                          },
+                          "onlyModules": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Empty: every module"
+                          },
+                          "onlyCities": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Lower case. Empty: all of India"
                           },
                           "status": {
                             "anyOf": [
@@ -573365,7 +573482,7 @@
         "tags": [
           "ruxstar"
         ],
-        "description": "Also brings back staff who were removed.",
+        "description": "Also brings back staff who were removed. A department head can give only access they have, to people below them.",
         "requestBody": {
           "required": true,
           "content": {
@@ -573512,11 +573629,125 @@
                           "enum": [
                             "institutions.manage"
                           ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approvals.decide"
+                          ]
                         }
                       ]
                     },
                     "minItems": 1,
                     "uniqueItems": true
+                  },
+                  "managerId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{24}$",
+                        "description": "MongoDB ObjectId as hex"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "leads": {
+                    "type": "boolean",
+                    "description": "Admins only. Left out: stays as it is"
+                  },
+                  "onlyModules": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "pod"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "events"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "coaching"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stays"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "turf"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "shop"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "grocery"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "gigs"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "salon"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "clinic"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "halls"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "gym"
+                          ]
+                        }
+                      ],
+                      "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                    },
+                    "uniqueItems": true,
+                    "description": "Empty: every module. Left out: stays as it is"
+                  },
+                  "onlyCities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 60
+                    },
+                    "maxItems": 50,
+                    "description": "Empty: all of India. Left out: stays as it is"
                   }
                 },
                 "additionalProperties": false
@@ -573562,6 +573793,10 @@
                         "user",
                         "title",
                         "permissions",
+                        "manager",
+                        "leads",
+                        "onlyModules",
+                        "onlyCities",
                         "status",
                         "grantedAt",
                         "updatedAt"
@@ -573736,9 +573971,58 @@
                                 "enum": [
                                   "institutions.manage"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approvals.decide"
+                                ]
                               }
                             ]
                           }
+                        },
+                        "manager": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "leads": {
+                          "type": "boolean",
+                          "description": "A department head: looks after the staff below them"
+                        },
+                        "onlyModules": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Empty: every module"
+                        },
+                        "onlyCities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Lower case. Empty: all of India"
                         },
                         "status": {
                           "anyOf": [
@@ -573812,7 +574096,7 @@
         "tags": [
           "ruxstar"
         ],
-        "description": "They lose console access at once. Their account stays as it is.",
+        "description": "They lose console access at once. Their account stays as it is. Anyone reporting to them moves to their manager.",
         "parameters": [
           {
             "schema": {
@@ -573851,6 +574135,10 @@
                         "user",
                         "title",
                         "permissions",
+                        "manager",
+                        "leads",
+                        "onlyModules",
+                        "onlyCities",
                         "status",
                         "grantedAt",
                         "updatedAt"
@@ -574025,9 +574313,58 @@
                                 "enum": [
                                   "institutions.manage"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approvals.decide"
+                                ]
                               }
                             ]
                           }
+                        },
+                        "manager": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "leads": {
+                          "type": "boolean",
+                          "description": "A department head: looks after the staff below them"
+                        },
+                        "onlyModules": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Empty: every module"
+                        },
+                        "onlyCities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Lower case. Empty: all of India"
                         },
                         "status": {
                           "anyOf": [
@@ -649948,6 +650285,135 @@
         }
       }
     },
+    "/v1/ruxstar/audit/export": {
+      "get": {
+        "summary": "The audit log as a CSV file, with the same filters",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Up to 5,000 entries; pick a shorter period for more. The download itself is recorded.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z_]{2,40}$"
+            },
+            "in": "query",
+            "name": "module",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z_.]{2,60}$"
+            },
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "description": "For example kyc.approve"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "description": "The id of what was changed"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ruxstar/modules/{module}/testers": {
       "get": {
         "summary": "Who can use a module while it's switched off, besides Ruxstar staff",
@@ -652134,6 +652600,2246 @@
                               "type": "null"
                             }
                           ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/approvals": {
+      "get": {
+        "summary": "Sensitive changes waiting for a second person, or already decided",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Admins and staff who approve see everyone's within their access; others see the ones they asked for.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "approved"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "rejected"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "label",
+                          "module",
+                          "changes",
+                          "reason",
+                          "status",
+                          "askedBy",
+                          "askedAt",
+                          "decidedBy",
+                          "decidedAt",
+                          "note",
+                          "canDecide"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "module"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "staff"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release"
+                                ]
+                              }
+                            ]
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "What it changes, in words"
+                          },
+                          "module": {
+                            "type": "string"
+                          },
+                          "changes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "field",
+                                "from",
+                                "to"
+                              ],
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "from": {},
+                                "to": {}
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "rejected"
+                                ]
+                              }
+                            ]
+                          },
+                          "askedBy": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "askedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "decidedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "canDecide": {
+                            "type": "boolean",
+                            "description": "You may approve or reject it. Never true for your own"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Ask a second person to approve a sensitive change",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Nothing changes until they approve. Used after a save answers APPROVAL_NEEDED.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "target",
+                      "change",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "module"
+                        ]
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 20
+                      },
+                      "change": {
+                        "type": "object",
+                        "properties": {
+                          "live": {
+                            "type": "boolean"
+                          },
+                          "signupsOpen": {
+                            "type": "boolean"
+                          },
+                          "commissionBps": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000
+                          },
+                          "platformFee": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 50000,
+                            "description": "Paise, up to ₹500"
+                          },
+                          "payoutFee": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000,
+                            "description": "Ledger (vendors) or delivery (partners) only. Paise taken from each withdrawal, up to ₹100"
+                          },
+                          "minPayout": {
+                            "type": "integer",
+                            "minimum": 100,
+                            "maximum": 10000000,
+                            "description": "Ledger (vendors) or delivery (partners) only. Paise, at least ₹1 more than the payout fee"
+                          },
+                          "deliveryEnabled": {
+                            "type": "boolean"
+                          },
+                          "gstinRequired": {
+                            "type": "boolean",
+                            "description": "Business modules only. Live businesses without a GSTIN stay live."
+                          },
+                          "riderRate": {
+                            "type": "object",
+                            "required": [
+                              "base",
+                              "includedKm",
+                              "perKm"
+                            ],
+                            "properties": {
+                              "base": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100000,
+                                "description": "Paise for the first `includedKm`"
+                              },
+                              "includedKm": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 50
+                              },
+                              "perKm": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100000,
+                                "description": "Paise for each km after"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "What a Ruxstar delivery partner is paid for one trip, out of the shop's share"
+                          },
+                          "shopFeeMax": {
+                            "type": "object",
+                            "required": [
+                              "base",
+                              "perKm"
+                            ],
+                            "properties": {
+                              "base": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100000
+                              },
+                              "perKm": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100000
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "offerMinutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 120
+                          },
+                          "couriers": {
+                            "type": "boolean",
+                            "description": "Delivery only. Off stops new courier bookings; those made go on"
+                          },
+                          "pausedCouriers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "courier",
+                                "area"
+                              ],
+                              "properties": {
+                                "courier": {
+                                  "type": "string",
+                                  "minLength": 3,
+                                  "maxLength": 60
+                                },
+                                "area": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 2,
+                                      "maxLength": 60
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A city or 6-digit pincode; null for everywhere"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "maxItems": 100,
+                            "description": "Delivery only. Replaces the list: couriers that get no new parcels. Parcels they have go on"
+                          },
+                          "areas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 2,
+                              "maxLength": 60
+                            },
+                            "maxItems": 500,
+                            "description": "Delivery only. Replaces the list: cities or 6-digit pincodes. Empty stops Ruxstar delivery everywhere"
+                          },
+                          "eventRules": {
+                            "type": "object",
+                            "properties": {
+                              "refundHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 720,
+                                "description": "Customers can cancel for a full refund until this many hours before the start"
+                              },
+                              "waitlistHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 48,
+                                "description": "How long someone offered a seat from the waitlist has to pay"
+                              },
+                              "maxTicketTypes": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "maxQuestions": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 10,
+                                "description": "Questions an organiser can ask each ticket holder"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Events only. Send only what changes."
+                          },
+                          "coachingRules": {
+                            "type": "object",
+                            "properties": {
+                              "certificatePercent": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "The share of classes a student must attend for a certificate, unless a course sets its own"
+                              },
+                              "minimumHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 168,
+                                "description": "A batch short of its minimum this many hours before the first class is cancelled and refunded"
+                              },
+                              "maxBatchSize": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "maxClasses": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 500,
+                                "description": "Classes in one batch, extra ones included"
+                              },
+                              "maxBatches": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Batches running or to come in one course"
+                              },
+                              "maxDemoFee": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000,
+                                "description": "Paise, the most a demo class can cost"
+                              },
+                              "maxDemoSeats": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 50,
+                                "description": "Demo students in one class"
+                              },
+                              "joinMinutes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 120,
+                                "description": "An online class's link shows this many minutes before it starts"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Coaching only. Send only what changes."
+                          },
+                          "turfRules": {
+                            "type": "object",
+                            "properties": {
+                              "refundFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "New grounds' default: a full refund when the customer cancels this many hours or more before the slot"
+                              },
+                              "refundHalfHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "New grounds' default: `halfPercent` back from this many hours until the full-refund hours. At most `refundFullHours`"
+                              },
+                              "halfPercent": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "The share refunded in the middle tier"
+                              },
+                              "minFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "Owners pick their full-refund hours between this and `maxFullHours`"
+                              },
+                              "maxFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168
+                              },
+                              "maxRepeatWeeks": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 52,
+                                "description": "A weekly repeat books this many weeks at most, the first included"
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "Unpaid slots are held this long for the checkout"
+                              },
+                              "slotLengths": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "enum": [
+                                        30
+                                      ]
+                                    },
+                                    {
+                                      "type": "number",
+                                      "enum": [
+                                        60
+                                      ]
+                                    },
+                                    {
+                                      "type": "number",
+                                      "enum": [
+                                        90
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "minItems": 1,
+                                "maxItems": 3,
+                                "uniqueItems": true,
+                                "description": "Slot lengths, in minutes, a court can use"
+                              },
+                              "maxSlots": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 48,
+                                "description": "Back-to-back slots in one booking"
+                              },
+                              "bookAheadDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 180,
+                                "description": "How far ahead the first slot can be"
+                              },
+                              "maxGrounds": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Grounds per business"
+                              },
+                              "maxCourts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Courts per ground"
+                              },
+                              "maxAddOns": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 30,
+                                "description": "Add-ons per court"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Turf only. Send only what changes. A ground outside new refund limits is held to them from its next booking; bookings made keep their rule."
+                          },
+                          "staysRules": {
+                            "type": "object",
+                            "properties": {
+                              "refundDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 60,
+                                "description": "A full refund when the customer cancels at least this many days before move-in. Properties can only be stricter"
+                              },
+                              "maxRefundDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 60,
+                                "description": "The most days a property's stricter refund rule can ask for. At least `refundDays`"
+                              },
+                              "objectionHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 168,
+                                "description": "After the owner marks \"Moved in\", the tenant can object for this long; the owner's money waits until then"
+                              },
+                              "maxMonths": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 12,
+                                "description": "PG and co-living: months paid with a reservation, the first included"
+                              },
+                              "maxNights": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 90,
+                                "description": "Hostels: nights in one reservation"
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "Unpaid reservations hold their beds this long for the checkout"
+                              },
+                              "bookAheadDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 180,
+                                "description": "How far ahead move-in can be"
+                              },
+                              "maxProperties": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Properties per business"
+                              },
+                              "maxRooms": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 500,
+                                "description": "Rooms per property"
+                              },
+                              "maxBeds": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 24,
+                                "description": "Beds per room"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Stays only. Send only what changes. A property outside new refund limits is held to them from its next reservation; reservations made keep their rule."
+                          },
+                          "shopRules": {
+                            "type": "object",
+                            "properties": {
+                              "returnDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "Shops that take returns take them for this many days after delivery. Orders made keep their days"
+                              },
+                              "maxOptions": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2,
+                                "description": "Option dimensions on one product, such as size and colour"
+                              },
+                              "releaseHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 720,
+                                "description": "The shop's money is released this long after delivery, or when the return window ends if that is later"
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "An unpaid order's checkout works this long. Stock is only taken when it's paid"
+                              },
+                              "acceptHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 72,
+                                "description": "A paid order the shop hasn't accepted in this long is cancelled and fully refunded"
+                              },
+                              "maxProducts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5000,
+                                "description": "Products per shop"
+                              },
+                              "maxVariants": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Variants (option combinations) on one product"
+                              },
+                              "maxValues": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "Values of one option"
+                              },
+                              "maxLines": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 50,
+                                "description": "Lines in one order"
+                              },
+                              "maxQuantity": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Of one variant in one order"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Local shops only. Send only what changes. Orders made keep their return days."
+                          },
+                          "groceryRules": {
+                            "type": "object",
+                            "properties": {
+                              "returnDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "Stores that take returns take non-perishable items back for this many days after delivery. Perishables never"
+                              },
+                              "releaseHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 720,
+                                "description": "The store's money is released this long after delivery, or when the return window ends if that is later"
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "An unpaid order's checkout, and its delivery slot place, last this long"
+                              },
+                              "acceptHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 72,
+                                "description": "A paid order the store hasn't accepted in this long is cancelled and fully refunded"
+                              },
+                              "maxProducts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10000,
+                                "description": "Products per store"
+                              },
+                              "maxPacks": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 20,
+                                "description": "Pack sizes on one product, such as 500 g and 1 kg"
+                              },
+                              "maxLines": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 50,
+                                "description": "Lines in one order"
+                              },
+                              "maxQuantity": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Of one pack in one order"
+                              },
+                              "slotDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 7,
+                                "description": "Delivery slots can be picked today and this many days in all"
+                              },
+                              "maxSlots": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200,
+                                "description": "Delivery slots a store sets in its week"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Groceries only. Send only what changes. Orders made keep their return days and slots."
+                          },
+                          "gigsRules": {
+                            "type": "object",
+                            "properties": {
+                              "autoCompleteDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "A delivered order the customer hasn't answered is completed this many days after delivery"
+                              },
+                              "acceptHours": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 72,
+                                "description": "A paid order the freelancer hasn't accepted in this long is cancelled and fully refunded"
+                              },
+                              "quoteDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "A custom offer can be paid for this many days after it is sent"
+                              },
+                              "deliveryMaxMb": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 25,
+                                "description": "Megabytes of files in one delivery, and in the files a customer attaches at checkout. Never more than 25"
+                              },
+                              "fileDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 365,
+                                "description": "Files on an order are deleted this many days after it is completed or cancelled. The order and its messages stay"
+                              },
+                              "maxGigs": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 50,
+                                "description": "Gigs per freelancer, drafts included"
+                              },
+                              "maxPackages": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 3,
+                                "description": "Packages on one gig: Basic, then Standard, then Premium"
+                              },
+                              "minPrice": {
+                                "type": "integer",
+                                "minimum": 100,
+                                "maximum": 50000000,
+                                "description": "Paise, the least a package or custom offer can cost"
+                              },
+                              "maxPrice": {
+                                "type": "integer",
+                                "minimum": 100,
+                                "maximum": 50000000,
+                                "description": "Paise, the most a package or custom offer can cost. At least `minPrice`"
+                              },
+                              "minDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 365,
+                                "description": "The fewest delivery days a package or custom offer can have"
+                              },
+                              "maxDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 365,
+                                "description": "The most delivery days. At least `minDays`"
+                              },
+                              "maxRevisions": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 50,
+                                "description": "The most revisions a package or custom offer can include"
+                              },
+                              "maxPortfolio": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "Photos and links on a freelancer's portfolio, together. A portfolio already over it keeps its items but can't add more"
+                              },
+                              "maxGigPhotos": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10,
+                                "description": "Photos on one gig; publishing needs one. A gig already over it keeps its photos but can't add more"
+                              },
+                              "maxQuestions": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10,
+                                "description": "Questions a gig asks the customer. A gig already over it keeps selling, and must fit when it is next edited"
+                              },
+                              "maxFiles": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 20,
+                                "description": "Files on one order's brief or one delivery"
+                              },
+                              "maxLinks": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 20,
+                                "description": "Links in one delivery"
+                              },
+                              "maxAnswer": {
+                                "type": "integer",
+                                "minimum": 100,
+                                "maximum": 2000,
+                                "description": "Characters in one answer to a gig's question. Orders made keep their answers"
+                              },
+                              "fileTypes": {
+                                "type": "array",
+                                "items": {
+                                  "enum": [
+                                    "pdf",
+                                    "jpg",
+                                    "jpeg",
+                                    "png",
+                                    "gif",
+                                    "webp",
+                                    "heic",
+                                    "psd",
+                                    "ai",
+                                    "eps",
+                                    "mp4",
+                                    "mov",
+                                    "webm",
+                                    "mp3",
+                                    "wav",
+                                    "m4a",
+                                    "zip",
+                                    "txt",
+                                    "csv",
+                                    "doc",
+                                    "docx",
+                                    "xls",
+                                    "xlsx",
+                                    "ppt",
+                                    "pptx",
+                                    "ttf",
+                                    "otf"
+                                  ]
+                                },
+                                "minItems": 1,
+                                "uniqueItems": true,
+                                "description": "File kinds, by extension, that customers and freelancers can upload. Files uploaded already stay"
+                              },
+                              "categories": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "key",
+                                    "label",
+                                    "hidden"
+                                  ],
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_]{1,29}$",
+                                      "description": "Stays the same for ever; gigs, orders and GST items use it"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    "hidden": {
+                                      "type": "boolean",
+                                      "description": "Hidden categories can't be picked for new gigs, and aren't offered as a filter. Gigs already in one stay"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "minItems": 1,
+                                "maxItems": 30,
+                                "description": "Every category, hidden ones too. When changing, send the full list: a key already used can be renamed or hidden but not removed"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Freelancers only. Send only what changes. Orders made keep their package, price and days; gigs outside new limits keep selling until edited."
+                          },
+                          "salonRules": {
+                            "type": "object",
+                            "properties": {
+                              "refundFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "New places' default: a full refund when the customer cancels this many hours or more before the appointment"
+                              },
+                              "refundHalfHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "New places' default: `halfPercent` back from this many hours until the full-refund hours. At most `refundFullHours`"
+                              },
+                              "halfPercent": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "The share refunded in the middle tier"
+                              },
+                              "minFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "Owners pick their full-refund hours between this and `maxFullHours`"
+                              },
+                              "maxFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "An unpaid appointment holds the staff member's time this long for the checkout"
+                              },
+                              "bookAheadDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 180,
+                                "description": "How far ahead an appointment can be"
+                              },
+                              "leadMinutes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1440,
+                                "description": "The soonest an appointment can start, in minutes from now"
+                              },
+                              "maxServicesPerBooking": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10,
+                                "description": "Services in one appointment, done back to back"
+                              },
+                              "maxBufferMinutes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 120,
+                                "description": "The longest gap a place can keep after each appointment"
+                              },
+                              "maxPlaces": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Places per business"
+                              },
+                              "maxServices": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200,
+                                "description": "Services per place"
+                              },
+                              "maxStaff": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200,
+                                "description": "Staff per place"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Salons only. Send only what changes. A salon outside new refund limits is held to them from its next appointment; appointments made keep their rule."
+                          },
+                          "clinicRules": {
+                            "type": "object",
+                            "properties": {
+                              "refundFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "New places' default: a full refund when the customer cancels this many hours or more before the appointment"
+                              },
+                              "refundHalfHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "New places' default: `halfPercent` back from this many hours until the full-refund hours. At most `refundFullHours`"
+                              },
+                              "halfPercent": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "The share refunded in the middle tier"
+                              },
+                              "minFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168,
+                                "description": "Owners pick their full-refund hours between this and `maxFullHours`"
+                              },
+                              "maxFullHours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 168
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "An unpaid appointment holds the staff member's time this long for the checkout"
+                              },
+                              "bookAheadDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 180,
+                                "description": "How far ahead an appointment can be"
+                              },
+                              "leadMinutes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1440,
+                                "description": "The soonest an appointment can start, in minutes from now"
+                              },
+                              "maxServicesPerBooking": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10,
+                                "description": "Services in one appointment, done back to back"
+                              },
+                              "maxBufferMinutes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 120,
+                                "description": "The longest gap a place can keep after each appointment"
+                              },
+                              "maxPlaces": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Places per business"
+                              },
+                              "maxServices": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200,
+                                "description": "Services per place"
+                              },
+                              "maxStaff": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200,
+                                "description": "Staff per place"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Clinics only. Send only what changes. A clinic outside new refund limits is held to them from its next appointment; appointments made keep their rule."
+                          },
+                          "hallsRules": {
+                            "type": "object",
+                            "properties": {
+                              "advancePercent": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "New venues' default: the share of a booking paid online up front, the platform fee on top"
+                              },
+                              "minAdvancePercent": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Owners pick their advance between this and `maxAdvancePercent`"
+                              },
+                              "maxAdvancePercent": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100
+                              },
+                              "balanceDueDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 180,
+                                "description": "New venues' default: the balance is due this many days before the event; sooner events are paid in full up front"
+                              },
+                              "minBalanceDueDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 180,
+                                "description": "Owners pick their balance due days between this and `maxBalanceDueDays`"
+                              },
+                              "maxBalanceDueDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 180
+                              },
+                              "refundFullDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 365,
+                                "description": "New venues' default: a full refund when the customer cancels this many days or more before the event"
+                              },
+                              "refundHalfDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 365,
+                                "description": "New venues' default: `halfPercent` back from this many days until the full-refund days. At most `refundFullDays`"
+                              },
+                              "halfPercent": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "The share refunded in the middle tier"
+                              },
+                              "minFullDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 365,
+                                "description": "Owners pick their full-refund days between this and `maxFullDays`"
+                              },
+                              "maxFullDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 365
+                              },
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "An unpaid booking holds the hall this long for the checkout of the advance"
+                              },
+                              "bookAheadDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 730,
+                                "description": "How far ahead an event can be booked"
+                              },
+                              "maxVenues": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Venues per business"
+                              },
+                              "maxHalls": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Halls per venue"
+                              },
+                              "maxPackages": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Packages per venue"
+                              },
+                              "maxAddOns": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Add-ons per venue"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Function halls only. Send only what changes. A venue outside new limits is held to them from its next booking; bookings made keep their terms."
+                          },
+                          "gymRules": {
+                            "type": "object",
+                            "properties": {
+                              "holdMinutes": {
+                                "type": "integer",
+                                "minimum": 5,
+                                "maximum": 60,
+                                "description": "An unpaid membership waits this long for the checkout"
+                              },
+                              "startAheadDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 90,
+                                "description": "How far ahead a membership can start, in days from today"
+                              },
+                              "freezeLeadDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 14,
+                                "description": "A freeze starts at least this many days from today"
+                              },
+                              "maxFreezeDays": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 180,
+                                "description": "The most freeze days a gym can give with one plan"
+                              },
+                              "maxTrialDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 30,
+                                "description": "The longest a trial can be"
+                              },
+                              "reminderDays": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 30
+                                },
+                                "maxItems": 5,
+                                "uniqueItems": true,
+                                "description": "Members of month plans hear this many days before their membership ends; they also hear once it has ended"
+                              },
+                              "maxGyms": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Gyms per business"
+                              },
+                              "maxTrainers": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "Trainers per gym"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1,
+                            "description": "Gyms only. Send only what changes. Memberships bought keep their plan's freeze days; plans outside new limits keep selling until edited."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "minProperties": 1
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 300,
+                        "description": "Why it is needed. The second person sees it"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "target",
+                      "change",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "staff"
+                        ]
+                      },
+                      "target": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{24}$",
+                        "description": "MongoDB ObjectId as hex"
+                      },
+                      "change": {
+                        "type": "object",
+                        "required": [
+                          "title",
+                          "permissions"
+                        ],
+                        "properties": {
+                          "title": {
+                            "type": "string",
+                            "minLength": 2,
+                            "maxLength": 60,
+                            "description": "For example Support lead"
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "kyc.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "kyc.review"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "reports.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "reports.act"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "users.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "users.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "modules.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "modules.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "businesses.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "businesses.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "orders.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "orders.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "payouts.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "payouts.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "coupons.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "coupons.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "support.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "support.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "audit.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "institutions.view"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "institutions.manage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "approvals.decide"
+                                  ]
+                                }
+                              ]
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true
+                          },
+                          "managerId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leads": {
+                            "type": "boolean",
+                            "description": "Admins only. Left out: stays as it is"
+                          },
+                          "onlyModules": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pod"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "events"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "coaching"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "stays"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "turf"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "shop"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "grocery"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "gigs"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "salon"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "clinic"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "halls"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "gym"
+                                  ]
+                                }
+                              ],
+                              "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                            },
+                            "uniqueItems": true,
+                            "description": "Empty: every module. Left out: stays as it is"
+                          },
+                          "onlyCities": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 2,
+                              "maxLength": 60
+                            },
+                            "maxItems": 50,
+                            "description": "Empty: all of India. Left out: stays as it is"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 300,
+                        "description": "Why it is needed. The second person sees it"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "target",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "release"
+                        ]
+                      },
+                      "target": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{24}$",
+                        "description": "MongoDB ObjectId as hex"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 300,
+                        "description": "Why it is needed. The second person sees it"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "kind",
+                        "label",
+                        "module",
+                        "changes",
+                        "reason",
+                        "status",
+                        "askedBy",
+                        "askedAt",
+                        "decidedBy",
+                        "decidedAt",
+                        "note",
+                        "canDecide"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "module"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "staff"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "release"
+                              ]
+                            }
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "What it changes, in words"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "field",
+                              "from",
+                              "to"
+                            ],
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "from": {},
+                              "to": {}
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "approved"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            }
+                          ]
+                        },
+                        "askedBy": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "askedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "decidedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "decidedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canDecide": {
+                          "type": "boolean",
+                          "description": "You may approve or reject it. Never true for your own"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/approvals/{id}/decide": {
+      "post": {
+        "summary": "Approve or reject a sensitive change",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Approving makes the change at once. Rejecting leaves everything as it is. Nobody decides their own.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "approve"
+                ],
+                "properties": {
+                  "approve": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Needed when rejecting"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "kind",
+                        "label",
+                        "module",
+                        "changes",
+                        "reason",
+                        "status",
+                        "askedBy",
+                        "askedAt",
+                        "decidedBy",
+                        "decidedAt",
+                        "note",
+                        "canDecide"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{24}$",
+                          "description": "MongoDB ObjectId as hex"
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "module"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "staff"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "release"
+                              ]
+                            }
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "What it changes, in words"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "field",
+                              "from",
+                              "to"
+                            ],
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "from": {},
+                              "to": {}
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "approved"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            }
+                          ]
+                        },
+                        "askedBy": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "askedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "decidedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{24}$",
+                                  "description": "MongoDB ObjectId as hex"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "decidedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canDecide": {
+                          "type": "boolean",
+                          "description": "You may approve or reject it. Never true for your own"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
                         }
                       },
                       "additionalProperties": false

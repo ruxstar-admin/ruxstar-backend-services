@@ -64,7 +64,7 @@ describe("ruxstar console", () => {
       const all = (await call("GET", "/ruxstar/access", admin.token)).json().data;
       expect(all.admin).toBe(true);
       expect(all.permissions).toContain("users.manage");
-      expect(all.catalog).toHaveLength(21);
+      expect(all.catalog).toHaveLength(22);
 
       const support = await staffWith("kyc.view", "made.up");
       const mine = (await call("GET", "/ruxstar/access", support.token)).json().data;
@@ -236,9 +236,17 @@ describe("ruxstar console", () => {
       expect((await put(head, hire, { title: "Agent", permissions: ["kyc.view"] })).statusCode).toBe(403);
       expect((await put(head, hire, { title: "Agent", permissions: ["support.view"], onlyModules: ["turf"] })).statusCode).toBe(403);
       expect((await put(head, hire, { title: "Agent", permissions: ["support.view"], leads: true })).statusCode).toBe(403);
-      const added = await put(head, hire, { title: "Agent", permissions: ["support.view"] });
-      expect(added.statusCode, added.body).toBe(200);
-      expect(added.json().data).toMatchObject({ manager: { id: head.userId.toHexString() }, leads: false, onlyModules: ["pod", "shop"] });
+      const direct = await put(head, hire, { title: "Agent", permissions: ["support.view"] });
+      expect(direct.statusCode).toBe(403);
+      expect(direct.json().error.code).toBe("APPROVAL_NEEDED");
+      expect(await stack.db.ruxstarStaff.countDocuments({ userId: hire.userId })).toBe(0);
+      const asked = await call("POST", "/ruxstar/approvals", head.token, { kind: "staff", target: hire.userId.toHexString(), change: { title: "Agent", permissions: ["support.view"] }, reason: "New support agent" });
+      expect(asked.statusCode, asked.body).toBe(200);
+      expect((await call("POST", `/ruxstar/approvals/${asked.json().data.id}/decide`, head.token, { approve: true })).statusCode).toBe(403);
+      const yes = await call("POST", `/ruxstar/approvals/${asked.json().data.id}/decide`, admin.token, { approve: true });
+      expect(yes.statusCode, yes.body).toBe(200);
+      const added = (await call("GET", "/ruxstar/staff", admin.token)).json().data.find((m: { user: { id: string } }) => m.user.id === hire.userId.toHexString());
+      expect(added).toMatchObject({ manager: { id: head.userId.toHexString() }, leads: false, onlyModules: ["pod", "shop"] });
 
       expect((await call("GET", "/ruxstar/staff", head.token)).json().data.map((s: { user: { id: string } }) => s.user.id)).toEqual([hire.userId.toHexString()]);
       expect((await call("GET", "/ruxstar/staff", hire.token)).statusCode).toBe(403);
@@ -301,6 +309,66 @@ describe("ruxstar console", () => {
       expect((await call("GET", "/ruxstar/access", limited.token)).json().data).toMatchObject({ onlyModules: ["turf"], onlyCities: ["hyderabad"] });
       await stack.db.turfGrounds.deleteOne({ _id: ground });
       await stack.db.businesses.deleteMany({ ownerId: vendor.userId });
+    });
+
+    it("holds sensitive changes for a second person, and applies each once", async () => {
+      const [asker, second, viewer] = [await staffWith("modules.view", "modules.manage"), await staffWith("modules.manage", "approvals.decide"), await staffWith("modules.view", "approvals.decide")];
+      const patch = (user: User, body: object, module = "pod") =>
+        stack.app.inject({ method: "PATCH", url: `/v1/ruxstar/modules/${module}`, headers: web(user.token, { "idempotency-key": randomUUID() }), payload: body });
+      const bps = async () => (await stack.db.moduleSettings.findOne({ module: "pod" }))!.commissionBps;
+      const ask = (user: User, change: object, reason = "Agreed with finance") => call("POST", "/ruxstar/approvals", user.token, { kind: "module", target: "pod", change, reason });
+      const decide = (user: User, id: string, body: object) => call("POST", `/ruxstar/approvals/${id}/decide`, user.token, body);
+      const start = await bps();
+
+      const blocked = await patch(asker, { commissionBps: start + 100 });
+      expect(blocked.json().error.code).toBe("APPROVAL_NEEDED");
+      expect(await bps()).toBe(start);
+      // An unchanged price sent along with something harmless is fine.
+      expect((await patch(asker, { signupsOpen: true, commissionBps: start })).statusCode).toBe(200);
+      expect((await ask(asker, { signupsOpen: false })).statusCode).toBe(400);
+
+      const id = (await ask(asker, { commissionBps: start + 100 })).json().data.id as string;
+      expect((await ask(asker, { commissionBps: start + 200 })).statusCode).toBe(409);
+      expect((await decide(asker, id, { approve: true })).statusCode).toBe(403);
+      expect((await decide(viewer, id, { approve: true })).statusCode).toBe(403);
+      expect((await decide(second, id, { approve: false })).statusCode).toBe(400);
+      const waiting = (await call("GET", "/ruxstar/approvals", second.token)).json().data;
+      expect(waiting[0]).toMatchObject({ id, reason: "Agreed with finance", canDecide: true, changes: [{ field: "commissionBps", from: start, to: start + 100 }] });
+      expect((await call("GET", "/ruxstar/approvals", asker.token)).json().data[0]).toMatchObject({ id, canDecide: false });
+      expect((await call("GET", "/ruxstar/approvals", viewer.token)).json().data).toEqual([]);
+
+      const both = await Promise.all([decide(second, id, { approve: true }), decide(admin, id, { approve: true })]);
+      expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+      expect(await bps()).toBe(start + 100);
+      expect(await stack.db.auditLogs.countDocuments({ action: "approval.approve", "target.id": new ObjectId(id) })).toBe(1);
+
+      const no = (await ask(asker, { commissionBps: start })).json().data.id as string;
+      expect((await decide(second, no, { approve: false, note: "Not this month" })).json().data).toMatchObject({ status: "rejected", note: "Not this month" });
+      expect(await bps()).toBe(start + 100);
+
+      // Changed meanwhile, or the asker lost their access: it can't be approved any more.
+      const stale = (await ask(asker, { commissionBps: start })).json().data.id as string;
+      await patch(admin, { commissionBps: start + 300 });
+      expect((await decide(second, stale, { approve: true })).statusCode).toBe(409);
+      expect(await bps()).toBe(start + 300);
+      await decide(second, stale, { approve: false, note: "Out of date" });
+      const gone = (await ask(asker, { commissionBps: start })).json().data.id as string;
+      await call("DELETE", `/ruxstar/staff/${asker.userId}`, admin.token);
+      expect((await decide(second, gone, { approve: true })).statusCode).toBe(409);
+      await decide(second, gone, { approve: false, note: "They left" });
+      await patch(admin, { commissionBps: start });
+    });
+
+    it("downloads the audit log with its filters, and records the download", async () => {
+      const reader = await staffWith("audit.view");
+      const res = await call("GET", "/ruxstar/audit/export?action=approval.reject", reader.token);
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["content-type"]).toContain("text/csv");
+      const lines = res.body.trim().split("\r\n");
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.slice(1).every((l: string) => l.includes('"approval.reject"'))).toBe(true);
+      expect(await stack.db.auditLogs.countDocuments({ action: "audit.export", "actor.id": reader.userId })).toBe(1);
+      expect((await call("GET", "/ruxstar/audit/export", (await staffWith("users.view")).token)).statusCode).toBe(403);
     });
 
     it("audits a save that changes nothing only once", async () => {

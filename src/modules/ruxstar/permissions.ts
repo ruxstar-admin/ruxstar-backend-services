@@ -27,6 +27,7 @@ export const PERMISSIONS = [
   { key: "support.view", label: "See help tickets" },
   { key: "support.manage", label: "Answer, assign and resolve help tickets" },
   { key: "audit.view", label: "Read the audit log" },
+  { key: "approvals.decide", label: "Approve sensitive changes other staff ask for" },
   { key: "institutions.view", label: "See institutions, their representatives, shares and statements" },
   { key: "institutions.manage", label: "Verify, reject and suspend institutions and representatives, and set their share" },
 ] as const;

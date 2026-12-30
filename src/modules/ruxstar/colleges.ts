@@ -49,7 +49,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/ambassadors",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Campus ambassador applications and ambassadors, newest first: open applications by default",
@@ -93,7 +93,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/ambassadors/:id/remove",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Remove an ambassador from their position, with the reason they see",
@@ -143,7 +143,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institutions/:id/welcome-kit",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", { in: "institutions" }),
       schema: {
         tags: ["ruxstar"],
         summary: "A verified college's welcome kit",
@@ -159,7 +159,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.put(
     "/institutions/:id/welcome-kit",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Change the welcome announcement",
@@ -180,7 +180,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/welcome-kit/poster",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Put a poster in the welcome kit, or take it off",
@@ -212,7 +212,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/welcome-kit/reel",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Put a link to a reel in the welcome kit, or take it off",
@@ -233,7 +233,7 @@ const colleges: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/welcome-kit/send",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Send the welcome kit to the college's verified representatives to review",

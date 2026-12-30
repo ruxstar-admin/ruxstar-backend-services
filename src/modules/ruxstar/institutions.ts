@@ -171,7 +171,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institutions",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Institutions by status, newest first: the verification queue by default. Filter by the start of the name or the city.",
@@ -187,6 +187,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
         ...(q?.trim() ? { nameKey: { $regex: `^${escapeRegex(q.trim().toLowerCase())}` } } : {}),
         ...(city?.trim() ? { city: city.trim().toLowerCase() } : {}),
       };
+      if (request.staffLimits?.cities.length) Object.assign(filter, { $and: [{ city: { $in: request.staffLimits.cities.map((c) => new RegExp(`^\\s*${escapeRegex(c)}\\s*$`, "i")) } }] });
       const { items, nextCursor } = await findPage(db().institutions, { filter, sortField: "createdAt", cursor, limit });
       return page(
         request,
@@ -199,7 +200,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institutions/:id",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", { in: "institutions" }),
       schema: {
         tags: ["ruxstar"],
         summary: "An institution with its representatives and their proof, its share settings and balances",
@@ -214,7 +215,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/verify",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Verify a waiting institution: it becomes public, takes students and earns a share",
@@ -245,7 +246,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/reject",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Turn down a waiting institution, with the reason its asker sees",
@@ -273,7 +274,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/suspend",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Put a verified institution on hold",
@@ -297,7 +298,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/:id/restore",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Lift an institution's hold",
@@ -317,7 +318,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.patch(
     "/institutions/:id/share",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", { in: "institutions" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Change the institution's share of Ruxstar's commission, or how long after a student's first link it is earned",
@@ -389,7 +390,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institutions/:id/statements",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", { in: "institutions" }),
       schema: { tags: ["ruxstar"], summary: "The institution's monthly statements, newest first", params: InstitutionParams, response: { 200: StatementMonthList, ...Errors }, security },
     },
     async (request) => {
@@ -401,7 +402,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institutions/:id/statements/:month",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", { in: "institutions" }),
       schema: {
         tags: ["ruxstar"],
         summary: "One month's shares and clawbacks, with the students who bought",
@@ -421,7 +422,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institutions/:id/payouts",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", { in: "institutions" }),
       schema: {
         tags: ["ruxstar"],
         summary: "What Ruxstar has paid the institution, newest first",
@@ -510,7 +511,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institutions/shares/run",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Run the daily institution share job now",
@@ -527,7 +528,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/institution-reps",
     {
-      preHandler: requireRuxstar("institutions.view"),
+      preHandler: requireRuxstar("institutions.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Representatives by status, newest first, with their proof: the verification queue by default",
@@ -591,7 +592,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institution-reps/:id/verify",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Verify a waiting representative: they manage the institution's page, clubs and students",
@@ -607,7 +608,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institution-reps/:id/reject",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Turn down a waiting representative, with the reason they see",
@@ -624,7 +625,7 @@ const institutions: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/institution-reps/:id/revoke",
     {
-      preHandler: [requireRuxstar("institutions.manage"), idempotent],
+      preHandler: [requireRuxstar("institutions.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a verified representative's access away",

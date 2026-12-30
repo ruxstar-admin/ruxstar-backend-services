@@ -13,6 +13,7 @@ export const ERROR_CODES = {
   FORBIDDEN: { status: 403, message: "You do not have access to this." },
   KYC_REQUIRED: { status: 403, message: "Finish verification to continue." },
   NOT_FOUND: { status: 404, message: "Not found." },
+  APPROVAL_NEEDED: { status: 403, message: "A second person has to approve this change. Update the app to ask for it." },
   CONFLICT: { status: 409, message: "This changed while you were working. Refresh and try again." },
   IDEMPOTENCY_IN_PROGRESS: { status: 409, message: "The first attempt is still running. Try again in a moment." },
   PAYLOAD_TOO_LARGE: { status: 413, message: "The request is too large." },

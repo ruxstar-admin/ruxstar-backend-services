@@ -423,6 +423,7 @@ export const PermissionKey = Type.Union([
   Type.Literal("audit.view"),
   Type.Literal("institutions.view"),
   Type.Literal("institutions.manage"),
+  Type.Literal("approvals.decide"),
 ]);
 
 export const AccessResult = Envelope(
