@@ -654,7 +654,20 @@ describe("print orders", () => {
         paymentId: expect.any(String),
         status: "part_refunded",
         refunded: 50_000,
-        refunds: [{ amount: 50_000, kind: "partial", reason: "Two shirts misprinted", status: "done", at: expect.any(String) }],
+        method: expect.toSatisfy((m: unknown) => m === null || typeof m === "string"),
+        refunds: [
+          {
+            id: `rf_${order.id}_1`,
+            amount: 50_000,
+            kind: "partial",
+            reason: "Two shirts misprinted",
+            status: "done",
+            at: expect.any(String),
+            expectedBy: expect.any(String),
+            late: false,
+          },
+        ],
+        invoices: expect.any(Array),
       },
     ]);
     expect((await call("GET", "/account/payments", owner.token)).json().data).toEqual([]);

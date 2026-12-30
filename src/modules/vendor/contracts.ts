@@ -390,6 +390,17 @@ export const Payments = Envelope(
 
 export const StatementQuery = Strict({ ...PageQuery });
 
+const StatementOrder = Strict({
+  id: ObjectIdString,
+  orderNo: Type.Integer(),
+  business: Nullable(Strict({ id: ObjectIdString, name: Type.String() })),
+  listingId: Type.Optional(Type.Union([ObjectIdString, Type.Null()], { description: "The event or course it was for, whose bookings list shows it. Only on events and coaching" })),
+  label: Type.String({ description: "What was ordered, for example T-Shirts" }),
+  customer: Type.String({ description: "The name it was delivered to" }),
+  total: Paise,
+  paymentId: Nullable(Type.String({ description: "The gateway's payment ID" })),
+  paidAt: Nullable(DateTime),
+});
 const StatementLine = Strict({
   id: ObjectIdString,
   kind: Type.Union(
@@ -412,17 +423,7 @@ const StatementLine = Strict({
   at: DateTime,
   module: ModuleName,
   order: Nullable(
-    Strict({
-      id: ObjectIdString,
-      orderNo: Type.Integer(),
-      business: Nullable(Strict({ id: ObjectIdString, name: Type.String() })),
-      listingId: Type.Optional(Type.Union([ObjectIdString, Type.Null()], { description: "The event or course it was for, whose bookings list shows it. Only on events and coaching" })),
-      label: Type.String({ description: "What was ordered, for example T-Shirts" }),
-      customer: Type.String({ description: "The name it was delivered to" }),
-      total: Paise,
-      paymentId: Nullable(Type.String({ description: "The gateway's payment ID" })),
-      paidAt: Nullable(DateTime),
-    }),
+    StatementOrder,
     { description: "Set on order lines" },
   ),
   refund: Nullable(
@@ -450,3 +451,17 @@ const StatementLine = Strict({
 export type StatementLine = Static<typeof StatementLine>;
 
 export const Statement = ListEnvelope(StatementLine);
+
+export const OrderEarnings = ListEnvelope(
+  Strict({
+    id: ObjectIdString,
+    module: ModuleName,
+    order: StatementOrder,
+    net: Type.Integer({ description: "Paise: your share of the order after refunds and delivery pay" }),
+    state: Type.Union([Type.Literal("pending"), Type.Literal("available"), Type.Literal("refunded")], {
+      description: "pending: on hold until its hold ends. available: added to your balance, withdrawn since or not. refunded: nothing of it is left for you.",
+    }),
+    at: Type.String({ format: "date-time", description: "Its latest change" }),
+    lines: Type.Array(StatementLine, { description: "Every change, oldest first" }),
+  }),
+);

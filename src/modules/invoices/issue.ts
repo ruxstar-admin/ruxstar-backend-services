@@ -23,6 +23,7 @@ import type {
   TurfBookingDoc,
 } from "../../platform/db.js";
 import { stamp } from "../../platform/db.js";
+import { clip } from "../notifications/notify.js";
 import { supplyPartOf } from "../halls/rules.js";
 import { bookingWhen } from "../halls/sessions.js";
 import { allocate } from "../turf/rules.js";
@@ -271,6 +272,24 @@ async function issue(db: Database, ctx: Context, session: ClientSession): Promis
   for (const doc of docs) await db.invoices.insertOne(doc, { session });
   const refs = docs.map(refOf);
   await remember(db, ctx.source.type, ctx.source.id, refs, session);
+  // Saved with the invoice, so there is exactly one. Phones already hear about the order itself.
+  const first = docs[0];
+  if (first) {
+    await db.notifications.insertOne(
+      {
+        _id: new ObjectId(),
+        userId: ctx.customerId,
+        type: "invoice.issued",
+        actorId: ctx.vendorId ?? ctx.customerId,
+        title: `Invoice for order #${ctx.source.orderNo}`,
+        body: `${clip(ctx.businessName, 60)} · ${first.number}. Open it to see or download the PDF.`,
+        link: { screen: "invoice", id: first._id.toHexString() },
+        readAt: null,
+        createdAt: now,
+      },
+      { session },
+    );
+  }
   return refs;
 }
 

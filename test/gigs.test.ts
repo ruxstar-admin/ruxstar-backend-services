@@ -803,4 +803,39 @@ describe("gigs", () => {
     const { order } = (await place(await person(), gig)).json().data;
     expect(await paysLate(stack, "gigs", order.id)).toEqual({ expired: "cancelled", status: "paid", refunds: 0, txns: 1 });
   });
+
+  it("keeps every delivered version through a revision, and completes and pays once however often it is approved", async () => {
+    const { u: f } = await freelancer();
+    const gig = await liveGig(f);
+    const customer = await person();
+    const o = await underway(customer, f, gig);
+    await delivered(f, o.id);
+    await mine(customer, o.id, "revision", { note: "Make it bluer please" });
+    const again = await desk(f, o.id, "deliver", { message: "Bluer now.", links: ["https://drive.example.com/logo-2"], fileIds: [] });
+    expect(again.statusCode, again.body).toBe(200);
+    const open = (await call("GET", `/gigs/orders/${o.id}`, customer.token)).json().data;
+    expect(open.status).toBe("delivered");
+    expect(open.deliveries.map((d: { links: string[] }) => d.links)).toEqual([["https://drive.example.com/logo"], ["https://drive.example.com/logo-2"]]);
+
+    const answers = await Promise.all([mine(customer, o.id, "approve"), mine(customer, o.id, "approve"), mine(customer, o.id, "approve")]);
+    expect(answers.some((r) => r.statusCode === 200)).toBe(true);
+    await mine(customer, o.id, "approve");
+    await sweep();
+    expect((await orderDoc(o.id)).status).toBe("completed");
+    const releases = await stack.db.ledgerEntries.find({ "source.id": new ObjectId(o.id), kind: "release", accountId: `vendor:${f.userId.toHexString()}`, bucket: "withdrawable" }).toArray();
+    expect(releases).toHaveLength(1);
+    expect(await balanceOf(f)).toMatchObject({ pending: 0, withdrawable: releases[0]!.signedPaise });
+  }, 60_000);
+
+  it("never pays a disputed order by itself, even past its approval time", async () => {
+    const { u: f } = await freelancer();
+    const customer = await person();
+    const o = await underway(customer, f, await liveGig(f));
+    await delivered(f, o.id);
+    await mine(customer, o.id, "problem", { reason: "The files don't open at all." });
+    await stack.db.gigOrders.updateOne({ _id: new ObjectId(o.id) }, { $set: { autoCompleteAt: new Date(Date.now() - 1000) } });
+    await sweep();
+    expect((await orderDoc(o.id)).status).toBe("disputed");
+    expect((await balanceOf(f)).withdrawable ?? 0).toBe(0);
+  }, 60_000);
 });

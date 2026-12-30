@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import type { Database, SupportCategory, SupportMessageDoc, SupportPriority, SupportTicketDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
 import { apiOrigin, signingKey } from "../pod/orders.js";
+import { findPaid } from "../payments/registry.js";
 import { REOPEN_DAYS, type SlaHours, type SupportMessage, type Ticket, type TicketDetail } from "./contracts.js";
 
 const HOUR_MS = 60 * 60_000;
@@ -112,6 +113,11 @@ export async function resolveContext(
       const order = await db.gigOrders.findOne({ _id: oid(context.id), $or: [{ customerId: userId }, { vendorId: userId }] }, { projection: { orderNo: 1 } });
       if (!order) throw notYours("order");
       return gigOrderContext(order);
+    }
+    case "payment": {
+      const found = await findPaid(db, userId, oid(context.id));
+      if (!found) throw notYours("payment");
+      return { type: "payment", id: context.id, label: `Payment for order #${found.doc.orderNo}` };
     }
   }
 }

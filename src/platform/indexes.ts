@@ -262,6 +262,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.eventOrders.createIndex({ "payment.gatewayOrderId": 1 }, { unique: true, partialFilterExpression: { "payment.gatewayOrderId": { $type: "string" } } }),
     db.eventOrders.createIndex({ customerId: 1, startsAt: -1, _id: -1 }),
     db.eventOrders.createIndex({ customerId: 1, eventId: 1 }),
+    db.eventOrders.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
     db.eventOrders.createIndex({ eventId: 1, status: 1, createdAt: -1, _id: -1 }),
     // The ticket timers: unpaid holds, shares coming due, refunds to retry.
     db.eventOrders.createIndex({ status: 1, holdUntil: 1 }),
@@ -455,6 +456,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.apptBookings.createIndex({ "payment.gatewayOrderId": 1 }, { unique: true, partialFilterExpression: { "payment.gatewayOrderId": { $type: "string" } } }),
     db.apptBookings.createIndex({ customerId: 1, module: 1, createdAt: -1, _id: -1 }),
     db.apptBookings.createIndex({ customerId: 1, module: 1, status: 1, endAt: 1 }),
+    db.apptBookings.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
     db.apptBookings.createIndex({ placeId: 1, createdAt: -1, _id: -1 }),
     db.apptBookings.createIndex({ placeId: 1, startAt: 1 }),
     db.apptBookings.createIndex({ placeId: 1, status: 1, endAt: 1 }),

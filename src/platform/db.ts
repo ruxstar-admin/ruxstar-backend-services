@@ -1152,6 +1152,7 @@ export type NotificationType =
   | "stays.updated"
   | "shop.ordered"
   | "shop.updated"
+  | "invoice.issued"
   | "gigs.ordered"
   | "gigs.updated"
   | "appointment.booked"
@@ -1231,6 +1232,7 @@ export interface NotificationDoc {
    */
   link: {
     screen:
+      | "invoice"
       | "post"
       | "verification"
       | "business"
@@ -4147,7 +4149,7 @@ export type SupportCategory = "orders" | "refunds" | "verification" | "business"
 export type SupportPriority = "urgent" | "high" | "normal" | "low";
 /** `waiting` is waiting on the customer. A resolved ticket reads as closed once `reopenUntil` has passed. */
 export type SupportStatus = "open" | "waiting" | "resolved";
-export type SupportContextType = "order" | "business" | "verification" | "post" | "coupon" | "delivery" | "gig_order";
+export type SupportContextType = "order" | "business" | "verification" | "post" | "coupon" | "delivery" | "gig_order" | "payment";
 
 export interface SupportTicketDoc extends Stamped {
   _id: ObjectId;

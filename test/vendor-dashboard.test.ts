@@ -452,4 +452,83 @@ describe("vendor dashboard", () => {
     ] as never);
     expect((await get("/vendor/alerts", owner.token)).data.map((n: { type: string }) => n.type)).toEqual(["turf.booked", "shop.updated"]);
   }, 60_000);
+
+  it("shows the customer every kind of payment with its refunds and invoices, and tells them the invoice is ready once", async () => {
+    const owner = await person(true);
+    const [customer, other] = [await person(), await person()];
+    const prints = await business(owner, "pod", "Print Hub");
+    const shop = await business(owner, "shop", "Coal And Crave");
+    const first = await printOrder(customer, prints);
+    const second = await shopOrder(customer, shop, await product(owner, shop));
+    const third = await printOrder(customer, prints);
+
+    // Apps from before keep getting print orders only.
+    expect((await get("/account/payments", customer.token)).data.map((p: { id: string }) => p.id)).toEqual([third.id, first.id]);
+    const one = await get("/account/payments?scope=all&limit=2", customer.token);
+    expect(one.data.map((p: { id: string }) => p.id)).toEqual([third.id, second.id]);
+    const two = await get(`/account/payments?scope=all&limit=2&cursor=${encodeURIComponent(one.meta.nextCursor)}`, customer.token);
+    expect(two.data.map((p: { id: string }) => p.id)).toEqual([first.id]);
+    expect(two.meta.nextCursor ?? null).toBeNull();
+
+    const paid = (await get(`/account/payments/${second.id}`, customer.token)).data;
+    expect(paid).toMatchObject({ module: "shop", business: { name: "Coal And Crave" }, status: "paid", refunded: 0, refunds: [] });
+    expect((await call("GET", `/account/payments/${second.id}`, other.token)).statusCode).toBe(404);
+    const notes = await stack.db.notifications.find({ userId: customer.userId, type: "invoice.issued" }).toArray();
+    expect(notes).toHaveLength(3);
+    const link = notes.find((n) => n.title.endsWith(`#${second.orderNo}`))!.link;
+    expect(link).toEqual({ screen: "invoice", id: paid.invoices[0].id });
+    expect((await get(`/account/invoices/${link.id}`, customer.token)).data.order.id).toBe(second.id);
+
+    // A refund that should have arrived by now is late, and support knows which payment it is about.
+    const at = new Date(Date.now() - 9 * 24 * 60 * 60_000);
+    await stack.db.shopOrders.updateOne(
+      { _id: new ObjectId(second.id) },
+      { $push: { refunds: { refundId: "rf_x", kind: "return", amount: 10_000, vendor: 9000, ruxstar: 1000, reason: "Torn", by: "staff", status: "pending", at } } } as never,
+    );
+    expect((await get(`/account/payments/${second.id}`, customer.token)).data).toMatchObject({
+      status: "refund_pending",
+      refunded: 10_000,
+      refunds: [{ id: "rf_x", amount: 10_000, kind: "partial", status: "pending", late: true }],
+    });
+    const ticket = { category: "refunds", subject: "My refund is late", text: "It should have come by now.", context: { type: "payment", id: second.id } };
+    const asked = await call("POST", "/support/tickets", customer.token, ticket);
+    expect(asked.statusCode, asked.body).toBe(200);
+    expect(asked.json().data.context).toEqual({ type: "payment", id: second.id, label: `Payment for order #${second.orderNo}` });
+    expect((await call("POST", "/support/tickets", other.token, ticket)).statusCode).toBe(404);
+  }, 120_000);
+
+  it("groups earnings by order, counting every rupee once", async () => {
+    const owner = await person(true);
+    const customer = await person();
+    const prints = await business(owner, "pod", "Print Hub");
+    const [small, big, back] = [await printOrder(customer, prints), await printOrder(customer, prints), await printOrder(customer, prints)];
+    await call("POST", `/vendor/orders/${back.id}/status`, owner.token, { status: "rejected", reason: "Out of paper today" });
+    const account = `vendor:${owner.userId.toHexString()}`;
+    // Shares of ₹3 and ₹119, the first already moved from pending to available.
+    for (const [id, amount] of [[small.id, 300], [big.id, 11_900]] as const) {
+      await stack.db.ledgerEntries.updateMany({ accountId: account, "source.id": new ObjectId(id), kind: "payment" }, { $set: { signedPaise: amount } });
+    }
+    const paid = (await stack.db.ledgerEntries.findOne({ accountId: account, "source.id": new ObjectId(small.id), kind: "payment" }))!;
+    const moved = { ...paid, kind: "release" as const, txnId: `release:${small.id}`, at: new Date() };
+    await stack.db.ledgerEntries.insertMany([
+      { ...moved, _id: new ObjectId(), bucket: "pending", signedPaise: -300 },
+      { ...moved, _id: new ObjectId(), bucket: "withdrawable", signedPaise: 300 },
+    ]);
+
+    type Row = { id: string; net: number; state: string; lines: { kind: string }[] };
+    const rows = (await get("/vendor/payments/orders", owner.token)).data as Row[];
+    const of = (id: string) => rows.find((r) => r.id === id)!;
+    expect(rows).toHaveLength(3);
+    expect(of(small.id)).toMatchObject({ net: 300, state: "available", lines: [{ kind: "paid" }, { kind: "available" }] });
+    expect(of(big.id)).toMatchObject({ net: 11_900, state: "pending", lines: [{ kind: "paid" }] });
+    expect(of(back.id)).toMatchObject({ net: 0, state: "refunded", lines: [{ kind: "paid" }, { kind: "refund" }] });
+    const { balance } = (await get("/vendor/payments", owner.token)).data;
+    expect(rows.reduce((sum, r) => sum + r.net, 0)).toBe(12_200);
+    expect(balance.pending + balance.available + balance.paidOut).toBe(12_200);
+
+    const one = await get("/vendor/payments/orders?limit=2", owner.token);
+    const two = await get(`/vendor/payments/orders?limit=2&cursor=${encodeURIComponent(one.meta.nextCursor)}`, owner.token);
+    expect([...one.data, ...two.data].map((r: Row) => r.id)).toEqual(rows.map((r) => r.id));
+    expect((await get("/vendor/payments/orders", (await person(true)).token)).data).toEqual([]);
+  }, 120_000);
 });

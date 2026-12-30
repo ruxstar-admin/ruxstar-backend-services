@@ -1,4 +1,5 @@
 import { Type, type Static, type TSchema } from "typebox";
+import { InvoiceRefs } from "../invoices/contracts.js";
 import { Client, DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Strict } from "../../contracts/common.js";
 import { CertificateCard, ProfileAmbassador } from "../social/college-contracts.js";
 import { BusinessModule } from "../vendor/contracts.js";
@@ -235,9 +236,10 @@ export const PaymentStatus = Type.Union([Type.Literal("paid"), Type.Literal("ref
 export const Payment = Strict({
   id: ObjectIdString,
   module: BusinessModule,
-  business: Strict({ id: ObjectIdString, name: Type.String() }),
+  business: Strict({ id: ObjectIdString, name: Type.String() }, { description: "Who was paid. For a community's event, the community's name and the event's id" }),
   order: Strict({ id: ObjectIdString, orderNo: Type.Integer(), label: Type.String({ description: "What was bought" }) }),
   amount: Paise,
+  method: Type.Optional(Type.Union([Type.String(), Type.Null()], { description: "How it was paid, as the gateway names it (upi, credit_card, net_banking...), when known" })),
   paidAt: DateTime,
   paymentId: Type.Union([Type.String(), Type.Null()], { description: "The payment gateway's ID for it, once it confirmed the payment" }),
   status: PaymentStatus,
@@ -249,12 +251,19 @@ export const Payment = Strict({
       reason: Type.Union([Type.String(), Type.Null()]),
       status: Type.Union([Type.Literal("pending"), Type.Literal("done")]),
       at: DateTime,
+      id: Type.Optional(Type.String({ description: "The refund's reference; a credit note's `refundId` is the same" })),
+      expectedBy: Type.Optional(DateTime),
+      late: Type.Optional(Type.Boolean({ description: "Still on its way after `expectedBy`: offer support" })),
     }),
     { description: "Oldest first" },
   ),
+  invoices: InvoiceRefs,
 });
 export type Payment = Static<typeof Payment>;
 export const PaymentList = ListEnvelope(Payment);
 export const PaymentOne = Envelope(Payment);
-export const PaymentsQuery = Strict({ ...PageQuery });
+export const PaymentsQuery = Strict({
+  ...PageQuery,
+  scope: Type.Optional(Type.Union([Type.Literal("print"), Type.Literal("all")], { description: "`all`: orders and bookings of every kind. Left out, print orders only, as apps before December 2026 expect" })),
+});
 export const PaymentParams = Strict({ id: ObjectIdString });

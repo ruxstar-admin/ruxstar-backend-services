@@ -82,6 +82,13 @@ const REFUND_DAYS = 7;
 /** When a refund should be with the customer: banks take up to 7 days. */
 export const refundExpectedBy = (at: Date) => new Date(at.getTime() + REFUND_DAYS * 24 * 60 * 60_000);
 
+/** A customer's paid order by its ID, whichever module it is in. */
+export async function findPaid(db: Database, customerId: ObjectId, id: ObjectId): Promise<{ module: PaidModule; doc: AnyDoc } | null> {
+  const found = await Promise.all(PAID_MODULES.map((m) => m.coll(db).findOne({ _id: id, customerId, [`${m.path}.paidAt`]: { $type: "date" } })));
+  const at = found.findIndex(Boolean);
+  return at < 0 ? null : { module: PAID_MODULES[at]!, doc: found[at]! };
+}
+
 export const paymentsOf = (doc: AnyDoc): PaymentDoc[] => doc.payments ?? (doc.payment ? [doc.payment] : []);
 
 export interface PaymentEvent {

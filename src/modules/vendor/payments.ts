@@ -1,15 +1,15 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
 import type { Static } from "typebox";
-import { ObjectId } from "mongodb";
+import { ObjectId, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { AuditLogDoc, Database, InvoiceRefDoc, PayoutDoc, PayoutMethodDoc, PodOrderDoc, PodRefundDoc, Stamped } from "../../platform/db.js";
+import type { AuditLogDoc, Database, InvoiceRefDoc, LedgerEntryDoc, PayoutDoc, PayoutMethodDoc, PodOrderDoc, PodRefundDoc, Stamped } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
-import { findPage } from "../../platform/pagination.js";
+import { decodeCursor, DEFAULT_LIMIT, encodeCursor, findPage, MAX_LIMIT } from "../../platform/pagination.js";
 import { seal } from "../../platform/sealed.js";
 import { loadCase, NAME_MATCHES, verificationId } from "../kyc/cases.js";
 import { releaseCoachingShares } from "../coaching/orders.js";
@@ -34,7 +34,7 @@ import { vendorShare } from "../events/rules.js";
 import { releaseShare } from "../pod/order-rules.js";
 import { refundsOf, shopShareLeft } from "../pod/orders.js";
 import { payoutMethodView, requireEarner } from "./businesses.js";
-import { PayoutMethodBody, PayoutMethodResult, PayoutResult, Payments, Statement, StatementQuery, type Payout, type StatementLine } from "./contracts.js";
+import { OrderEarnings, PayoutMethodBody, PayoutMethodResult, PayoutResult, Payments, Statement, StatementQuery, type Payout, type StatementLine } from "./contracts.js";
 import { failureText, methodsOf, payeeFilter, payoutRules, settleDue, withdraw, type Payee } from "./payouts.js";
 
 export const payoutView = (p: PayoutDoc): Payout => ({
@@ -132,6 +132,375 @@ export async function setPayoutMethod(
       session,
     );
     return after!;
+  });
+}
+
+/** Ledger entries as the vendor reads them, in the order given. */
+async function statementLines(database: Database, items: WithId<LedgerEntryDoc>[]): Promise<StatementLine[]> {
+  const ids = (
+    type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "grocery_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking" | "gym_membership" | "payout",
+  ) =>
+    items.filter((e) => e.source.type === type).map((e) => e.source.id);
+  const [orders, payouts, eventOrders, coachingOrders, turfBookings, stayReservations, storeOrders, gigOrders, apptBookings, hallBookings, gymMemberships] = await Promise.all([
+    database.podOrders
+      .find(
+        { _id: { $in: ids("pod_order") } },
+        { projection: { orderNo: 1, shopId: 1, productLabel: 1, "address.name": 1, "price.total": 1, payment: 1, refund: 1, refunds: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.payouts.find({ _id: { $in: ids("payout") } }, { projection: { to: 1, fee: 1, status: 1, utr: 1 } }).toArray(),
+    database.eventOrders
+      .find(
+        { _id: { $in: ids("event_order") } },
+        { projection: { orderNo: 1, businessId: 1, businessName: 1, eventId: 1, eventTitle: 1, lines: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.coachingOrders
+      .find(
+        { _id: { $in: ids("coaching_order") } },
+        {
+          projection: { orderNo: 1, kind: 1, businessId: 1, businessName: 1, courseId: 1, courseTitle: 1, batchName: 1, student: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 },
+        },
+      )
+      .toArray(),
+    database.turfBookings
+      .find(
+        { _id: { $in: ids("turf_booking") } },
+        {
+          projection: { orderNo: 1, businessId: 1, businessName: 1, groundName: 1, courtName: 1, customerName: 1, weeks: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 },
+        },
+      )
+      .toArray(),
+    database.staysReservations
+      .find(
+        { _id: { $in: ids("stay_reservation") } },
+        { projection: { orderNo: 1, businessId: 1, businessName: 1, propertyName: 1, roomName: 1, customerName: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.shopOrders
+      .find(
+        { _id: { $in: [...ids("shop_order"), ...ids("grocery_order")] } },
+        { projection: { module: 1, orderNo: 1, businessId: 1, businessName: 1, lines: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.gigOrders
+      .find(
+        { _id: { $in: ids("gig_order") } },
+        { projection: { orderNo: 1, businessId: 1, businessName: 1, title: 1, "package.name": 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.apptBookings
+      .find(
+        { _id: { $in: [...ids("salon_booking"), ...ids("clinic_booking")] } },
+        { projection: { orderNo: 1, module: 1, businessId: 1, businessName: 1, placeName: 1, staffName: 1, services: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.hallBookings
+      .find(
+        { _id: { $in: ids("hall_booking") } },
+        { projection: { orderNo: 1, businessId: 1, businessName: 1, venueName: 1, hallName: 1, day: 1, session: 1, startAt: 1, endAt: 1, customerName: 1, "price.total": 1, payments: 1, refunds: 1, invoices: 1 } },
+      )
+      .toArray(),
+    database.gymMemberships
+      .find(
+        { _id: { $in: ids("gym_membership") } },
+        { projection: { orderNo: 1, businessId: 1, businessName: 1, gymName: 1, plan: 1, startDate: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
+      )
+      .toArray(),
+  ]);
+  const holders = await database.eventTickets
+    .find({ orderId: { $in: eventOrders.map((o) => o._id) } }, { projection: { orderId: 1, "holder.name": 1 } })
+    .sort({ _id: 1 })
+    .toArray();
+  const shops = await database.businesses
+    .find({ _id: { $in: orders.map((o) => o.shopId) } }, { projection: { name: 1 } })
+    .toArray();
+  return items.flatMap((entry): StatementLine[] => {
+    const base = { id: entry._id.toHexString(), amount: entry.signedPaise, at: entry.at.toISOString() };
+    if (entry.source.type === "payout") {
+      const payout = payouts.find((p) => p._id.equals(entry.source.id));
+      if (!payout) return [];
+      const kind = entry.kind === "payout" ? "withdrawal" : "returned";
+      return [
+        {
+          ...base,
+          kind,
+          module: "ledger",
+          order: null,
+          refund: null,
+          payout: { id: payout._id.toHexString(), to: payout.to, fee: payout.fee ?? 0, status: payout.status, utr: payout.utr },
+        },
+      ];
+    }
+    if (entry.source.type === "event_order") {
+      const order = eventOrders.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      const count = order.lines.reduce((sum, l) => sum + l.quantity, 0);
+      return [
+        {
+          ...base,
+          kind,
+          module: "events",
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId!.toHexString(), name: order.businessName },
+            listingId: order.eventId.toHexString(),
+            label: `${order.eventTitle}, ${count} ${count === 1 ? "ticket" : "tickets"}`,
+            customer: holders.find((h) => h.orderId.equals(order._id))?.holder.name ?? "",
+            total: order.price.total,
+            paymentId: order.payment?.paymentId ?? null,
+            paidAt: order.payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: kind === "refund" && order.refund ? { id: order.refund.refundId, reason: order.refund.reason, by: order.refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, order.refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "coaching_order") {
+      const order = coachingOrders.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      return [
+        {
+          ...base,
+          kind,
+          module: "coaching",
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            listingId: order.courseId.toHexString(),
+            label: `${order.courseTitle}, ${order.kind === "demo" ? "demo class" : order.batchName}`,
+            customer: order.student.name,
+            total: order.price.total,
+            paymentId: order.payment?.paymentId ?? null,
+            paidAt: order.payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: kind === "refund" && order.refund ? { id: order.refund.refundId, reason: order.refund.reason, by: order.refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, order.refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "turf_booking") {
+      const order = turfBookings.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      // Refund lines carry the refund's place in the booking: `refund:<booking>:<k>`.
+      const refund = kind === "refund" ? (order.refunds[Number(entry.txnId.split(":")[2]) - 1] ?? null) : null;
+      return [
+        {
+          ...base,
+          kind,
+          module: "turf",
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: `${order.groundName}, ${order.courtName}${order.weeks > 1 ? `, ${order.weeks} weeks` : ""}`,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: order.payment?.paymentId ?? null,
+            paidAt: order.payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "salon_booking" || entry.source.type === "clinic_booking") {
+      const order = apptBookings.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
+      return [
+        {
+          ...base,
+          kind,
+          module: order.module,
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: `${order.placeName}: ${order.services.map((s) => s.name).join(", ")} with ${order.staffName}`,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: order.payment?.paymentId ?? null,
+            paidAt: order.payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "hall_booking") {
+      const order = hallBookings.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      // The advance and the balance are paid, and invoiced, apart: `payment:<booking>` and `payment:<booking>:balance`.
+      const balance = kind === "paid" && entry.txnId.endsWith(":balance");
+      const payment = order.payments.filter((p) => p.paidAt).find((p) => (p.kind === "balance") === balance) ?? null;
+      const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
+      const sales = (order.invoices ?? []).filter((r) => r.role === "supply" && r.kind !== "credit_note").sort((a, b) => a.issuedAt.getTime() - b.issuedAt.getTime());
+      const sale = balance ? sales[1] : sales[0];
+      return [
+        {
+          ...base,
+          kind,
+          module: "halls",
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: `${order.venueName}, ${order.hallName}: ${bookingWhen(order)}`,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: payment?.paymentId ?? null,
+            paidAt: payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
+          payout: null,
+          invoice: kind === "paid" ? (sale ? invoiceRefs([sale])[0]! : null) : invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "gym_membership") {
+      const order = gymMemberships.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
+      return [
+        {
+          ...base,
+          kind,
+          module: "gym" as const,
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: `${order.gymName}: ${order.plan.label} from ${order.startDate}`,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: order.payment?.paymentId ?? null,
+            paidAt: order.payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "stay_reservation") {
+      const order = stayReservations.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      return [
+        {
+          ...base,
+          kind,
+          module: "stays",
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: `${order.propertyName}, ${order.roomName}`,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: order.payment?.paymentId ?? null,
+            paidAt: order.payment?.paidAt?.toISOString() ?? null,
+          },
+          refund: kind === "refund" && order.refund ? { id: order.refund.refundId, reason: order.refund.reason, by: order.refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, order.refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "shop_order" || entry.source.type === "grocery_order") {
+      const order = storeOrders.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" || entry.kind === "courier" ? "delivery" : "refund";
+      // A return's refund line carries its refund id, a grocery line refund its number; a full refund's is `refund:<order>`.
+      const refund = kind === "refund" ? refundOfTxn(order, entry.txnId) : null;
+      const first = order.lines[0]!;
+      return [
+        {
+          ...base,
+          kind,
+          module: moduleOfDoc(order),
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: order.lines.length > 1 ? `${first.title} and ${order.lines.length - 1} more` : first.title,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: order.payment.paymentId,
+            paidAt: order.payment.paidAt?.toISOString() ?? null,
+          },
+          refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by === "rider" ? "system" : refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        },
+      ];
+    }
+    if (entry.source.type === "gig_order") {
+      const order = gigOrders.find((o) => o._id.equals(entry.source.id));
+      if (!order) return [];
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      // A part refund's line carries its refund id: `refund:<order>:<refundId>`; a full refund's is `refund:<order>`.
+      const refundId = entry.txnId.split(":")[2];
+      const refund = kind === "refund" ? (order.refunds.find((r) => (refundId ? r.refundId === refundId : r.kind === "full")) ?? null) : null;
+      return [
+        {
+          ...base,
+          kind,
+          module: "gigs",
+          order: {
+            id: order._id.toHexString(),
+            orderNo: order.orderNo,
+            business: { id: order.businessId.toHexString(), name: order.businessName },
+            label: `${order.title}: ${order.package.name}`,
+            customer: order.customerName,
+            total: order.price.total,
+            paymentId: order.payment.paymentId,
+            paidAt: order.payment.paidAt?.toISOString() ?? null,
+          },
+          refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
+          payout: null,
+          invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        },
+      ];
+    }
+    const order = orders.find((o) => o._id.equals(entry.source.id));
+    if (!order) return [];
+    const shop = shops.find((s) => s._id.equals(order.shopId));
+    const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" || entry.kind === "courier" ? "delivery" : "refund";
+    const refund = kind === "refund" ? refundOf(order, entry.txnId) : null;
+    return [
+      {
+        ...base,
+        kind,
+        module: "pod",
+        order: {
+          id: order._id.toHexString(),
+          orderNo: order.orderNo,
+          business: shop ? { id: shop._id.toHexString(), name: shop.name } : null,
+          label: order.productLabel,
+          customer: order.address.name,
+          total: order.price.total,
+          paymentId: order.payment.paymentId,
+          paidAt: order.payment.paidAt?.toISOString() ?? null,
+        },
+        refund: refundView(refund),
+        payout: null,
+        invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+      },
+    ];
   });
 }
 
@@ -358,372 +727,66 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
         cursor: request.query.cursor,
         limit: request.query.limit,
       });
-      const ids = (
-        type: "pod_order" | "event_order" | "coaching_order" | "turf_booking" | "stay_reservation" | "shop_order" | "grocery_order" | "gig_order" | "salon_booking" | "clinic_booking" | "hall_booking" | "gym_membership" | "payout",
-      ) =>
-        items.filter((e) => e.source.type === type).map((e) => e.source.id);
-      const [orders, payouts, eventOrders, coachingOrders, turfBookings, stayReservations, storeOrders, gigOrders, apptBookings, hallBookings, gymMemberships] = await Promise.all([
-        database.podOrders
-          .find(
-            { _id: { $in: ids("pod_order") } },
-            { projection: { orderNo: 1, shopId: 1, productLabel: 1, "address.name": 1, "price.total": 1, payment: 1, refund: 1, refunds: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.payouts.find({ _id: { $in: ids("payout") } }, { projection: { to: 1, fee: 1, status: 1, utr: 1 } }).toArray(),
-        database.eventOrders
-          .find(
-            { _id: { $in: ids("event_order") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, eventId: 1, eventTitle: 1, lines: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.coachingOrders
-          .find(
-            { _id: { $in: ids("coaching_order") } },
-            {
-              projection: { orderNo: 1, kind: 1, businessId: 1, businessName: 1, courseId: 1, courseTitle: 1, batchName: 1, student: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 },
-            },
-          )
-          .toArray(),
-        database.turfBookings
-          .find(
-            { _id: { $in: ids("turf_booking") } },
-            {
-              projection: { orderNo: 1, businessId: 1, businessName: 1, groundName: 1, courtName: 1, customerName: 1, weeks: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 },
-            },
-          )
-          .toArray(),
-        database.staysReservations
-          .find(
-            { _id: { $in: ids("stay_reservation") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, propertyName: 1, roomName: 1, customerName: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.shopOrders
-          .find(
-            { _id: { $in: [...ids("shop_order"), ...ids("grocery_order")] } },
-            { projection: { module: 1, orderNo: 1, businessId: 1, businessName: 1, lines: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.gigOrders
-          .find(
-            { _id: { $in: ids("gig_order") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, title: 1, "package.name": 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.apptBookings
-          .find(
-            { _id: { $in: [...ids("salon_booking"), ...ids("clinic_booking")] } },
-            { projection: { orderNo: 1, module: 1, businessId: 1, businessName: 1, placeName: 1, staffName: 1, services: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.hallBookings
-          .find(
-            { _id: { $in: ids("hall_booking") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, venueName: 1, hallName: 1, day: 1, session: 1, startAt: 1, endAt: 1, customerName: 1, "price.total": 1, payments: 1, refunds: 1, invoices: 1 } },
-          )
-          .toArray(),
-        database.gymMemberships
-          .find(
-            { _id: { $in: ids("gym_membership") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, gymName: 1, plan: 1, startDate: 1, customerName: 1, "price.total": 1, payment: 1, refunds: 1, invoices: 1 } },
-          )
-          .toArray(),
-      ]);
-      const holders = await database.eventTickets
-        .find({ orderId: { $in: eventOrders.map((o) => o._id) } }, { projection: { orderId: 1, "holder.name": 1 } })
-        .sort({ _id: 1 })
-        .toArray();
-      const shops = await database.businesses
-        .find({ _id: { $in: orders.map((o) => o.shopId) } }, { projection: { name: 1 } })
-        .toArray();
-      const lines = items.flatMap((entry): StatementLine[] => {
-        const base = { id: entry._id.toHexString(), amount: entry.signedPaise, at: entry.at.toISOString() };
-        if (entry.source.type === "payout") {
-          const payout = payouts.find((p) => p._id.equals(entry.source.id));
-          if (!payout) return [];
-          const kind = entry.kind === "payout" ? "withdrawal" : "returned";
-          return [
-            {
-              ...base,
-              kind,
-              module: "ledger",
-              order: null,
-              refund: null,
-              payout: { id: payout._id.toHexString(), to: payout.to, fee: payout.fee ?? 0, status: payout.status, utr: payout.utr },
-            },
-          ];
-        }
-        if (entry.source.type === "event_order") {
-          const order = eventOrders.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          const count = order.lines.reduce((sum, l) => sum + l.quantity, 0);
-          return [
-            {
-              ...base,
-              kind,
-              module: "events",
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId!.toHexString(), name: order.businessName },
-                listingId: order.eventId.toHexString(),
-                label: `${order.eventTitle}, ${count} ${count === 1 ? "ticket" : "tickets"}`,
-                customer: holders.find((h) => h.orderId.equals(order._id))?.holder.name ?? "",
-                total: order.price.total,
-                paymentId: order.payment?.paymentId ?? null,
-                paidAt: order.payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: kind === "refund" && order.refund ? { id: order.refund.refundId, reason: order.refund.reason, by: order.refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, order.refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "coaching_order") {
-          const order = coachingOrders.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          return [
-            {
-              ...base,
-              kind,
-              module: "coaching",
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                listingId: order.courseId.toHexString(),
-                label: `${order.courseTitle}, ${order.kind === "demo" ? "demo class" : order.batchName}`,
-                customer: order.student.name,
-                total: order.price.total,
-                paymentId: order.payment?.paymentId ?? null,
-                paidAt: order.payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: kind === "refund" && order.refund ? { id: order.refund.refundId, reason: order.refund.reason, by: order.refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, order.refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "turf_booking") {
-          const order = turfBookings.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          // Refund lines carry the refund's place in the booking: `refund:<booking>:<k>`.
-          const refund = kind === "refund" ? (order.refunds[Number(entry.txnId.split(":")[2]) - 1] ?? null) : null;
-          return [
-            {
-              ...base,
-              kind,
-              module: "turf",
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: `${order.groundName}, ${order.courtName}${order.weeks > 1 ? `, ${order.weeks} weeks` : ""}`,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: order.payment?.paymentId ?? null,
-                paidAt: order.payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "salon_booking" || entry.source.type === "clinic_booking") {
-          const order = apptBookings.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
-          return [
-            {
-              ...base,
-              kind,
-              module: order.module,
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: `${order.placeName}: ${order.services.map((s) => s.name).join(", ")} with ${order.staffName}`,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: order.payment?.paymentId ?? null,
-                paidAt: order.payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "hall_booking") {
-          const order = hallBookings.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          // The advance and the balance are paid, and invoiced, apart: `payment:<booking>` and `payment:<booking>:balance`.
-          const balance = kind === "paid" && entry.txnId.endsWith(":balance");
-          const payment = order.payments.filter((p) => p.paidAt).find((p) => (p.kind === "balance") === balance) ?? null;
-          const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
-          const sales = (order.invoices ?? []).filter((r) => r.role === "supply" && r.kind !== "credit_note").sort((a, b) => a.issuedAt.getTime() - b.issuedAt.getTime());
-          const sale = balance ? sales[1] : sales[0];
-          return [
-            {
-              ...base,
-              kind,
-              module: "halls",
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: `${order.venueName}, ${order.hallName}: ${bookingWhen(order)}`,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: payment?.paymentId ?? null,
-                paidAt: payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
-              payout: null,
-              invoice: kind === "paid" ? (sale ? invoiceRefs([sale])[0]! : null) : invoiceOf(order.invoices, kind, refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "gym_membership") {
-          const order = gymMemberships.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          const refund = kind === "refund" ? (order.refunds[0] ?? null) : null;
-          return [
-            {
-              ...base,
-              kind,
-              module: "gym" as const,
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: `${order.gymName}: ${order.plan.label} from ${order.startDate}`,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: order.payment?.paymentId ?? null,
-                paidAt: order.payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "stay_reservation") {
-          const order = stayReservations.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          return [
-            {
-              ...base,
-              kind,
-              module: "stays",
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: `${order.propertyName}, ${order.roomName}`,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: order.payment?.paymentId ?? null,
-                paidAt: order.payment?.paidAt?.toISOString() ?? null,
-              },
-              refund: kind === "refund" && order.refund ? { id: order.refund.refundId, reason: order.refund.reason, by: order.refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, order.refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "shop_order" || entry.source.type === "grocery_order") {
-          const order = storeOrders.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" || entry.kind === "courier" ? "delivery" : "refund";
-          // A return's refund line carries its refund id, a grocery line refund its number; a full refund's is `refund:<order>`.
-          const refund = kind === "refund" ? refundOfTxn(order, entry.txnId) : null;
-          const first = order.lines[0]!;
-          return [
-            {
-              ...base,
-              kind,
-              module: moduleOfDoc(order),
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: order.lines.length > 1 ? `${first.title} and ${order.lines.length - 1} more` : first.title,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: order.payment.paymentId,
-                paidAt: order.payment.paidAt?.toISOString() ?? null,
-              },
-              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by === "rider" ? "system" : refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
-            },
-          ];
-        }
-        if (entry.source.type === "gig_order") {
-          const order = gigOrders.find((o) => o._id.equals(entry.source.id));
-          if (!order) return [];
-          const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
-          // A part refund's line carries its refund id: `refund:<order>:<refundId>`; a full refund's is `refund:<order>`.
-          const refundId = entry.txnId.split(":")[2];
-          const refund = kind === "refund" ? (order.refunds.find((r) => (refundId ? r.refundId === refundId : r.kind === "full")) ?? null) : null;
-          return [
-            {
-              ...base,
-              kind,
-              module: "gigs",
-              order: {
-                id: order._id.toHexString(),
-                orderNo: order.orderNo,
-                business: { id: order.businessId.toHexString(), name: order.businessName },
-                label: `${order.title}: ${order.package.name}`,
-                customer: order.customerName,
-                total: order.price.total,
-                paymentId: order.payment.paymentId,
-                paidAt: order.payment.paidAt?.toISOString() ?? null,
-              },
-              refund: refund ? { id: refund.refundId, reason: refund.reason, by: refund.by } : null,
-              payout: null,
-              invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
-            },
-          ];
-        }
-        const order = orders.find((o) => o._id.equals(entry.source.id));
-        if (!order) return [];
-        const shop = shops.find((s) => s._id.equals(order.shopId));
-        const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : entry.kind === "rider_pay" || entry.kind === "courier" ? "delivery" : "refund";
-        const refund = kind === "refund" ? refundOf(order, entry.txnId) : null;
-        return [
+      return page(request, await statementLines(database, items), nextCursor);
+    },
+  );
+
+  app.get(
+    "/payments/orders",
+    {
+      preHandler: requireEarner,
+      schema: {
+        tags: ["vendor"],
+        summary: "Your earnings order by order, latest change first",
+        description:
+          "One per order or booking: your share after refunds and delivery pay, where it is now, and every statement line behind it, oldest first. " +
+          "Adding up every order's `net` gives everything you have earned: what is pending, available and already withdrawn. Withdrawals are in `/vendor/payments`.",
+        querystring: StatementQuery,
+        response: { 200: OrderEarnings, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const database = db();
+      const accountId = `vendor:${request.auth!.userId.toHexString()}`;
+      const limit = Math.min(request.query.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
+      const after = request.query.cursor ? decodeCursor(request.query.cursor) : null;
+      const groups = await database.ledgerEntries
+        .aggregate<{ _id: ObjectId; at: Date; net: number; pending: number }>([
+          { $match: { accountId, "source.type": { $ne: "payout" } } },
+          // A release takes from pending what it adds to available, so the sum counts each rupee once.
           {
-            ...base,
-            kind,
-            module: "pod",
-            order: {
-              id: order._id.toHexString(),
-              orderNo: order.orderNo,
-              business: shop ? { id: shop._id.toHexString(), name: shop.name } : null,
-              label: order.productLabel,
-              customer: order.address.name,
-              total: order.price.total,
-              paymentId: order.payment.paymentId,
-              paidAt: order.payment.paidAt?.toISOString() ?? null,
+            $group: {
+              _id: "$source.id",
+              at: { $max: "$at" },
+              net: { $sum: "$signedPaise" },
+              pending: { $sum: { $cond: [{ $eq: ["$bucket", "pending"] }, "$signedPaise", 0] } },
             },
-            refund: refundView(refund),
-            payout: null,
-            invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
           },
-        ];
-      });
-      return page(request, lines, nextCursor);
+          ...(after ? [{ $match: { $or: [{ at: { $lt: after.value } }, { at: after.value, _id: { $lt: after.id } }] } }] : []),
+          { $sort: { at: -1, _id: -1 } },
+          { $limit: limit + 1 },
+        ])
+        .toArray();
+      const shown = groups.slice(0, limit);
+      const entries = await database.ledgerEntries
+        .find({ accountId, "source.id": { $in: shown.map((g) => g._id) }, "source.type": { $ne: "payout" }, $nor: [{ kind: "release", bucket: "pending" }] })
+        .sort({ at: 1, _id: 1 })
+        .toArray();
+      const lines = await statementLines(database, entries);
+      const last = shown.at(-1);
+      return page(
+        request,
+        shown.flatMap((g) => {
+          const id = g._id.toHexString();
+          const own = lines.filter((l) => l.order?.id === id);
+          const order = own[0]?.order;
+          if (!order) return [];
+          const state = g.net <= 0 ? ("refunded" as const) : g.pending > 0 ? ("pending" as const) : ("available" as const);
+          return [{ id, module: own[0]!.module, order, net: g.net, state, at: g.at.toISOString(), lines: own }];
+        }),
+        groups.length > limit && last ? encodeCursor(last.at, last._id) : null,
+      );
     },
   );
 
