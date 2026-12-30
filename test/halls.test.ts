@@ -425,6 +425,112 @@ describe("function halls and banquets", () => {
     expect(await stack.db.hallBookings.countDocuments({})).toBe(3);
   });
 
+  const depositRows = async (id: string) =>
+    (await stack.db.ledgerEntries.find({ "source.id": new ObjectId(id), kind: { $in: ["deposit", "deposit_return"] } }).toArray()).map((e) => [e.kind, e.accountId.split(":")[0], e.signedPaise]);
+  const extras = { charges: { electricity: 200_000, cleaning: 100_000 }, deposit: 1_000_000 };
+  /** An evening with everything paid: ₹60,000, ₹3,000 of charges and the ₹5 fee, and a ₹10,000 deposit with the balance. */
+  async function withDeposit(owner: User, customer: User) {
+    const s = await setup(owner, { gstin: true, venue: extras });
+    const booking = await bookPaid(customer, s.hallId, evening(s, 60));
+    const before = (await call("GET", `/halls/orders/${booking.id}`, customer.token)).json().data;
+    const link = await call("POST", `/halls/orders/${booking.id}/pay-balance`, customer.token, { returnTo: BACK });
+    await pay(link.json().data.checkoutUrl);
+    return { s, booking, before };
+  }
+  async function eventOver(id: string, hoursAgo: number) {
+    await startsIn(id, -(hoursAgo + 6) * HOUR);
+    const b = (await stack.db.hallBookings.findOne({ _id: new ObjectId(id) }))!;
+    await stack.db.hallBookings.updateOne({ _id: b._id }, { $set: { "deposit.returnAt": new Date(b.endAt.getTime() + 48 * HOUR) } });
+  }
+
+  it("adds electricity and cleaning to the price, holds a deposit apart from it, and gives the deposit back once after the event", async () => {
+    const [owner, customer] = [await vendor(), await person()];
+    const { s, booking, before } = await withDeposit(owner, customer);
+    expect((await anon(`/halls/${s.venueId}`)).json().data).toMatchObject({ ...extras, terms: { text: expect.stringMatching(/electricity ₹2,000 and cleaning ₹1,000.*deposit of ₹10,000/) } });
+    expect(before).toMatchObject({
+      price: { items: 6_300_000, charges: 300_000, total: 6_300_500 },
+      payment: { advance: 1_575_500, balance: 4_725_000, paid: 1_575_500, due: 5_725_000 },
+      deposit: { amount: 1_000_000, state: "due" },
+    });
+    const paid = (await call("GET", `/halls/orders/${booking.id}`, customer.token)).json().data;
+    expect(paid).toMatchObject({ payment: { paid: 6_300_500, due: 0 }, deposit: { state: "held" }, refundIfCancelled: { percent: 100, amount: 6_300_500 } });
+    // The deposit is in no share, commission or invoice.
+    expect(await vendorBalance(owner)).toBe(5_670_000);
+    const sales = (await invoicesOf(booking.id)).filter((d) => d.role === "supply");
+    expect(sales.reduce((sum, d) => sum + d.totals.total, 0)).toBe(6_300_000);
+    expect(sales[0]!.lines.map((l) => l.description)).toEqual(expect.arrayContaining([expect.stringMatching(/Electricity$/), expect.stringMatching(/Cleaning$/)]));
+
+    await eventOver(booking.id, 47);
+    expect((await sweep()).json().hallDeposits).toBe(0);
+    await eventOver(booking.id, 49);
+    const sweeps = await Promise.all([sweep(), sweep()]);
+    expect(sweeps.reduce((sum, r) => sum + r.json().hallDeposits, 0)).toBe(1);
+    expect((await sweep()).json().hallDeposits).toBe(0);
+    const after = (await call("GET", `/halls/orders/${booking.id}`, customer.token)).json().data;
+    expect(after).toMatchObject({ deposit: { state: "returned", kept: 0 }, refunds: [{ amount: 1_000_000 }] });
+    expect(await depositRows(booking.id)).toEqual(
+      expect.arrayContaining([["deposit", "deposits", 1_000_000], ["deposit", "gateway", -1_000_000], ["deposit_return", "deposits", -1_000_000], ["deposit_return", "gateway", 1_000_000]]),
+    );
+    expect(await depositRows(booking.id)).toHaveLength(4);
+    expect(await vendorBalance(owner)).toBe(5_670_000);
+  });
+
+  it("lets the venue report damage once, and Ruxstar decide what it keeps of the deposit", async () => {
+    const [owner, customer] = [await vendor(), await person()];
+    const { booking } = await withDeposit(owner, customer);
+    const claim = (amount: number) => call("POST", `/halls/desk/orders/${booking.id}/deposit-claim`, owner.token, { amount, reason: "Two chairs and a mirror were broken." });
+    expect((await claim(400_000)).json().error.code).toBe("ORDER_STATE");
+    await eventOver(booking.id, 3);
+    expect((await call("GET", `/halls/desk/orders/${booking.id}`, owner.token)).json().data.canClaimDeposit).toBe(true);
+    expect((await claim(1_100_000)).json().error.code).toBe("ORDER_INVALID");
+    expect((await claim(400_000)).json().data.deposit).toMatchObject({ state: "claimed", claim: { amount: 400_000 } });
+    expect((await claim(300_000)).json().error.code).toBe("ORDER_STATE");
+    await stack.db.hallBookings.updateOne({ _id: new ObjectId(booking.id) }, { $set: { endAt: new Date(Date.now() - 5 * DAY) } });
+    expect((await sweep()).json().hallDeposits).toBe(0);
+
+    const url = `/ruxstar/halls/deposits/${booking.id}/decide`;
+    const looker = await staffer(["orders.view"]);
+    expect((await call("GET", "/ruxstar/halls/deposits", looker.token)).json().data).toMatchObject([{ id: booking.id, deposit: { state: "claimed" } }]);
+    expect((await call("POST", url, looker.token, { keep: 0, note: "No proof." })).statusCode).toBe(403);
+    const staff = await staffer(["orders.view", "orders.manage"]);
+    expect((await call("POST", url, staff.token, { keep: 500_000, note: "More than asked." })).json().error.code).toBe("ORDER_INVALID");
+    const both = await Promise.all([1, 2].map(() => call("POST", url, staff.token, { keep: 250_000, note: "The photos show one chair." })));
+    expect(both.filter((r) => r.statusCode === 200)).toHaveLength(1);
+    const after = (await call("GET", `/halls/orders/${booking.id}`, customer.token)).json().data;
+    expect(after).toMatchObject({ deposit: { state: "returned", kept: 250_000, note: "The photos show one chair." }, refunds: [{ amount: 750_000 }] });
+    expect(await depositRows(booking.id)).toHaveLength(5);
+    expect((await depositRows(booking.id)).reduce((sum, r) => sum + (r[2] as number), 0)).toBe(0);
+    expect(await vendorBalance(owner)).toBe(5_670_000 + 250_000);
+    const statement = (await call("GET", "/vendor/payments/statement", owner.token)).json().data;
+    expect(statement).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "available", amount: 250_000 })]));
+    expect((await call("GET", "/ruxstar/halls/deposits?view=decided", looker.token)).json().data).toHaveLength(1);
+  });
+
+  it("gives the whole deposit back on a cancellation, even when nothing else is refunded, and takes it at once for a near event", async () => {
+    const [owner, customer] = [await vendor(), await person()];
+    const { s, booking } = await withDeposit(owner, customer);
+    await startsIn(booking.id, 2 * DAY);
+    const done = await call("POST", `/halls/orders/${booking.id}/cancel`, customer.token, {});
+    expect(done.json().data).toMatchObject({ status: "cancelled", refund: { percent: 0, amount: 0 }, deposit: { state: "returned", kept: 0 }, refunds: [{ amount: 1_000_000 }] });
+    expect(await depositRows(booking.id)).toHaveLength(4);
+    expect(await vendorBalance(owner)).toBe(5_670_000);
+
+    const near = await bookPaid(customer, s.hallId, evening(s, 3));
+    const view = (await call("GET", `/halls/orders/${near.id}`, customer.token)).json().data;
+    expect(view).toMatchObject({ payment: { paid: 6_300_500, balance: 0 }, payments: [{ kind: "full", amount: 7_300_500 }], deposit: { state: "held" } });
+    const back = await call("POST", `/halls/desk/orders/${near.id}/cancel`, owner.token, { reason: "The hall is flooded after the storm." });
+    expect(back.json().data.refunds.map((r: { amount: number }) => r.amount)).toEqual([6_300_500, 1_000_000]);
+  });
+
+  it("filters venues by parking, air conditioning and catering", async () => {
+    const owner = await vendor();
+    const s = await setup(owner);
+    const ids = async (query: string) => (await anon(`/halls?${query}`)).json().data.map((v: { id: string }) => v.id);
+    expect(await ids("parking=true&ac=true&catering=true")).toEqual([s.venueId]);
+    await stack.db.hallVenues.updateOne({ _id: new ObjectId(s.venueId) }, { $set: { amenities: ["stage"], "packages.1.status": "paused" } });
+    expect([await ids("parking=true"), await ids("ac=true"), await ids("catering=true"), await ids("city=hyderabad")]).toEqual([[], [], [], [s.venueId]]);
+  });
+
   it("gives a held date back once the hold runs out, on the next booking or the sweep", async () => {
     const owner = await vendor();
     const s = await setup(owner);

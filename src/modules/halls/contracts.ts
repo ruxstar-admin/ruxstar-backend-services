@@ -136,8 +136,12 @@ export const VenuesQuery = Strict({
   guests: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000, description: "Venues with a hall that takes this many" })),
   maxPrice: Type.Optional(Type.Integer({ minimum: 100, description: "Paise. Venues whose cheapest session costs at most this" })),
   date: Type.Optional(Day),
+  parking: Type.Optional(Type.Boolean({ description: "true: venues with parking" })),
+  ac: Type.Optional(Type.Boolean({ description: "true: air-conditioned venues" })),
+  catering: Type.Optional(Type.Boolean({ description: "true: venues with a catering package" })),
 });
 
+const Charges = Strict({ electricity: Nullable(Paise), cleaning: Nullable(Paise) }, { description: "Added to every booking; null: included in the hall's price" });
 const Terms = Strict({
   advancePercent: Type.Integer({ description: "Paid online when booking, with the platform fee" }),
   balanceDueDays: Type.Integer({ description: "The rest is paid online this many days before the event" }),
@@ -154,6 +158,8 @@ export const VenueDetail = Strict({
   packages: Type.Array(PackageView, { description: "Bookable and paused packages, in the venue's order" }),
   addOns: Type.Array(AddOnView, { description: "Bookable and paused add-ons, in the venue's order" }),
   terms: Terms,
+  charges: Charges,
+  deposit: Nullable(Paise, { description: "Refundable: paid with the last payment, back 48 hours after the event unless Ruxstar agrees there was damage" }),
   refunds: RefundRuleView,
   refundRule: Type.String({ description: "The refund rule in one sentence, for above the Pay button" }),
   platformFee: Paise,
@@ -232,6 +238,17 @@ const Status = Type.Union([Type.Literal("awaiting_payment"), Type.Literal("confi
 const Money = Strict({ percent: Type.Integer(), amount: Paise });
 const PaymentKind = Type.Union([Type.Literal("advance"), Type.Literal("balance"), Type.Literal("full")]);
 
+const Deposit = Strict({
+  amount: Paise,
+  state: Type.Union([Type.Literal("due"), Type.Literal("held"), Type.Literal("claimed"), Type.Literal("returned")], {
+    description: "due: paid with the last payment. held: back by itself on `returnAt`. claimed: the venue reported damage and Ruxstar decides. returned: settled",
+  }),
+  paidAt: Nullable(DateTime),
+  returnAt: Nullable(DateTime),
+  claim: Nullable(Strict({ amount: Paise, reason: Type.String(), at: DateTime })),
+  kept: Type.Integer({ description: "Paise the venue was given of it for damage" }),
+  note: Nullable(Type.String({ description: "Ruxstar's note on its decision" })),
+});
 const bookingFields = {
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -263,8 +280,10 @@ const bookingFields = {
     Strict({ id: ObjectIdString, name: Type.String(), by: Type.Union([Type.Literal("venue"), Type.Literal("outside")]), price: Paise, basis: Nullable(Basis) }),
     { description: "As booked. `outside`: the customer brings their own, and `price` is the venue's royalty (0: free), separate from that provider's bill" },
   ),
+  charges: Type.Array(Strict({ kind: Type.Union([Type.Literal("electricity"), Type.Literal("cleaning")]), price: Paise }), { description: "What the venue adds to every booking, as booked" }),
+  deposit: Nullable(Deposit, { description: "The refundable deposit, apart from the price and from `payment.paid`; in `payment.due` while it's to be paid" }),
   note: Nullable(Type.String()),
-  price: Strict({ hall: Paise, catering: Paise, addOns: Paise, services: Paise, items: Paise, discount: Paise, platformFee: Paise, total: Paise }),
+  price: Strict({ hall: Paise, catering: Paise, addOns: Paise, services: Paise, charges: Paise, items: Paise, discount: Paise, platformFee: Paise, total: Paise }),
   coupon: Nullable(AppliedCoupon),
   payment: Strict({
     advance: Paise,
@@ -348,6 +367,7 @@ export const VisitsQuery = Strict({
 
 // The owner's setup.
 
+const ExtraPrice = Type.Integer({ minimum: 100, maximum: MAX_ADD_ON_PRICE, description: "Paise, once per booking" });
 export const CreateVenueBody = Strict({
   name: Type.String({ minLength: 2, maxLength: NAME_MAX }),
   description: Type.Optional(Nullable(Type.String({ maxLength: DESCRIPTION_MAX }))),
@@ -356,6 +376,8 @@ export const CreateVenueBody = Strict({
   advancePercent: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Paid online when booking. Within GET /v1/halls/rules' limits" })),
   balanceDueDays: Type.Optional(Type.Integer({ minimum: 0, maximum: 180, description: "The balance is due this many days before the event. Within the rules' limits" })),
   refunds: Type.Optional(Refunds),
+  charges: Type.Optional(Strict({ electricity: Nullable(ExtraPrice), cleaning: Nullable(ExtraPrice) }, { description: "Added to every booking from now on. Null: included in the hall's price" })),
+  deposit: Type.Optional(Nullable(ExtraPrice, { description: "Refundable, held against damage. Null for none. Bookings already made keep theirs" })),
 });
 export const UpdateVenueBody = Type.Partial(CreateVenueBody, { additionalProperties: false, minProperties: 1 });
 
@@ -476,9 +498,11 @@ export const DeskBooking = Strict({
   customer: Strict({ name: Type.String(), phone: Nullable(Type.String({ description: "Null until the advance is paid" })) }),
   vendorShare: Paise,
   canCancel: Type.Boolean({ description: "Paid, not cancelled, and not over" }),
+  canClaimDeposit: Type.Boolean({ description: "The event is over and the deposit hasn't gone back: damage can be reported" }),
   canCancelUnpaid: Type.Boolean({ description: "The balance is overdue: cancelling refunds what the customer would get cancelling today" }),
 });
 export type DeskBooking = Static<typeof DeskBooking>;
+export const DepositClaimBody = Strict({ amount: Type.Integer({ minimum: 100, description: "Paise to keep, at most the deposit" }), reason: Type.String({ minLength: 10, maxLength: 500, description: "What was damaged. The customer and Ruxstar see it" }) });
 export const DeskBookingOne = Envelope(DeskBooking);
 export const DeskBookingList = ListEnvelope(DeskBooking);
 export const DeskBookingsQuery = Strict({
@@ -504,5 +528,22 @@ export const ConsoleVenuesQuery = Strict({
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the venue's or business's name" })),
 });
 export const ConsoleVenueOne = Envelope(Strict({ venue: VendorVenue, bookings: Strict({ upcoming: Type.Integer(), total: Type.Integer(), cancelled: Type.Integer() }) }));
+const ConsoleDeposit = Strict({
+  id: ObjectIdString,
+  orderNo: Type.Integer(),
+  venue: Strict({ id: ObjectIdString, name: Type.String() }),
+  hall: Type.String(),
+  business: Business,
+  customer: Strict({ id: ObjectIdString, name: Type.String() }),
+  endAt: DateTime,
+  deposit: Deposit,
+});
+export const ConsoleDepositList = ListEnvelope(ConsoleDeposit);
+export const ConsoleDepositOne = Envelope(ConsoleDeposit);
+export const ConsoleDepositsQuery = Strict({ view: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("decided")], { default: "open", description: "open: waiting for a decision, oldest first" })) });
+export const DecideDepositBody = Strict({
+  keep: Type.Integer({ minimum: 0, description: "Paise the venue keeps, at most what it asked for; 0 gives it all back" }),
+  note: Type.String({ minLength: 5, maxLength: 300, description: "Why. The customer and the venue see it" }),
+});
 export const TakeDownBody = Strict({ reason: Type.String({ minLength: 5, maxLength: 300, description: "The owner and every customer refunded are told" }) });
 export const TakeDownResult = Envelope(Strict({ venue: VendorVenue, refunded: Type.Integer({ description: "Bookings refunded" }) }));

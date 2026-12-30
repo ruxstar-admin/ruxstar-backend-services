@@ -146,11 +146,14 @@ const halls: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       publicCache(request, reply);
       if (!(await isModuleLive(db(), "halls"))) return page(request, [], null);
-      const { city, q, guests, maxPrice, date, cursor, limit } = request.query;
+      const { city, q, guests, maxPrice, date, parking, ac, catering, cursor, limit } = request.query;
       const filters: Filter<HallVenueDoc>[] = [{ status: "live" }];
       if (city) filters.push({ city: city.trim().toLowerCase() });
       if (guests) filters.push({ capacity: { $gte: guests } });
       if (maxPrice) filters.push({ priceFrom: { $lte: maxPrice } });
+      if (parking) filters.push({ amenities: "parking" });
+      if (ac) filters.push({ amenities: "air_conditioning" });
+      if (catering) filters.push({ packages: { $elemMatch: { kind: "catering", status: "live" } } });
       if (q?.trim()) {
         const found = { $regex: escapeRegex(q.trim()), $options: "i" };
         filters.push({ $or: [{ name: found }, { businessName: found }] });

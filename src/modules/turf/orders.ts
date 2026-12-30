@@ -24,7 +24,7 @@ import { creditOrder, invoiceTurfBooking } from "../invoices/issue.js";
 import { notifyTurf } from "../notifications/notify.js";
 import { rupees } from "../pod/orders.js";
 import { allocate, nextTurfOrderNo, refundPercent, refundRuleOf, turfLedger, turfSettings, vendorShareOf, type TurfSettings } from "./rules.js";
-import { backToBack, slotAt, whenText, type Slot } from "./slots.js";
+import { backToBack, slotAt, standing, whenText, type Slot } from "./slots.js";
 
 export interface By {
   kind: TurfActor;
@@ -64,7 +64,7 @@ export interface Picked {
  * bookings go, and the same slots each week of a repeat. Prices each date: its slots and the add-ons.
  */
 export function pickSlots(
-  court: Pick<TurfCourtDoc, "slotMinutes" | "hours" | "prices" | "addOns">,
+  court: Pick<TurfCourtDoc, "slotMinutes" | "gapMinutes" | "hours" | "prices" | "addOns">,
   rules: Pick<TurfSettings, "maxSlots" | "maxRepeatWeeks" | "bookAheadDays">,
   input: { startAts: string[]; addOns?: { id: string; quantity: number }[] | undefined; weeks?: number | undefined },
   now = new Date(),
@@ -77,7 +77,7 @@ export function pickSlots(
     if (!slot) throw invalid(`body/startAts/${i}`, "This isn't one of the court's slots. Pick from its slots for the day.");
     return slot;
   });
-  if (new Set(slots.map((s) => dayOf(s.startAt))).size > 1 || !backToBack(slots)) {
+  if (new Set(slots.map((s) => dayOf(s.startAt))).size > 1 || !backToBack(slots, court.gapMinutes)) {
     throw invalid("body/startAts", "Pick slots next to each other on one day, with no gap between them.");
   }
   const first = slots[0]!;
@@ -108,6 +108,26 @@ export function pickSlots(
     return { n: k + 1, startAt: week[0]!.startAt, endAt: week.at(-1)!.endAt, slots: week, items: week.reduce((sum, s) => sum + s.price, 0) + extras };
   });
   return { occurrences, addOns, items: occurrences.reduce((sum, o) => sum + o.items, 0) };
+}
+
+/**
+ * The slot right after a booking, on the first of its dates that isn't over, for a customer who wants to play on. A reason
+ * instead when there is none, or someone has it.
+ */
+export async function nextSlotOf(
+  db: Database,
+  booking: TurfBookingDoc,
+  court: WithId<TurfCourtDoc>,
+  now = new Date(),
+): Promise<{ slot: Slot; why: null } | { slot: null; why: string }> {
+  const date = booking.status === "confirmed" ? booking.occurrences.find((o) => o.status === "booked" && o.endAt > now) : undefined;
+  if (!date) return { slot: null, why: "Only a paid booking that isn't over can be made longer." };
+  const startAt = new Date(date.endAt.getTime() + (court.gapMinutes ?? 0) * 60_000);
+  const slot = slotAt(court, startAt);
+  if (!slot || dayOf(startAt) !== dayOf(date.startAt)) return { slot: null, why: "The court closes after your slot." };
+  const doc = await db.turfSlots.findOne({ courtId: court._id, startAt }, { projection: { status: 1, holdUntil: 1 } });
+  if (doc && standing(doc, now)) return { slot: null, why: "The next slot is taken." };
+  return { slot, why: null };
 }
 
 /** Slots held for checkouts whose time is up: their bookings are checked with Cashfree and, unpaid, give them back. */
@@ -143,6 +163,7 @@ export async function placeBooking(
     ground: WithId<TurfGroundDoc>;
     court: WithId<TurfCourtDoc>;
     customer: { id: ObjectId; phone: string; name: string | null };
+    extending?: Pick<TurfBookingDoc, "_id" | "orderNo">;
     body: { startAts: string[]; sport?: string | undefined; addOns?: { id: string; quantity: number }[] | undefined; weeks?: number | undefined; coupon?: string | undefined; expectedTotal?: number | undefined };
   },
 ): Promise<TurfBookingDoc> {
@@ -216,6 +237,7 @@ export async function placeBooking(
     businessName: ground.businessName,
     sport,
     slotMinutes: court.slotMinutes,
+    ...(input.extending ? { extends: { id: input.extending._id, orderNo: input.extending.orderNo } } : {}),
     addOns: picked.addOns,
     weeks: occurrences.length,
     occurrences,

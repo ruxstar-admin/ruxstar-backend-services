@@ -4,15 +4,15 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { HallVenueDoc } from "../../platform/db.js";
+import type { HallBookingDoc, HallVenueDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
-import { ConsoleVenueList, ConsoleVenueOne, ConsoleVenuesQuery, IdParams, TakeDownBody, TakeDownResult } from "../halls/contracts.js";
-import { takeDownVenue } from "../halls/orders.js";
+import { ConsoleDepositList, ConsoleDepositOne, ConsoleDepositsQuery, DecideDepositBody, ConsoleVenueList, ConsoleVenueOne, ConsoleVenuesQuery, IdParams, TakeDownBody, TakeDownResult } from "../halls/contracts.js";
+import { decideDeposit, takeDownVenue } from "../halls/orders.js";
 import { hallsSettings } from "../halls/rules.js";
-import { vendorVenueView, venueCards } from "../halls/views.js";
+import { depositView, vendorVenueView, venueCards } from "../halls/views.js";
 import { escapeRegex } from "../pod/shops.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -71,6 +71,62 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
         db().hallBookings.countDocuments({ venueId: venue._id, status: "cancelled" }),
       ]);
       return ok(request, { venue: view, bookings: { upcoming, total, cancelled } });
+    },
+  );
+
+  const depositRow = (b: HallBookingDoc) => ({
+    id: b._id.toHexString(),
+    orderNo: b.orderNo,
+    venue: { id: b.venueId.toHexString(), name: b.venueName },
+    hall: b.hallName,
+    business: { id: b.businessId.toHexString(), name: b.businessName },
+    customer: { id: b.customerId.toHexString(), name: b.customerName },
+    endAt: b.endAt.toISOString(),
+    deposit: depositView(b.deposit!),
+  });
+
+  app.get(
+    "/halls/deposits",
+    {
+      preHandler: requireRuxstar("orders.view"),
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Hall deposits a venue asked to keep for damage: waiting for a decision, or decided",
+        querystring: ConsoleDepositsQuery,
+        response: { 200: ConsoleDepositList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const open = (request.query.view ?? "open") === "open";
+      const docs = await db()
+        .hallBookings.find({ "deposit.claim.at": { $type: "date" }, "deposit.state": open ? "claimed" : "returned" })
+        .sort({ "deposit.claim.at": open ? 1 : -1 })
+        .limit(100)
+        .toArray();
+      return page(request, docs.map(depositRow), null);
+    },
+  );
+
+  app.post(
+    "/halls/deposits/:id/decide",
+    {
+      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Decide a damaged hall's deposit: what the venue keeps, the rest refunded to the customer",
+        description: "Once. The venue's part goes to its available balance, with no commission. Both sides are told, with your note.",
+        params: IdParams,
+        body: DecideDepositBody,
+        response: { 200: ConsoleDepositOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const booking = await db().hallBookings.findOne({ _id: new ObjectId(request.params.id), deposit: { $exists: true } });
+      if (!booking) throw new AppError("NOT_FOUND", "Booking not found.");
+      const by = { kind: "staff" as const, actor: actorOf(request), ip: request.ip };
+      return ok(request, depositRow(await decideDeposit(app, db(), booking, { keep: request.body.keep, note: request.body.note.trim() }, by)));
     },
   );
 

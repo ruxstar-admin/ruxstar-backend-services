@@ -161,6 +161,23 @@ describe("coaching", () => {
     await shift(batchId, target - Date.now());
   }
 
+  it("finds courses that meet only at weekends, and in-person ones near a point, nearest first", async () => {
+    const owner = await person({ vendor: true, verified: true });
+    const bizId = await business(owner);
+    const weekend = await course(owner, bizId, { course: { title: "Weekend chess" }, batch: { slots: [{ day: 6, start: "10:00", minutes: 60 }, { day: 0, start: "10:00", minutes: 60 }] } });
+    const daily = await course(owner, bizId, { course: { title: "Daily maths" } });
+    const ids = Object.values(await stack.db.coachingCourses.find({}).sort({ createdAt: 1 }).toArray()).map((c) => c._id);
+    expect([weekend, daily]).toHaveLength(2);
+    await stack.db.coachingCourses.updateOne({ _id: ids[0]! }, { $set: { "venue.point": { lat: 17.44, lng: 78.39 } } });
+    await stack.db.coachingCourses.updateOne({ _id: ids[1]! }, { $set: { "venue.point": { lat: 17.45, lng: 78.39 } } });
+    const titles = async (q: string) => (await call("GET", `/coaching?${q}`, owner.token)).json().data.map((c: { title: string }) => c.title);
+    expect(await titles("weekend=true")).toEqual(["Weekend chess"]);
+    expect(await titles("lat=17.451&lng=78.39")).toEqual(["Daily maths", "Weekend chess"]);
+    expect(await titles("lat=17.451&lng=78.39&weekend=true")).toEqual(["Weekend chess"]);
+    expect(await titles("lat=18.5&lng=78.39")).toEqual([]);
+    expect((await call("GET", "/coaching?lat=17.4", owner.token)).statusCode).toBe(400);
+  });
+
   async function staff(permissions: string[]) {
     const user = await signIn(stack, { ruxstarStaff: true });
     await stack.db.ruxstarStaff.insertOne({ _id: new ObjectId(), userId: user.userId, title: "Ops", modules: [], permissions, grantedBy: user.userId, status: "active", ...stamp() });

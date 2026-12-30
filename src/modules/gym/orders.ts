@@ -285,6 +285,119 @@ export async function joinGym(
   }
 }
 
+/**
+ * A member who paid at the gym: a membership like any other for the pass, check-ins, freezes and reminders, with no money on Ruxstar.
+ * It belongs to the account with their phone number, now or once they make one.
+ */
+export async function addOffline(
+  app: FastifyInstance,
+  db: Database,
+  gym: WithId<GymDoc>,
+  body: { name: string; phone: string; plan: GymMembershipDoc["plan"]["kind"]; startDate: string; paid?: number | null | undefined; method?: "cash" | "upi" | "card" | null | undefined },
+  by: By,
+): Promise<GymMembershipDoc> {
+  const settings = await gymSettings(db);
+  const now = new Date();
+  if (gym.status !== "live") throw new AppError("CONFLICT", "Publish the gym before adding members.");
+  const plan = planOf(gym.plans, body.plan);
+  if (!plan || plan.kind === "trial") throw invalid("body/plan", "Pick one of the gym's paid plans.");
+  if (body.startDate > addDays(dayOf(now), settings.startAheadDays)) checkStart(body.startDate, settings, now);
+  const endDate = endDateOf(plan, body.startDate);
+  if (endDate < dayOf(now)) throw invalid("body/startDate", "This membership is over already. Pick a later start.");
+  const phone = `+91${body.phone}`;
+  const user = await db.users.findOne({ phone, status: { $ne: "deleted" } }, { projection: { _id: 1 } });
+  if (user && gym.vendorId.equals(user._id)) throw invalid("body/phone", "This is your own number. Use the member's.");
+  const m: GymMembershipDoc = {
+    _id: new ObjectId(),
+    orderNo: 0,
+    gymId: gym._id,
+    businessId: gym.businessId,
+    vendorId: gym.vendorId,
+    customerId: user?._id ?? new ObjectId(),
+    customerName: body.name.trim(),
+    gymName: gym.name,
+    businessName: gym.businessName,
+    plan: { kind: plan.kind, label: PLAN_LABELS[plan.kind], price: plan.price, freezeDays: plan.freezeDays, days: plan.days },
+    startDate: body.startDate,
+    endDate,
+    startAt: startOfDay(body.startDate),
+    endAt: endOfDay(endDate),
+    price: { items: 0, platformFee: 0, total: 0, commissionBps: 0, commission: 0, discount: 0, coupon: null },
+    vendorShare: 0,
+    ruxstarShare: 0,
+    status: "confirmed",
+    timeline: [{ status: "confirmed", at: now, by: by.kind }],
+    payment: null,
+    offline: { phone, paid: body.paid ?? null, method: body.method ?? null, addedBy: by.actor.id, linked: Boolean(user) },
+    holdUntil: null,
+    refunds: [],
+    cancellation: null,
+    freezes: [],
+    frozenDays: 0,
+    visits: 0,
+    lastVisitAt: null,
+    reminders: [],
+    remindAt: null,
+    reason: null,
+    releaseAt: null,
+    releasedAt: null,
+    ...stamp(now),
+  };
+  m.remindAt = nextReminderAt(m, settings.reminderDays);
+  await db.transaction(async (session) => {
+    // The same counter a customer's own join writes, and one for the number: two at once can't both get in.
+    if (user) await db.counters.updateOne({ _id: `gym-join:${trialKeyOf(gym._id, user._id)}` }, { $inc: { seq: 1 } }, { upsert: true, session });
+    await db.counters.updateOne({ _id: `gym-offline:${gym._id.toHexString()}:${phone}` }, { $inc: { seq: 1 } }, { upsert: true, session });
+    const overlap = await db.gymMemberships.findOne(
+      {
+        gymId: gym._id,
+        startDate: { $lte: endDate },
+        endDate: { $gte: body.startDate },
+        $and: [
+          { $or: [{ "offline.phone": phone }, ...(user ? [{ customerId: user._id }] : [])] },
+          { $or: [{ status: "confirmed" }, { status: "awaiting_payment", holdUntil: { $gt: now } }] },
+        ],
+      },
+      { session },
+    );
+    if (overlap) {
+      throw new AppError("CONFLICT", `This number has membership #${overlap.orderNo} here until ${dateText(overlap.endDate)}. Start the new one from ${dateText(addDays(overlap.endDate, 1))}.`);
+    }
+    m.orderNo = await nextGymOrderNo(db, session);
+    await db.gymMemberships.insertOne(m, { session });
+    await writeAudit(
+      db,
+      {
+        actor: by.actor,
+        scope: { module: "gym", businessId: gym.businessId },
+        action: "gym_membership.add_offline",
+        target: { type: "gym_membership", id: m._id },
+        diff: { plan: { from: null, to: m.plan.label }, startDate: { from: null, to: m.startDate }, paid: { from: null, to: body.paid ?? null } },
+        ip: by.ip ?? null,
+      },
+      session,
+    );
+  });
+  if (user) await tellAdded(app, db, m);
+  return m;
+}
+
+const tellAdded = (app: FastifyInstance, db: Database, m: GymMembershipDoc) =>
+  notifyGym(db, app.log, {
+    actor: m.vendorId,
+    type: "gym.joined",
+    title: `${m.gymName} added your membership`,
+    body: `${m.plan.label}, ${spanText(m)}. Membership #${m.orderNo}, paid at the gym. Show your pass at the desk.`,
+    to: [{ userId: m.customerId, link: membershipLink(m) }],
+  });
+
+/** Memberships a gym added under this account's number before the account was there become its own. */
+export async function linkOffline(db: Database, userId: ObjectId): Promise<void> {
+  const user = await db.users.findOne({ _id: userId }, { projection: { phone: 1 } });
+  if (!user?.phone) return;
+  await db.gymMemberships.updateMany({ "offline.phone": user.phone, "offline.linked": false }, { $set: { customerId: userId, "offline.linked": true } });
+}
+
 const spanText = (m: Pick<GymMembershipDoc, "startDate" | "endDate">) =>
   m.startDate === m.endDate ? dateText(m.startDate) : `${dateText(m.startDate)} to ${dateText(m.endDate)}`;
 

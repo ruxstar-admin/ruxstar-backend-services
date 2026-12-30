@@ -1,12 +1,13 @@
 import type { WithId } from "mongodb";
-import type { BusinessPhoto, Database, HallAddOn, HallBookingDoc, HallDoc, HallPackage, HallVenueDoc, HallVisitDoc } from "../../platform/db.js";
+import type { BusinessPhoto, Database, HallAddOn, HallBookingDoc, HallDepositDoc, HallDoc, HallPackage, HallVenueDoc, HallVisitDoc } from "../../platform/db.js";
 import { appliedView } from "../coupons/coupons.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { REVIEW_DAYS } from "../reviews/contracts.js";
 import { eligibility, openUntil, type Reviewable } from "../reviews/reviews.js";
 import type { AddOnView, Booking, DeskBooking, HallView, PackageView, VendorVenue, VenueCard, VenueDetail, Visit } from "./contracts.js";
-import { balancePaid, cancellable, dueOf, overdue } from "./orders.js";
-import { keptOf, refundPercent, refundRuleOf, refundText, termsOf, termsText, type HallsSettings } from "./rules.js";
+import { rupees } from "../pod/orders.js";
+import { balancePaid, cancellable, claimable, dueOf, overdue } from "./orders.js";
+import { extrasText, keptOf, refundPercent, refundRuleOf, refundText, termsOf, termsText, type HallsSettings } from "./rules.js";
 import { clocksOf, momentOf, SESSION_NAMES, SESSIONS } from "./sessions.js";
 import { paymentPending } from "../payments/track.js";
 
@@ -98,7 +99,9 @@ export function venueDetail(venue: WithId<HallVenueDoc>, halls: WithId<HallDoc>[
     hallList: halls.filter((h) => h.status !== "removed").map(hallView),
     packages: byOrder(venue.packages).map(packageView),
     addOns: byOrder(venue.addOns).map(addOnView),
-    terms: { ...terms, text: termsText(terms) },
+    terms: { ...terms, text: termsText(terms) + extrasText(venue, rupees) },
+    charges: { electricity: venue.charges?.electricity ?? null, cleaning: venue.charges?.cleaning ?? null },
+    deposit: venue.deposit ?? null,
     refunds,
     refundRule: refundText(refunds),
     platformFee: settings.platformFee,
@@ -153,6 +156,16 @@ export function hallReviewable(b: HallBookingDoc, now = Date.now()): Reviewable 
   };
 }
 
+export const depositView = (d: HallDepositDoc) => ({
+  amount: d.amount,
+  state: d.state,
+  paidAt: iso(d.paidAt),
+  returnAt: iso(d.returnAt),
+  claim: d.claim ? { amount: d.claim.amount, reason: d.claim.reason, at: d.claim.at.toISOString() } : null,
+  kept: d.kept,
+  note: d.note,
+});
+
 type Venue = Pick<HallVenueDoc, "_id" | "name" | "venue" | "photos" | "status">;
 
 function bookingFields(b: HallBookingDoc, venue: Venue | undefined, now: Date) {
@@ -183,12 +196,16 @@ function bookingFields(b: HallBookingDoc, venue: Venue | undefined, now: Date) {
     package: b.package ? { ...b.package, id: b.package.id.toHexString() } : null,
     addOns: b.addOns.map((a) => ({ id: a.id.toHexString(), name: a.name, price: a.price })),
     services: (b.services ?? []).map((s) => ({ ...s, id: s.id.toHexString() })),
+    charges: b.charges ?? [],
+    // Cancelled before it was paid, there is nothing to say about it.
+    deposit: b.deposit && (b.deposit.paidAt || b.status !== "cancelled") ? depositView(b.deposit) : null,
     note: b.note,
     price: {
       hall: b.price.hall,
       catering: b.price.catering,
       addOns: b.price.addOns,
       services: b.price.services ?? 0,
+      charges: b.price.charges ?? 0,
       items: b.price.items,
       discount: b.price.discount ?? 0,
       platformFee: b.price.platformFee,
@@ -247,6 +264,7 @@ export async function deskBookingViews(db: Database, bookings: HallBookingDoc[])
       customer: { name: b.customerName, phone: b.paid > 0 ? phone : null },
       vendorShare: keptOf(b).vendor,
       canCancel: cancellable(b, "vendor", now),
+      canClaimDeposit: claimable(b, now),
       canCancelUnpaid: overdue(b, now) && !balancePaid(b),
     };
   });

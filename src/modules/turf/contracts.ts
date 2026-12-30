@@ -74,6 +74,7 @@ const AddOnInput = Strict({
   per: Per,
 });
 export const AddOn = Strict({ id: Type.String(), name: Type.String(), price: Paise, per: Per });
+const Gap = Type.Union([Type.Literal(0), Type.Literal(10), Type.Literal(15), Type.Literal(30)], { description: "Minutes kept free after every slot, for cleaning and changing over" });
 const SlotLength = Type.Union([Type.Literal(30), Type.Literal(60), Type.Literal(90)], { description: "Minutes. One of the rules' `slotLengths`" });
 const CourtStatus = Type.Union([Type.Literal("live"), Type.Literal("paused")], { description: "paused: shown but not bookable" });
 
@@ -98,6 +99,7 @@ export const CourtView = Strict({
   name: Type.String(),
   sports: Type.Array(Sport),
   slotMinutes: Type.Integer(),
+  gapMinutes: Type.Integer({ description: "Minutes kept free after every slot; 0 for none" }),
   hours: Type.Array(Hours),
   prices: Prices,
   addOns: Type.Array(AddOn),
@@ -148,10 +150,24 @@ export const GroundOne = Envelope(GroundDetail);
 const PublicState = Type.Union([Type.Literal("free"), Type.Literal("booked"), Type.Literal("blocked")], {
   description: "booked includes slots held for someone's checkout",
 });
+export const ExtensionOne = Envelope(
+  Strict({
+    slot: Nullable(Strict({ startAt: DateTime, endAt: DateTime, start: Type.String(), end: Type.String(), price: Paise }), { description: "The slot right after the booking, free now" }),
+    platformFee: Paise,
+    total: Paise,
+    refundRule: Type.String(),
+    why: Nullable(Type.String({ description: "Why it can't be made longer; null when it can" })),
+  }),
+);
+export const ExtendBody = Strict({
+  startAt: DateTime,
+  expectedTotal: Type.Integer({ minimum: 100, description: "Paise the customer agreed to. A different price comes back as a CONFLICT" }),
+  returnTo: Type.String({ maxLength: 500, description: "Where the checkout page sends the customer afterwards" }),
+});
 export const SlotsQuery = Strict({ date: Type.Optional(Day) });
 export const DaySlots = Envelope(
   Strict({
-    court: Strict({ id: ObjectIdString, name: Type.String(), slotMinutes: Type.Integer(), status: CourtStatus }),
+    court: Strict({ id: ObjectIdString, name: Type.String(), slotMinutes: Type.Integer(), gapMinutes: Type.Integer(), status: CourtStatus }),
     date: Day,
     open: Type.Boolean({ description: "False when the court is closed that day" }),
     bookable: Type.Boolean({ description: "Within how far ahead bookings go, and the court and ground are taking bookings" }),
@@ -245,6 +261,7 @@ const bookingFields = {
   business: Business,
   sport: Nullable(Sport),
   slotMinutes: Type.Integer(),
+  extends: Nullable(Strict({ id: ObjectIdString, orderNo: Type.Integer() }), { description: "The booking this one plays on after. Each is paid for and cancelled on its own" }),
   addOns: Type.Array(Strict({ id: Type.String(), name: Type.String(), price: Paise, per: Per, quantity: Type.Integer() })),
   weeks: Type.Integer(),
   occurrences: Type.Array(Occurrence),
@@ -290,6 +307,7 @@ export const CourtBody = Strict({
   name: Type.String({ minLength: 1, maxLength: 40 }),
   sports: Type.Array(SportKey, { minItems: 1, maxItems: 5, uniqueItems: true }),
   slotMinutes: SlotLength,
+  gapMinutes: Type.Optional(Gap),
   hours: Type.Array(Hours, { maxItems: 7, description: "One entry per open weekday; leave a day out to close it" }),
   prices: Prices,
   addOns: Type.Optional(Type.Array(AddOnInput, { maxItems: 30 })),

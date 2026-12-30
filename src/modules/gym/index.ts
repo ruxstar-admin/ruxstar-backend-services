@@ -41,7 +41,7 @@ import {
   TrainerBody,
 } from "./contracts.js";
 import gymDesk from "./desk.js";
-import { cancelGym, freezeMembership, freshGym, joinGym, refusalOf, setTrainer, syncGymPayment, unfreezeMembership } from "./orders.js";
+import { cancelGym, freezeMembership, freshGym, joinGym, refusalOf, setTrainer, syncGymPayment, unfreezeMembership, linkOffline } from "./orders.js";
 import { FACILITIES, gymSettings, PASS_SECONDS, passCode, planOf } from "./rules.js";
 import { checkinView, gymCard, gymDetail, gymReviewable, membershipViews, stateOf } from "./views.js";
 import { assertNotPending } from "../payments/track.js";
@@ -211,6 +211,7 @@ const gym: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const customerId = request.auth!.userId;
+      await linkOffline(db(), customerId);
       const now = new Date();
       if ((request.query.view ?? "current") === "current") {
         const docs = await db()

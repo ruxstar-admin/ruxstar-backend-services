@@ -74,6 +74,24 @@ export function termsOf(venue: Pick<HallVenueDoc, "advancePercent" | "balanceDue
   };
 }
 
+/** How long after the event a venue can report damage; then the deposit goes back by itself. */
+export const DEPOSIT_HOURS = 48;
+export const CHARGE_NAMES = { electricity: "Electricity", cleaning: "Cleaning" } as const;
+
+/** The charges a venue adds to every booking. */
+export const chargesOf = (venue: Pick<HallVenueDoc, "charges">) =>
+  (["electricity", "cleaning"] as const).flatMap((kind) => (venue.charges?.[kind] ? [{ kind, price: venue.charges[kind] }] : []));
+
+/** What a venue adds to every booking and holds against damage, in sentences for beside the price; empty when nothing. */
+export function extrasText(venue: Pick<HallVenueDoc, "charges" | "deposit">, rupees: (paise: number) => string): string {
+  const added = chargesOf(venue).map((c) => `${c.kind} ${rupees(c.price)}`);
+  const charges = added.length ? ` Added to every booking: ${added.join(" and ")}.` : "";
+  const deposit = venue.deposit
+    ? ` A refundable deposit of ${rupees(venue.deposit)} is paid with the last payment. It goes back ${DEPOSIT_HOURS} hours after the event, unless Ruxstar agrees there was damage.`
+    : "";
+  return charges + deposit;
+}
+
 /** "25% now and the rest 7 days before the event." */
 export function termsText(terms: { advancePercent: number; balanceDueDays: number }): string {
   if (terms.advancePercent >= 100) return "Paid in full when you book.";
@@ -128,6 +146,32 @@ export const invoicedOf = (b: Pick<HallBookingDoc, "price" | "advance" | "paymen
 const vendorAccount = (booking: HallBookingDoc) => `vendor:${booking.vendorId.toHexString()}`;
 type Row = [string, LedgerEntryDoc["bucket"], number];
 
+/** What of a payment is for the booking: all of it but the deposit. */
+export const saleOf = (payment: Pick<HallPaymentDoc, "amount" | "deposit">) => payment.amount - (payment.deposit ?? 0);
+
+/**
+ * The deposit coming in, and going back out: to the customer, less what the venue keeps, which is the venue's to withdraw. It sits in
+ * an account of its own, so it is never counted as a sale, a share or held earnings.
+ */
+export function depositLedger(booking: Pick<HallBookingDoc, "_id" | "vendorId">, at: Date, amount: number, move: "in" | { kept: number }, late = ""): LedgerEntryDoc[] {
+  const kind = move === "in" ? ("deposit" as const) : ("deposit_return" as const);
+  const rows: Row[] =
+    move === "in"
+      ? [["deposits", "withdrawable", amount], ["gateway", "withdrawable", -amount]]
+      : [["deposits", "withdrawable", -amount], [`vendor:${booking.vendorId.toHexString()}`, "withdrawable", move.kept], ["gateway", "withdrawable", amount - move.kept]];
+  return rows
+    .filter(([, , paise]) => paise !== 0)
+    .map(([accountId, bucket, signedPaise]) => ({
+      txnId: `${kind}:${booking._id.toHexString()}${late}`,
+      kind,
+      accountId,
+      bucket,
+      signedPaise,
+      source: { type: "hall_booking" as const, id: booking._id },
+      at,
+    }));
+}
+
 /** What stays with the venue and with Ruxstar of what was paid, once the refund, if any, is out. */
 export function keptOf(booking: Pick<HallBookingDoc, "paid" | "vendorPaid" | "cancellation">) {
   const vendorBack = booking.cancellation?.vendorBack ?? 0;
@@ -155,8 +199,8 @@ export function hallLedger(
     txnId = paymentTxn(booking, move.payment);
     rows = [
       [vendorAccount(booking), "pending", move.payment.vendorPart],
-      ["ruxstar", "pending", move.payment.amount - move.payment.vendorPart],
-      ["gateway", "withdrawable", -move.payment.amount],
+      ["ruxstar", "pending", saleOf(move.payment) - move.payment.vendorPart],
+      ["gateway", "withdrawable", -saleOf(move.payment)],
     ];
   } else if (move.kind === "refund") {
     txnId = move.txnId ?? `refund:${id}:1`;

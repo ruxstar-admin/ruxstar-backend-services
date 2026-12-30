@@ -111,6 +111,7 @@ const courtFieldsOf = (doc: TurfCourtDoc): CourtFields => ({
   name: doc.name,
   sports: doc.sports,
   slotMinutes: doc.slotMinutes as 30 | 60 | 90,
+  gapMinutes: (doc.gapMinutes ?? 0) as 0 | 10 | 15 | 30,
   hours: doc.hours,
   prices: doc.prices,
   addOns: doc.addOns,
@@ -165,6 +166,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       name: body.name.trim(),
       sports: body.sports,
       slotMinutes: body.slotMinutes,
+      ...(body.gapMinutes || before?.gapMinutes !== undefined ? { gapMinutes: body.gapMinutes ?? 0 } : {}),
       hours: [...body.hours].sort((a, b) => a.day - b.day),
       prices: body.prices,
       addOns: withAddOnIds(addOns, before?.addOns ?? []),
@@ -173,7 +175,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
   }
 
   /** Booked, held and blocked slots still to come must stay slots of the court under new hours or slot length. */
-  async function scheduleFits(court: TurfCourtDoc, next: Pick<TurfCourtDoc, "slotMinutes" | "hours" | "prices">) {
+  async function scheduleFits(court: TurfCourtDoc, next: Pick<TurfCourtDoc, "slotMinutes" | "gapMinutes" | "hours" | "prices">) {
     const now = new Date();
     const taken = await db().turfSlots.find({ courtId: court._id, endAt: { $gt: now } }).sort({ startAt: 1 }).toArray();
     const misfit = taken.find((doc) => standing(doc, now) && slotAt(next, doc.startAt)?.endAt.getTime() !== doc.endAt.getTime());
@@ -457,7 +459,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["vendor"],
         summary: "Change a court: name, sports, hours, slot length, prices, add-ons, or pause it",
         description:
-          "New hours or slot length must keep every booked and blocked slot still to come; the slot that wouldn't fit comes back as a CONFLICT. " +
+          "New hours, slot length or cleaning gap must keep every booked and blocked slot still to come; the slot that wouldn't fit comes back as a CONFLICT. " +
           "Bookings already made keep their prices. Pausing stops new bookings; existing ones stay.",
         params: IdParams,
         body: UpdateCourtBody,
@@ -470,7 +472,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       const shaped = await shapeCourt({ ...courtFieldsOf(court), ...request.body } as CourtFields, await turfSettings(db()), court);
       const diff = diffOf(court as unknown as Record<string, unknown>, shaped as unknown as Record<string, unknown>);
       if (!Object.keys(diff).length) return ok(request, await view(ground));
-      if (diff.hours || diff.slotMinutes) await scheduleFits(court, shaped);
+      if (diff.hours || diff.slotMinutes || diff.gapMinutes) await scheduleFits(court, shaped);
       await db().turfCourts.updateOne({ _id: court._id }, { $set: { ...shaped, updatedAt: new Date() } });
       await audit(request, ground.businessId, "turf_court.update", { type: "turf_court", id: court._id }, diff);
       if (shaped.name !== court.name) {

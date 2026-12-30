@@ -189,6 +189,41 @@ describe("turf", () => {
 
   const book = (customer: User, courtId: string, body: object) => call("POST", `/turf/courts/${courtId}/book`, customer.token, { returnTo: BACK, ...body });
 
+  it("keeps a cleaning gap after every slot, and lets a customer play on into the next free slot as a paid booking of its own", async () => {
+    const owner = await vendor();
+    const { groundId, courtId } = await setup(owner);
+    const patch = (body: object) => call("PATCH", `/vendor/courts/${courtId}`, owner.token, body);
+    expect((await patch({ gapMinutes: 7 })).statusCode).toBe(400);
+    const gapped = await patch({ gapMinutes: 15 });
+    expect(gapped.json().data.courtList[0]).toMatchObject({ slotMinutes: 60, gapMinutes: 15 });
+    const date = addDays(dayOf(new Date()), 2);
+    const day = async () => (await anon(`/turf/courts/${courtId}/slots?date=${date}`)).json().data;
+    const slots = (await day()).slots as { startAt: string; endAt: string; state: string }[];
+    expect(new Date(slots[1]!.startAt).getTime() - new Date(slots[0]!.endAt).getTime()).toBe(15 * MINUTE);
+
+    const customer = await person();
+    const two = await bookPaid(customer, courtId, { startAts: [slots[0]!.startAt, slots[1]!.startAt] });
+    expect((await patch({ gapMinutes: 0 })).json().error.code).toBe("CONFLICT");
+    const url = `/turf/orders/${two.id}`;
+    const next = (await call("GET", `${url}/extension`, customer.token)).json().data;
+    expect(next).toMatchObject({ slot: { startAt: slots[2]!.startAt, price: 100_000 }, platformFee: 500, total: 100_500, why: null });
+    const longer = (token: string, extra: object = {}) => call("POST", `${url}/extend`, token, { startAt: slots[2]!.startAt, expectedTotal: 100_500, returnTo: BACK, ...extra });
+    expect((await longer((await person()).token)).statusCode).toBe(404);
+    expect((await longer(customer.token, { expectedTotal: 90_000 })).json().error.code).toBe("CONFLICT");
+    expect((await longer(customer.token, { startAt: slots[3]!.startAt })).json().error.code).toBe("CONFLICT");
+    const tries = await Promise.all([longer(customer.token), longer(customer.token)]);
+    expect(tries.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    const made = tries.find((r) => r.statusCode === 201)!.json().data;
+    expect(made.booking).toMatchObject({ extends: { id: two.id, orderNo: two.orderNo }, price: { total: 100_500 } });
+    await pay(made.checkoutUrl);
+    expect((await call("GET", `${url}/extension`, customer.token)).json().data).toMatchObject({ slot: null, why: "The next slot is taken." });
+    expect((await day()).slots.slice(0, 4).map((s: { state: string }) => s.state)).toEqual(["booked", "booked", "booked", "free"]);
+    const cancelled = await call("POST", `/turf/orders/${made.booking.id}/cancel`, customer.token, {});
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    expect((await call("GET", url, customer.token)).json().data).toMatchObject({ status: "confirmed", extends: null });
+    expect((await anon(`/turf/${groundId}`)).json().data.courtList[0].gapMinutes).toBe(15);
+  });
+
   /** Opens the checkout link the way a browser does and presses the test button. */
   async function pay(checkoutUrl: string) {
     const url = new URL(checkoutUrl);

@@ -22,6 +22,8 @@ import {
   CancelBody,
   CheckoutLinkOne,
   DaySlots,
+  ExtendBody,
+  ExtensionOne,
   GroundList,
   GroundOne,
   GroundsQuery,
@@ -39,7 +41,7 @@ import {
   type GroundDetail,
 } from "./contracts.js";
 import desk from "./desk.js";
-import { cancelBooking, freshBookings, pickSlots, placeBooking, syncTurfPayment } from "./orders.js";
+import { cancelBooking, freshBookings, nextSlotOf, pickSlots, placeBooking, syncTurfPayment } from "./orders.js";
 import { refundRuleOf, refundText, turfRulesView, turfSettings } from "./rules.js";
 import { slotsForDay, stateOf } from "./slots.js";
 import { bookingViews, courtView, groundCard, groundCards, loadSports, photoView, turfReviewable } from "./views.js";
@@ -225,6 +227,75 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
+  app.get(
+    "/orders/:id/extension",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["turf"],
+        summary: "Whether a paid booking can be made longer: the next slot, its price and the refund rule, or why not",
+        params: IdParams,
+        response: { 200: ExtensionOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const booking = await mine(request.auth!.userId, request.params.id);
+      const settings = await turfSettings(db());
+      const no = (why: string) => ok(request, { slot: null, platformFee: settings.platformFee, total: 0, refundRule: "", why });
+      const open = await bookable(booking.courtId.toHexString()).catch((err: unknown) => {
+        if (err instanceof AppError) return null;
+        throw err;
+      });
+      if (!open) return no("This court isn't taking bookings.");
+      const next = await nextSlotOf(db(), booking, open.court);
+      if (!next.slot) return no(next.why);
+      const { startAt, endAt, start, end, price } = next.slot;
+      return ok(request, {
+        slot: { startAt: startAt.toISOString(), endAt: endAt.toISOString(), start, end, price },
+        platformFee: settings.platformFee,
+        total: price + settings.platformFee,
+        refundRule: refundText(refundRuleOf(open.ground.refunds, settings)),
+        why: null,
+      });
+    },
+  );
+
+  app.post(
+    "/orders/:id/extend",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: { rateLimit: { max: 30, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["turf"],
+        summary: "Play longer: book the slot right after a paid booking",
+        description: "A booking of its own, linked to the first: paid now, with its own refund rule. The slot is held while you pay; if someone else has it, a CONFLICT.",
+        params: IdParams,
+        body: ExtendBody,
+        response: { 201: PlacedBooking, ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const back = safeReturn(app, request.body.returnTo);
+      const userId = request.auth!.userId;
+      const booking = await mine(userId, request.params.id);
+      const { court, ground } = await bookable(booking.courtId.toHexString());
+      const next = await nextSlotOf(db(), booking, court);
+      if (!next.slot) throw new AppError("CONFLICT", next.why);
+      if (next.slot.startAt.getTime() !== new Date(request.body.startAt).getTime()) throw new AppError("CONFLICT", "The next slot changed. Check it, then pay again.");
+      const sport = booking.sport && court.sports.includes(booking.sport) ? booking.sport : undefined;
+      const longer = await placeBooking(app, db(), {
+        ground,
+        court,
+        customer: await customerOf(userId),
+        extending: booking,
+        body: { startAts: [next.slot.startAt.toISOString()], sport, expectedTotal: request.body.expectedTotal },
+      });
+      return reply.status(201).send(ok(request, { booking: await one(longer), checkoutUrl: turfCheckoutUrl(app, request, longer, back) }));
+    },
+  );
+
   app.post(
     "/orders/:id/pay",
     {
@@ -309,7 +380,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
       const ahead = atTime(date, "00:00").getTime() <= now.getTime() + settings.bookAheadDays * 24 * 60 * 60_000;
       publicCache(request, reply);
       return ok(request, {
-        court: { id: court._id.toHexString(), name: court.name, slotMinutes: court.slotMinutes, status: court.status === "live" ? ("live" as const) : ("paused" as const) },
+        court: { id: court._id.toHexString(), name: court.name, slotMinutes: court.slotMinutes, gapMinutes: court.gapMinutes ?? 0, status: court.status === "live" ? ("live" as const) : ("paused" as const) },
         date,
         open: all.length > 0,
         bookable: live && court.status === "live" && ahead && date >= dayOf(now),

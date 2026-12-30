@@ -183,6 +183,7 @@ const Freeze = Strict({
   endedEarly: Type.Boolean({ description: "The member came back before `to` was planned" }),
 });
 
+const PaidBy = Type.Union([Type.Literal("cash"), Type.Literal("upi"), Type.Literal("card")]);
 const membershipFields = {
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -198,6 +199,7 @@ const membershipFields = {
     suspended: Type.Boolean({ description: "Suspended by Ruxstar" }),
   }),
   business: Business,
+  offline: Nullable(Strict({ paid: Nullable(Paise), method: Nullable(PaidBy) }), { description: "Paid at the gym, not on Ruxstar: `price` is 0 and there are no Ruxstar invoices" }),
   plan: Strict({ kind: PlanKind, label: Type.String(), price: Paise, freezeDays: Type.Integer(), days: Type.Integer() }),
   startDate: Day,
   endDate: Day,
@@ -293,6 +295,14 @@ export const DeskMembership = Strict({
   checkedInToday: Type.Boolean(),
 });
 export type DeskMembership = Static<typeof DeskMembership>;
+export const OfflineMemberBody = Strict({
+  name: Type.String({ minLength: 2, maxLength: 80 }),
+  phone: Type.String({ pattern: "^[6-9][0-9]{9}$", description: "The member's. If they have, or later make, a Ruxstar account with it, the membership and pass show there" }),
+  plan: PlanKind,
+  startDate: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Can be in the past, while the membership isn't over" }),
+  paid: Type.Optional(Nullable(Type.Integer({ minimum: 0, maximum: 5_00_000_00, description: "Paise they paid you, for your records" }))),
+  method: Type.Optional(Nullable(PaidBy)),
+});
 export const DeskMembershipOne = Envelope(DeskMembership);
 export const DeskMembershipList = ListEnvelope(DeskMembership);
 export const MembersQuery = Strict({

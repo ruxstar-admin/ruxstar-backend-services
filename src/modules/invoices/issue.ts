@@ -574,7 +574,7 @@ export async function invoiceHallBooking(db: Database, booking: HallBookingDoc, 
   const discount = booking.price.discount ?? 0;
   const vendorFunded = booking.price.coupon?.fundedBy === "vendor";
   const value = supplyPartOf(booking, payment.kind);
-  const paying = payment.amount - (payment.kind === "balance" ? 0 : booking.price.platformFee);
+  const paying = payment.amount - (payment.deposit ?? 0) - (payment.kind === "balance" ? 0 : booking.price.platformFee);
   const when = bookingWhen(booking);
   const label = payment.kind === "advance" ? "Advance: " : payment.kind === "balance" ? "Balance: " : "";
   return issue(
@@ -603,6 +603,7 @@ export async function invoiceHallBooking(db: Database, booking: HallBookingDoc, 
           ...(booking.services ?? [])
             .filter((s) => s.price > 0)
             .map((s) => ({ description: s.by === "venue" ? s.name : `${s.name}: royalty for an outside provider`, rate: base, quantity: 1, unitPrice: s.price })),
+          ...(booking.charges ?? []).map((c) => ({ description: c.kind === "electricity" ? "Electricity" : "Cleaning", rate: base, quantity: 1, unitPrice: c.price })),
         ];
         const worth = full.map((l) => l.quantity * l.unitPrice);
         if (payment.kind === "full") {

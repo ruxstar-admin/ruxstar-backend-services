@@ -341,7 +341,7 @@ async function statementLines(database: Database, items: WithId<LedgerEntryDoc>[
     if (entry.source.type === "hall_booking") {
       const order = hallBookings.find((o) => o._id.equals(entry.source.id));
       if (!order) return [];
-      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" ? "available" : "refund";
+      const kind = entry.kind === "payment" ? "paid" : entry.kind === "release" || entry.kind === "deposit_return" ? "available" : "refund";
       // The advance and the balance are paid, and invoiced, apart: `payment:<booking>` and `payment:<booking>:balance`.
       const balance = kind === "paid" && entry.txnId.endsWith(":balance");
       const payment = order.payments.filter((p) => p.paidAt).find((p) => (p.kind === "balance") === balance) ?? null;

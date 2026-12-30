@@ -2129,9 +2129,11 @@ export interface LedgerEntryDoc {
    * shop's pending share, and back when the booking is cancelled. `inst_share` moves an institution's share of Ruxstar's
    * commission on a student's purchase to the institution's pending balance, `inst_clawback` takes it back after a refund,
    * `forfeit` gives Ruxstar the shop's pending share of an order the customer never answered about.
+   * `deposit` takes a hall booking's refundable deposit into the `deposits` account; `deposit_return` gives it back to the customer, less
+   * what Ruxstar agreed the venue keeps for damage.
    * `inst_release` makes a closed month's shares withdrawable and `inst_payout` records Ruxstar paying the institution.
    */
-  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "courier" | "forfeit" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
+  kind: "payment" | "refund" | "release" | "payout" | "payout_return" | "rider_pay" | "rider_release" | "courier" | "forfeit" | "deposit" | "deposit_return" | "inst_share" | "inst_clawback" | "inst_release" | "inst_payout";
   accountId: string;
   bucket: "pending" | "withdrawable";
   signedPaise: number;
@@ -2789,6 +2791,8 @@ export interface TurfCourtDoc extends Stamped {
   /** Keys of `turf_sports`. */
   sports: string[];
   slotMinutes: number;
+  /** Minutes kept free after every slot, to clean up and change over. Missing: none. */
+  gapMinutes?: number;
   /** Opening hours per weekday, 0 Sunday … 6 Saturday; a missing day is closed. `close` may be "24:00". */
   hours: { day: number; open: string; close: string }[];
   /** Paise per slot. A null weekend price means the base price on Saturday and Sunday too. */
@@ -2862,6 +2866,8 @@ export interface TurfBookingDoc extends Stamped {
   businessName: string;
   sport: string | null;
   slotMinutes: number;
+  /** Booked to play on after another booking of the same customer: each is paid for and cancelled on its own. */
+  extends?: { id: ObjectId; orderNo: number };
   addOns: (TurfAddOn & { quantity: number })[];
   weeks: number;
   occurrences: TurfOccurrenceDoc[];
@@ -3216,6 +3222,10 @@ export interface HallVenueDoc extends Stamped {
   photos: BusinessPhoto[];
   packages: HallPackage[];
   addOns: HallAddOn[];
+  /** Paise added to every booking, whatever the package. Missing or null: included in the hall's price. */
+  charges?: { electricity: number | null; cleaning: number | null };
+  /** Paise held against damage and given back after the event. Missing or null: none. */
+  deposit?: number | null;
   /** The share of a booking paid online up front, within Ruxstar's limits. */
   advancePercent: number;
   /** The balance is due this many days before the event. */
@@ -3279,9 +3289,29 @@ export interface HallPaymentDoc extends PaymentDoc {
   amount: number;
   /** What of `amount` is the venue's share. */
   vendorPart: number;
+  /** What of `amount` is the refundable deposit: nobody's sale, and in no share. */
+  deposit?: number;
   paymentId: string | null;
   paidAt: Date | null;
   createdAt: Date;
+}
+
+/**
+ * The deposit of a hall booking. `due` until it's paid with the balance (or with everything up front), `held` until 48 hours after the
+ * event, then `returned`, all of it. `claimed`: the venue reported damage in that time, and Ruxstar decides what the venue keeps.
+ */
+export interface HallDepositDoc {
+  amount: number;
+  state: "due" | "held" | "claimed" | "returned";
+  gatewayOrderId: string | null;
+  paidAt: Date | null;
+  /** Held: when it goes back by itself. */
+  returnAt: Date | null;
+  claim: { amount: number; reason: string; actorId: ObjectId | null; at: Date } | null;
+  /** Paise the venue was given of it, and Ruxstar's note, once settled. */
+  kept: number;
+  note: string | null;
+  settledAt: Date | null;
 }
 
 /**
@@ -3311,12 +3341,17 @@ export interface HallBookingDoc extends Stamped {
   addOns: { id: ObjectId; name: string; price: number }[];
   /** Services of the package as booked: the venue's own at its price, or someone the customer brings at the royalty (0: free). */
   services?: { id: ObjectId; name: string; by: "venue" | "outside"; price: number; basis: HallService["basis"] }[];
+  /** The venue's charges as booked. */
+  charges?: { kind: "electricity" | "cleaning"; price: number }[];
+  /** The refundable deposit, apart from the price, what was `paid` and every invoice. */
+  deposit?: HallDepositDoc;
   note: string | null;
   price: {
     hall: number;
     catering: number;
     addOns: number;
     services?: number;
+    charges?: number;
     items: number;
     platformFee: number;
     total: number;
@@ -3496,8 +3531,13 @@ export interface GymMembershipDoc extends Stamped {
   ruxstarShare: number;
   status: GymMembershipStatus;
   timeline: { status: GymMembershipStatus; at: Date; by: GymActor }[];
-  /** Null for a free trial. */
+  /** Null for a free trial, and for a member who paid at the gym. */
   payment: PaymentDoc | null;
+  /**
+   * Added at the desk: paid at the gym, so no money, share or invoice goes through Ruxstar and `price` is 0. `phone` is what the gym
+   * typed (+91…); `linked` once it's the membership of the account with that number.
+   */
+  offline?: { phone: string; paid: number | null; method: "cash" | "upi" | "card" | null; addedBy: ObjectId | null; linked: boolean };
   holdUntil: Date | null;
   refunds: { refundId: string; amount: number; reason: string; by: GymActor; status: "pending" | "done"; tries?: RefundTries; at: Date }[];
   cancellation: { by: GymActor; actorId: ObjectId | null; reason: string; refund: number; vendorBack: number; at: Date } | null;

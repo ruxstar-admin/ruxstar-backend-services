@@ -289,8 +289,12 @@ export function lineOf(e: Entry, refs: Refs): string {
       return `Removed the service ${String(d.name?.from ?? "")}`;
     case "hall_booking.cancel":
       return `Cancelled booking ${no}${reason}`;
+    case "hall_booking.deposit_claim":
+      return `Reported damage on booking ${no}${reason}`;
     case "hall_booking.cancel_unpaid":
       return `Cancelled booking ${no} for the unpaid balance${reason}`;
+    case "gym_membership.add_offline":
+      return `Added member ${no}, paid at the gym`;
     case "hall_date.block":
       return `Blocked ${String(d.day?.to ?? "a date")} (${String(d.session?.to ?? "").replace("_", " ")})${typeof d.note?.to === "string" ? `: ${d.note.to}` : ""}`;
     case "hall_date.unblock":

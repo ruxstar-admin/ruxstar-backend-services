@@ -81,6 +81,7 @@ const cardFields = {
   ),
   nextStart: Nullable(DateTime, { description: "The soonest first class of an open batch" }),
   demo: Nullable(Strict({ fee: Paise, free: Type.Boolean() }), { description: "Null when the course has no demo class" }),
+  distanceKm: Type.Optional(Type.Number({ description: "With `lat` and `lng`: how far away, in a straight line" })),
 };
 export const CourseCard = Strict(cardFields);
 export type CourseCard = Static<typeof CourseCard>;
@@ -91,6 +92,10 @@ export const CoursesQuery = Strict({
   category: Type.Optional(CourseCategory),
   online: Type.Optional(Type.Boolean({ description: "true: online courses only. false: in-person only" })),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the title or the institute's name" })),
+  weekend: Type.Optional(Type.Boolean({ description: "true: courses with a batch to come that meets only on Saturdays and Sundays" })),
+  lat: Type.Optional(Type.Number({ minimum: -90, maximum: 90, description: "With `lng`: in-person courses near this point, nearest first, in one page" })),
+  lng: Type.Optional(Type.Number({ minimum: -180, maximum: 180 })),
+  radiusKm: Type.Optional(Type.Integer({ minimum: 1, maximum: 50, default: 10 })),
 });
 
 const batchFields = {

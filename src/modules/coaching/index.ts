@@ -68,6 +68,13 @@ import {
 import { tellWaiting } from "./waits.js";
 import { assertNotPending } from "../payments/track.js";
 
+/** Kilometres between two points in a straight line. */
+function straightKm(from: { lat: number; lng: number }, to: { lat: number; lng: number }): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const a = Math.sin(rad(to.lat - from.lat) / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(rad(to.lng - from.lng) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
 const MAX_CHILDREN = 10;
@@ -167,7 +174,10 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       publicCache(request, reply);
       if (!(await isModuleLive(db(), "coaching"))) return page(request, [], null);
-      const { city, category, online, q, cursor, limit } = request.query;
+      const { city, category, online, q, weekend, lat, lng, radiusKm, cursor, limit } = request.query;
+      if ((lat === undefined) !== (lng === undefined)) {
+        throw new AppError("VALIDATION_FAILED", "Send both `lat` and `lng`, or neither.", [{ path: lat === undefined ? "querystring/lat" : "querystring/lng", message: "Missing" }]);
+      }
       const filters: Filter<CoachingCourseDoc>[] = [{ status: "live" }];
       if (online !== undefined) filters.push({ mode: online ? "online" : "offline" });
       if (city) filters.push(online === false ? { city: city.trim().toLowerCase() } : { $or: [{ city: city.trim().toLowerCase() }, { mode: "online" }] });
@@ -175,6 +185,23 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
       if (q?.trim()) {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filters.push({ $or: [{ title: words }, { businessName: words }] });
+      }
+      if (weekend) {
+        const ids = await db().coachingBatches.distinct("courseId", { status: "live", firstAt: { $gt: new Date() }, "slots.0": { $exists: true }, slots: { $not: { $elemMatch: { day: { $nin: [0, 6] } } } } });
+        filters.push({ _id: { $in: ids } });
+      }
+      if (lat !== undefined && lng !== undefined) {
+        const reach = radiusKm ?? 10;
+        const [dLat, dLng] = [reach / 111, reach / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)))];
+        const box = { "venue.point.lat": { $gte: lat - dLat, $lte: lat + dLat }, "venue.point.lng": { $gte: lng - dLng, $lte: lng + dLng } };
+        const near = (await db().coachingCourses.find({ $and: [...filters, { mode: "offline" }, box] }).limit(500).toArray())
+          .map((c) => ({ c, km: straightKm({ lat, lng }, c.venue!.point!) }))
+          .filter((x) => x.km <= reach)
+          .sort((a, b) => a.km - b.km);
+        const away = await heldBusinesses(near.map((x) => x.c.businessId));
+        const shown = near.filter((x) => !away.has(x.c.businessId.toHexString())).slice(0, limit ?? DEFAULT_LIMIT);
+        const cards = await courseCards(db(), shown.map((x) => x.c));
+        return page(request, cards.map((card, i) => ({ ...card, distanceKm: Math.round(shown[i]!.km * 10) / 10 })), null);
       }
       // Courses with a free place come first, then the rest; a cursor into the rest starts with "rest.".
       const taking = await db().coachingBatches.distinct("courseId", { status: "live", firstAt: { $gt: new Date() }, seatsLeft: { $gt: 0 } });

@@ -99,7 +99,8 @@ export async function vendorGymView(db: Database, gym: WithId<GymDoc>, settings:
  * ends. Paid or free memberships that weren't cancelled only.
  */
 export function gymReviewable(m: GymMembershipDoc, now = Date.now()): Reviewable {
-  const open = m.status === "confirmed" && m.visits > 0;
+  // A gym adds its offline members itself, so their word on it wouldn't be a customer's.
+  const open = m.status === "confirmed" && m.visits > 0 && !m.offline;
   return {
     module: "gym",
     orderType: "gym_membership",
@@ -112,8 +113,9 @@ export function gymReviewable(m: GymMembershipDoc, now = Date.now()): Reviewable
     label: `${m.plan.label} at ${m.gymName}`,
     listing: { type: "gym", id: m.gymId },
     until: open ? openUntil(m.endAt, now) : null,
-    closed:
-      m.status !== "confirmed"
+    closed: m.offline
+      ? "Only memberships bought on Ruxstar can be reviewed."
+      : m.status !== "confirmed"
         ? "Only memberships that weren't cancelled can be reviewed."
         : open
           ? `Reviews close ${REVIEW_DAYS} days after your membership ends.`
@@ -161,6 +163,7 @@ function membershipFields(m: GymMembershipDoc, gym: Gym | undefined, now: Date) 
       suspended: gym?.status === "suspended",
     },
     business: { id: m.businessId.toHexString(), name: m.businessName },
+    offline: m.offline ? { paid: m.offline.paid, method: m.offline.method } : null,
     plan: m.plan,
     startDate: m.startDate,
     endDate: m.endDate,
@@ -218,7 +221,7 @@ export async function deskMembershipViews(db: Database, docs: GymMembershipDoc[]
     db.gymCheckins.find({ membershipId: { $in: docs.map((m) => m._id) }, day: today }, { projection: { membershipId: 1 } }).toArray(),
   ]);
   return docs.map((m) => {
-    const phone = users.find((u) => u._id.equals(m.customerId))?.phone ?? null;
+    const phone = users.find((u) => u._id.equals(m.customerId))?.phone ?? m.offline?.phone ?? null;
     return {
       ...membershipFields(m, gyms.find((g) => g._id.equals(m.gymId)), now),
       customer: { id: m.customerId.toHexString(), name: m.customerName, phone: m.status === "awaiting_payment" ? null : phone },

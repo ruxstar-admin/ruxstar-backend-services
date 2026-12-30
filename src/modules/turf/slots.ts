@@ -1,7 +1,7 @@
 import type { TurfCourtDoc, TurfSlotDoc } from "../../platform/db.js";
 import { atTime, dayOf, weekdayOf } from "../coaching/rules.js";
 
-type Court = Pick<TurfCourtDoc, "slotMinutes" | "hours" | "prices">;
+type Court = Pick<TurfCourtDoc, "slotMinutes" | "gapMinutes" | "hours" | "prices">;
 
 export interface Slot {
   startAt: Date;
@@ -27,7 +27,7 @@ export function priceAt(prices: TurfCourtDoc["prices"], weekday: number, startMi
   return { price: prices.base, peak: false };
 }
 
-/** A court's slots on one day in India: from opening, every `slotMinutes`, while a whole slot fits before closing. */
+/** A court's slots on one day in India: from opening, every `slotMinutes` and its cleaning gap, while a whole slot fits before closing. */
 export function slotsForDay(court: Court, day: string): Slot[] {
   const weekday = weekdayOf(day);
   const hours = court.hours.find((h) => h.day === weekday);
@@ -36,7 +36,7 @@ export function slotsForDay(court: Court, day: string): Slot[] {
   const open = minutesOf(hours.open);
   const close = minutesOf(hours.close);
   const out: Slot[] = [];
-  for (let start = open; start + court.slotMinutes <= close; start += court.slotMinutes) {
+  for (let start = open; start + court.slotMinutes <= close; start += court.slotMinutes + (court.gapMinutes ?? 0)) {
     const end = start + court.slotMinutes;
     out.push({
       startAt: new Date(midnight + start * 60_000),
@@ -62,9 +62,9 @@ export function stateOf(slot: Pick<Slot, "startAt">, docs: Pick<TurfSlotDoc, "st
   return doc && standing(doc, now) ? doc.status : "free";
 }
 
-/** Slots in order, each starting where the last ended. */
-export function backToBack(slots: Pick<Slot, "startAt" | "endAt">[]): boolean {
-  return slots.every((s, i) => i === 0 || slots[i - 1]!.endAt.getTime() === s.startAt.getTime());
+/** Slots in order, each starting where the last ended, after the court's cleaning gap if it keeps one. */
+export function backToBack(slots: Pick<Slot, "startAt" | "endAt">[], gapMinutes = 0): boolean {
+  return slots.every((s, i) => i === 0 || slots[i - 1]!.endAt.getTime() + gapMinutes * 60_000 === s.startAt.getTime());
 }
 
 /** "7–8:30 pm" or "11:30 am–1 pm". */

@@ -23,11 +23,12 @@ import {
   DeskStats,
   IdParams,
   MembersQuery,
+  OfflineMemberBody,
   OwnerCancelBody,
   ScanBody,
   TrainerBody,
 } from "./contracts.js";
-import { cancelGym, cancellable, checkIn, freshGym, outcome, setTrainer, type By, type CheckinOutcome } from "./orders.js";
+import { addOffline, cancelGym, cancellable, checkIn, freshGym, outcome, setTrainer, type By, type CheckinOutcome } from "./orders.js";
 import { readPass } from "./rules.js";
 import { checkinView, deskMembershipViews } from "./views.js";
 
@@ -151,6 +152,29 @@ const gymDesk: FastifyPluginAsyncTypebox = async (app) => {
             : { gymId: gym._id, status: { $in: ["confirmed", "cancelled"] } };
       const { items, nextCursor } = await findPage(db().gymMemberships, { filter, sortField: "endAt", cursor: request.query.cursor, limit: request.query.limit });
       return page(request, await deskMembershipViews(db(), await freshGym(app, db(), items)), nextCursor);
+    },
+  );
+
+  app.post(
+    "/gyms/:id/members",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: { rateLimit: { max: 120, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags,
+        summary: "Add a member who paid at the gym",
+        description:
+          "They get the same pass, check-ins, freezes and reminders. No money goes through Ruxstar, so there's no commission, payout or Ruxstar invoice, and no review. " +
+          "Team members need gym.members.",
+        params: IdParams,
+        body: OfflineMemberBody,
+        response: { 201: DeskMembershipOne, ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const gym = await access(request, new ObjectId(request.params.id), "gym.members");
+      return reply.status(201).send(ok(request, await one(await addOffline(app, db(), gym, request.body, byOf(request)))));
     },
   );
 

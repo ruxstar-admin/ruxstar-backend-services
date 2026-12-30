@@ -179,6 +179,31 @@ describe("gyms", () => {
     return res.json().data.membership as { id: string; orderNo: number; endDate: string };
   }
 
+  it("adds a member who paid at the gym: a pass and check-ins, no money or review, and theirs once they have an account", async () => {
+    const owner = await vendor();
+    const { gymId } = await setup(owner);
+    const plan = PLANS.find((p) => p.kind !== "trial" && p.kind !== "day_pass")!.kind;
+    const phone = "9000000123";
+    const addMember = (extra: object = {}, token = owner.token) =>
+      call("POST", `/gym/desk/gyms/${gymId}/members`, token, { name: "Ravi Teja", phone, plan, startDate: day(-3), paid: 150_000, method: "cash", ...extra });
+    expect((await addMember({}, (await person()).token)).statusCode).toBeGreaterThanOrEqual(403);
+    expect((await addMember({ startDate: day(-800) })).json().error.code).toBe("ORDER_INVALID");
+    const both = await Promise.all([addMember(), addMember()]);
+    expect(both.map((r) => r.statusCode).sort(), both.map((r) => r.body).join()).toEqual([201, 409]);
+    const m = both.find((r) => r.statusCode === 201)!.json().data;
+    expect(m).toMatchObject({ state: "active", offline: { paid: 150_000, method: "cash" }, price: { total: 0 }, vendorShare: 0, customer: { name: "Ravi Teja", phone: `+91${phone}` } });
+    expect((await call("POST", `/gym/desk/orders/${m.id}/checkin`, owner.token)).json().data.result).toBe("checked_in");
+    expect(await stack.db.ledgerEntries.countDocuments({})).toBe(0);
+    expect(await stack.db.invoices.countDocuments({})).toBe(0);
+
+    const member = await person();
+    await stack.db.users.updateOne({ _id: member.userId }, { $set: { phone: `+91${phone}` } });
+    const mine = (await call("GET", "/gym/orders", member.token)).json().data;
+    expect(mine).toMatchObject([{ id: m.id, offline: { method: "cash" }, canReview: false }]);
+    expect((await call("GET", `/gym/orders/${m.id}/pass`, member.token)).statusCode).toBe(200);
+    expect((await addMember()).json().error.code).toBe("CONFLICT");
+  });
+
   /** Moves a membership's days by `days` (negative: earlier), as if that much time had passed the other way. */
   async function move(id: string, days: number) {
     const _id = new ObjectId(id);

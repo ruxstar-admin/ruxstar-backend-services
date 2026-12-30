@@ -26,7 +26,21 @@ import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceHallBooking } from "../invoices/issue.js";
 import { notifyHalls } from "../notifications/notify.js";
 import { rupees } from "../pod/orders.js";
-import { hallLedger, hallsSettings, invoicedOf, nextHallOrderNo, refundPercent, refundRuleOf, REMIND_DAYS, termsOf, type HallsSettings } from "./rules.js";
+import {
+  chargesOf,
+  DEPOSIT_HOURS,
+  depositLedger,
+  hallLedger,
+  hallsSettings,
+  invoicedOf,
+  nextHallOrderNo,
+  refundPercent,
+  refundRuleOf,
+  REMIND_DAYS,
+  saleOf,
+  termsOf,
+  type HallsSettings,
+} from "./rules.js";
 import { bookingWhen, HALVES, priceOn, SESSION_NAMES, sessionOf, timesOf, whenText } from "./sessions.js";
 
 export interface By {
@@ -57,10 +71,11 @@ const peopleOf = (db: Database, b: Pick<HallBookingDoc, "businessId" | "vendorId
 
 export const paidPayments = (b: Pick<HallBookingDoc, "payments">) => b.payments.filter((p) => p.paidAt);
 export const balancePaid = (b: Pick<HallBookingDoc, "payments">) => b.payments.some((p) => p.kind === "balance" && p.paidAt);
-/** What is still to pay on a paid booking: the balance until it's in. */
-export const dueOf = (b: Pick<HallBookingDoc, "status" | "balance" | "payments">) => (b.status === "confirmed" && b.balance > 0 && !balancePaid(b) ? b.balance : 0);
+/** What is still to pay on a paid booking: the balance, and the deposit with it, until it's in. */
+export const dueOf = (b: Pick<HallBookingDoc, "status" | "balance" | "payments" | "deposit">) =>
+  b.status === "confirmed" && b.balance > 0 && !balancePaid(b) ? b.balance + (b.deposit?.state === "due" ? b.deposit.amount : 0) : 0;
 /** The balance wasn't paid in time: the venue may cancel it. */
-export const overdue = (b: Pick<HallBookingDoc, "status" | "balance" | "payments" | "balanceDueAt" | "endAt">, now = new Date()) =>
+export const overdue = (b: Pick<HallBookingDoc, "status" | "balance" | "payments" | "deposit" | "balanceDueAt" | "endAt">, now = new Date()) =>
   dueOf(b) > 0 && !!b.balanceDueAt && b.balanceDueAt <= now && b.endAt > now;
 
 /**
@@ -153,7 +168,10 @@ export function quote(venue: WithId<HallVenueDoc>, hall: WithId<HallDoc>, settin
   const servicesTotal = services.reduce((s, x) => s + x.price, 0);
   const hallPrice = priceOn(offered, body.date).price;
   const addOnsTotal = addOns.reduce((s, a) => s + a.price, 0);
-  return { offered, startAt, endAt, guests, pkg, addOns, hall: hallPrice, catering, addOnsTotal, services, servicesTotal, items: hallPrice + catering + addOnsTotal + servicesTotal };
+  const charges = chargesOf(venue);
+  const chargesTotal = charges.reduce((s, c) => s + c.price, 0);
+  const items = hallPrice + catering + addOnsTotal + servicesTotal + chargesTotal;
+  return { offered, startAt, endAt, guests, pkg, addOns, hall: hallPrice, catering, addOnsTotal, services, servicesTotal, charges, chargesTotal, items };
 }
 
 /** Held halves whose checkout is over: their bookings are checked with Cashfree and, unpaid, give them back. */
@@ -215,7 +233,10 @@ export async function placeBooking(
   const commission = Math.round((charged * settings.commissionBps) / 10_000);
   const vendorShare = q.items - (vendorFunded ? discount : 0) - commission;
   const terms = termsFor({ items: q.items, discount, platformFee, vendorShare, startAt: q.startAt }, termsOf(venue, settings), now);
-  if (terms.advance > MAX_ORDER_TOTAL || terms.balance > MAX_ORDER_TOTAL) throw invalid("body", "Payments over ₹5,00,000 can't be made online. Pick fewer plates or add-ons.");
+  // The deposit goes with the last payment: the balance, or everything at once.
+  const deposit = venue.deposit ?? 0;
+  const depositNow = terms.balance ? 0 : deposit;
+  if (terms.advance + depositNow > MAX_ORDER_TOTAL || terms.balance + deposit > MAX_ORDER_TOTAL) throw invalid("body", "Payments over ₹5,00,000 can't be made online. Pick fewer plates or add-ons.");
 
   const id = new ObjectId();
   const holdUntil = new Date(now.getTime() + settings.holdMinutes * 60_000);
@@ -240,8 +261,10 @@ export async function placeBooking(
     package: q.pkg,
     addOns: q.addOns,
     services: q.services,
+    ...(q.charges.length ? { charges: q.charges } : {}),
+    ...(deposit ? { deposit: { amount: deposit, state: "due" as const, gatewayOrderId: null, paidAt: null, returnAt: null, claim: null, kept: 0, note: null, settledAt: null } } : {}),
     note: body.note?.trim() || null,
-    price: { hall: q.hall, catering: q.catering, addOns: q.addOnsTotal, services: q.servicesTotal, items: q.items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
+    price: { hall: q.hall, catering: q.catering, addOns: q.addOnsTotal, services: q.servicesTotal, ...(q.chargesTotal ? { charges: q.chargesTotal } : {}), items: q.items, platformFee, total, commissionBps: settings.commissionBps, commission, discount, coupon },
     vendorShare,
     ruxstarShare: total - vendorShare,
     advance: terms.advance,
@@ -251,7 +274,7 @@ export async function placeBooking(
     status: "awaiting_payment",
     timeline: [{ status: "awaiting_payment", at: now, by: "customer" }],
     payments: [
-      { kind: terms.kind, gatewayOrderId: `rxh_${id.toHexString()}`, sessionId: "", amount: terms.advance, vendorPart: terms.vendorPart, paymentId: null, paidAt: null, createdAt: now },
+      { kind: terms.kind, gatewayOrderId: `rxh_${id.toHexString()}`, sessionId: "", amount: terms.advance + depositNow, vendorPart: terms.vendorPart, ...(depositNow ? { deposit: depositNow } : {}), paymentId: null, paidAt: null, createdAt: now },
     ],
     paid: 0,
     vendorPaid: 0,
@@ -306,7 +329,7 @@ const whatText = (b: Pick<HallBookingDoc, "hallName" | "venueName">) => `${b.hal
 
 async function tellBooked(app: FastifyInstance, db: Database, b: HallBookingDoc) {
   const when = bookingWhen(b);
-  const later = b.balance > 0 && b.balanceDueAt ? ` ${rupees(b.balance)} more is due online by ${dayOf(b.balanceDueAt)}.` : "";
+  const later = b.balance > 0 && b.balanceDueAt ? ` ${rupees(dueOf(b))} more is due online by ${dayOf(b.balanceDueAt)}.` : "";
   await notifyHalls(db, app.log, {
     actor: b.customerId,
     type: "hall.booked",
@@ -324,6 +347,26 @@ async function tellBooked(app: FastifyInstance, db: Database, b: HallBookingDoc)
   });
 }
 
+/** The deposit came in with a payment: held until two days after the event. */
+const depositHeld = (b: HallBookingDoc, payment: HallPaymentDoc, now: Date) =>
+  payment.deposit
+    ? {
+        "deposit.state": "held" as const,
+        "deposit.gatewayOrderId": payment.gatewayOrderId,
+        "deposit.paidAt": now,
+        "deposit.returnAt": new Date(b.endAt.getTime() + DEPOSIT_HOURS * 60 * 60_000),
+      }
+    : {};
+const depositRefund = (b: HallBookingDoc, amount: number, reason: string, by: HallActor, now: Date): HallBookingDoc["refunds"][number] => ({
+  refundId: `rfh_${b._id.toHexString()}_dep`,
+  gatewayOrderId: b.deposit!.gatewayOrderId!,
+  amount,
+  reason,
+  by,
+  status: "pending",
+  at: now,
+});
+
 /** The advance went through: the date is the customer's, and the money waits in pending until the event ends. Safe to repeat. */
 export async function confirmHall(app: FastifyInstance, db: Database, booking: HallBookingDoc, paymentId: string | null): Promise<HallBookingDoc> {
   const now = new Date();
@@ -336,8 +379,9 @@ export async function confirmHall(app: FastifyInstance, db: Database, booking: H
           status: "confirmed",
           "payments.0.paymentId": paymentId,
           "payments.0.paidAt": now,
-          paid: first.amount,
+          paid: saleOf(first),
           vendorPaid: first.vendorPart,
+          ...depositHeld(booking, first, now),
           holdUntil: null,
           releaseAt: booking.endAt,
           updatedAt: now,
@@ -349,6 +393,7 @@ export async function confirmHall(app: FastifyInstance, db: Database, booking: H
     if (!done) return null;
     await db.hallSlots.updateMany({ bookingId: booking._id, status: "held" }, { $set: { status: "booked", holdUntil: null } }, { session });
     for (const entry of hallLedger(done, now, { kind: "payment", payment: done.payments[0]! })) await db.ledgerEntries.insertOne(entry, { session });
+    if (first.deposit) for (const entry of depositLedger(done, now, first.deposit, "in")) await db.ledgerEntries.insertOne(entry, { session });
     await redeem(db, done, session);
     const issued = await invoiceHallBooking(db, done, done.payments[0]!, session);
     if (issued.length) done.invoices = [...(done.invoices ?? []), ...issued];
@@ -384,8 +429,9 @@ export async function payBalance(app: FastifyInstance, db: Database, booking: Ha
     kind: "balance",
     gatewayOrderId: `rxh_${booking._id.toHexString()}_b${n}`,
     sessionId: "",
-    amount: booking.balance,
+    amount: dueOf(booking),
     vendorPart: booking.vendorShare - booking.payments[0]!.vendorPart,
+    ...(booking.deposit?.state === "due" ? { deposit: booking.deposit.amount } : {}),
     paymentId: null,
     paidAt: null,
     createdAt: now,
@@ -411,14 +457,15 @@ export async function recordBalance(app: FastifyInstance, db: Database, booking:
     const done = await db.hallBookings.findOneAndUpdate(
       { _id: current._id, updatedAt: current.updatedAt },
       {
-        $set: { [`payments.${at}.paymentId`]: paymentId, [`payments.${at}.paidAt`]: now, updatedAt: now },
-        $inc: { paid: payment.amount, vendorPaid: payment.vendorPart },
+        $set: { [`payments.${at}.paymentId`]: paymentId, [`payments.${at}.paidAt`]: now, ...depositHeld(current, payment, now), updatedAt: now },
+        $inc: { paid: saleOf(payment), vendorPaid: payment.vendorPart },
         $push: { timeline: { status: "balance_paid" as const, at: now, by: "system" as const } },
       },
       { session, returnDocument: "after" },
     );
     if (!done) throw new AppError("CONFLICT");
     for (const entry of hallLedger(done, now, { kind: "payment", payment })) await db.ledgerEntries.insertOne(entry, { session });
+    if (payment.deposit) for (const entry of depositLedger(done, now, payment.deposit, "in")) await db.ledgerEntries.insertOne(entry, { session });
     const issued = await invoiceHallBooking(db, done, payment, session);
     if (issued.length) done.invoices = [...(done.invoices ?? []), ...issued];
     return { done, payment };
@@ -478,8 +525,9 @@ async function refundLatePayment(app: FastifyInstance, db: Database, booking: Ha
       { session, returnDocument: "after" },
     );
     if (!done) throw new AppError("CONFLICT");
-    const back = { kind: "refund" as const, refund: payment.amount, vendorBack: payment.vendorPart, txnId: `refund:${id}:late${at}` };
-    for (const entry of [...hallLedger(done, now, { kind: "payment", payment }), ...hallLedger(done, now, back)]) await db.ledgerEntries.insertOne(entry, { session });
+    const back = { kind: "refund" as const, refund: saleOf(payment), vendorBack: payment.vendorPart, txnId: `refund:${id}:late${at}` };
+    const deposit = payment.deposit ? [...depositLedger(done, now, payment.deposit, "in", `:late${at}`), ...depositLedger(done, now, payment.deposit, { kept: 0 }, `:late${at}`)] : [];
+    for (const entry of [...hallLedger(done, now, { kind: "payment", payment }), ...hallLedger(done, now, back), ...deposit]) await db.ledgerEntries.insertOne(entry, { session });
     return { done, amount: payment.amount };
   });
   if (!after) return (await db.hallBookings.findOne({ _id: booking._id })) ?? booking;
@@ -576,7 +624,7 @@ function refundEntries(b: HallBookingDoc, refund: number, reason: string, by: Ha
   let left = refund;
   const out: HallBookingDoc["refunds"] = [];
   for (const p of [...paidPayments(b)].reverse()) {
-    const amount = Math.min(left, p.amount);
+    const amount = Math.min(left, saleOf(p));
     if (amount <= 0) break;
     left -= amount;
     const refundId = `rfh_${b._id.toHexString()}${out.length ? `_${out.length + 1}` : ""}`;
@@ -600,7 +648,10 @@ async function cancelPaid(app: FastifyInstance, db: Database, booking: HallBooki
     const vendorBack = Math.round((current.vendorPaid * percent) / 100);
     const supply = Math.round((invoicedOf(current) * percent) / 100);
     const fee = Math.round((current.price.platformFee * percent) / 100);
+    // The deposit was never the venue's: all of it goes back, whoever cancels and whenever.
+    const deposit = current.deposit?.state === "held" ? current.deposit.amount : 0;
     const entries = refundEntries(current, refund, opts.reason, by.kind, now);
+    if (deposit) entries.push(depositRefund(current, deposit, "Your deposit, in full.", by.kind, now));
     const done = await db.hallBookings.findOneAndUpdate(
       { _id: current._id, updatedAt: current.updatedAt },
       {
@@ -610,6 +661,7 @@ async function cancelPaid(app: FastifyInstance, db: Database, booking: HallBooki
           reason: opts.reason,
           releaseAt: percent === 100 ? null : current.endAt,
           releasedAt: percent === 100 ? now : null,
+          ...(deposit ? { "deposit.state": "returned" as const, "deposit.returnAt": null, "deposit.settledAt": now } : {}),
           updatedAt: now,
         },
         $push: { timeline: { status: "cancelled" as const, at: now, by: by.kind }, ...(entries.length ? { refunds: { $each: entries } } : {}) },
@@ -623,6 +675,7 @@ async function cancelPaid(app: FastifyInstance, db: Database, booking: HallBooki
       const credited = await creditOrder(db, "hall_booking", done._id, { id: entries[0]!.refundId, reason: opts.reason, amount: supply, fee }, session);
       if (credited.length) done.invoices = [...(done.invoices ?? []), ...credited];
     }
+    if (deposit) for (const line of depositLedger(done, now, deposit, { kept: 0 })) await db.ledgerEntries.insertOne(line, { session });
     if (percent === 100) await giveBack(db, done, session);
     if (by.kind !== "system") {
       await writeAudit(
@@ -638,13 +691,15 @@ async function cancelPaid(app: FastifyInstance, db: Database, booking: HallBooki
         session,
       );
     }
-    return { done, refund };
+    return { done, refund, deposit };
   });
-  const after = result.refund > 0 ? await askHallRefund(app, db, result.done) : result.done;
+  const after = result.refund + result.deposit > 0 ? await askHallRefund(app, db, result.done) : result.done;
 
   if (!opts.quiet) {
     const when = bookingWhen(booking);
-    const back = result.refund > 0 ? ` Your ${rupees(result.refund)} is being refunded.` : " Nothing is refunded under the venue's refund rule.";
+    const back =
+      (result.refund > 0 ? ` Your ${rupees(result.refund)} is being refunded.` : " Nothing is refunded under the venue's refund rule.") +
+      (result.deposit ? ` Your ${rupees(result.deposit)} deposit comes back in full.` : "");
     if (by.kind === "customer") {
       await notifyHalls(db, app.log, {
         actor: booking.customerId,
@@ -738,6 +793,133 @@ export async function releaseHallShares(app: FastifyInstance, db: Database, filt
   return released;
 }
 
+// The deposit.
+
+/**
+ * Settles a deposit once: `kept` of it goes to the venue, the rest back to the customer. Only from the state it was read in, so a sweep
+ * and a decision, or two decisions, can't both move the money.
+ */
+async function settleDeposit(app: FastifyInstance, db: Database, booking: HallBookingDoc, kept: number, by: By, note: string | null): Promise<HallBookingDoc> {
+  const now = new Date();
+  const from = by.kind === "staff" ? ("claimed" as const) : ("held" as const);
+  const after = await db.transaction(async (session) => {
+    const current = await db.hallBookings.findOne({ _id: booking._id }, { session });
+    if (!current?.deposit || current.deposit.state !== from || current.status !== "confirmed") throw new AppError("ORDER_STATE", "This deposit is settled already.");
+    if (from === "held" && (!current.deposit.returnAt || current.deposit.returnAt > now)) throw new AppError("ORDER_STATE", "This deposit isn't due back yet.");
+    const { amount } = current.deposit;
+    const back = amount - kept;
+    const done = await db.hallBookings.findOneAndUpdate(
+      { _id: current._id, updatedAt: current.updatedAt, "deposit.state": from },
+      {
+        $set: { "deposit.state": "returned", "deposit.returnAt": null, "deposit.kept": kept, "deposit.note": note, "deposit.settledAt": now, updatedAt: now },
+        ...(back ? { $push: { refunds: depositRefund(current, back, kept ? "Your deposit, less the damage Ruxstar agreed." : "Your deposit, in full.", by.kind, now) } } : {}),
+      },
+      { session, returnDocument: "after" },
+    );
+    if (!done) throw new AppError("CONFLICT", "This booking just changed. Try again.");
+    for (const line of depositLedger(done, now, amount, { kept })) await db.ledgerEntries.insertOne(line, { session });
+    if (by.kind === "staff") {
+      await writeAudit(
+        db,
+        {
+          actor: by.actor,
+          scope: { module: "halls", businessId: current.businessId },
+          action: "hall_booking.deposit_decide",
+          target: { type: "hall_booking", id: current._id },
+          diff: { kept: { from: 0, to: kept }, note: { from: null, to: note } },
+          ip: by.ip ?? null,
+        },
+        session,
+      );
+    }
+    return done;
+  });
+  const back = after.deposit!.amount - kept;
+  await notifyHalls(db, app.log, {
+    actor: by.actor.id ?? after.vendorId,
+    type: "hall.updated",
+    title: `#${after.orderNo}: ${kept ? "deposit settled" : "deposit on its way back"}`,
+    body: kept
+      ? `Ruxstar checked the damage at ${after.venueName}. The venue keeps ${rupees(kept)}${back ? ` and ${rupees(back)} is being refunded` : ""}.${note ? ` ${note}` : ""}`
+      : `Your ${rupees(back)} deposit for ${after.hallName} is being refunded.${note ? ` ${note}` : ""}`,
+    to: [{ userId: after.customerId, link: bookingLink(after) }],
+  });
+  if (by.kind === "staff") {
+    await notifyHalls(db, app.log, {
+      actor: by.actor.id ?? after.customerId,
+      type: "hall.updated",
+      title: `#${after.orderNo}: deposit decided`,
+      body: `${kept ? `You keep ${rupees(kept)} for the damage. It's in your available balance.` : "The deposit goes back to the customer in full."}${note ? ` ${note}` : ""}`,
+      to: await peopleOf(db, after),
+    });
+  }
+  return back ? askHallRefund(app, db, after) : after;
+}
+
+/** Deposits whose two days are up with no damage reported go back in full. */
+export async function returnDeposits(app: FastifyInstance, db: Database, filter: { _id?: ObjectId } = {}, now = new Date()): Promise<number> {
+  let returned = 0;
+  for (const booking of await db.hallBookings.find({ ...filter, status: "confirmed", "deposit.returnAt": { $lte: now } }).limit(100).toArray()) {
+    try {
+      await settleDeposit(app, db, booking, 0, SYSTEM, null);
+      returned++;
+    } catch (err) {
+      app.log.warn({ err: (err as Error).message, booking: booking._id.toHexString() }, "Deposit not returned; the next sweep retries it");
+    }
+  }
+  return returned;
+}
+
+/** Whether the venue can still report damage: from the end of the event until the deposit goes back. */
+export const claimable = (b: Pick<HallBookingDoc, "status" | "endAt" | "deposit">, now = new Date()) =>
+  b.status === "confirmed" && b.deposit?.state === "held" && b.endAt <= now && !!b.deposit.returnAt && b.deposit.returnAt > now;
+
+/** The venue reports damage: the deposit waits for Ruxstar's decision. */
+export async function claimDeposit(app: FastifyInstance, db: Database, booking: HallBookingDoc, input: { amount: number; reason: string }, by: By): Promise<HallBookingDoc> {
+  const now = new Date();
+  if (!booking.deposit) throw new AppError("ORDER_STATE", "This booking has no deposit.");
+  if (!claimable(booking, now)) {
+    throw new AppError("ORDER_STATE", booking.endAt > now ? "Report damage once the event is over." : `Damage can be reported for ${DEPOSIT_HOURS} hours after the event, once.`);
+  }
+  checkKept(input.amount, booking.deposit.amount, "body/amount");
+  const claim = { amount: input.amount, reason: input.reason, actorId: by.actor.id, at: now };
+  const done = await db.hallBookings.findOneAndUpdate(
+    { _id: booking._id, status: "confirmed", "deposit.state": "held", "deposit.returnAt": { $gt: now } },
+    { $set: { "deposit.state": "claimed", "deposit.returnAt": null, "deposit.claim": claim, updatedAt: now } },
+    { returnDocument: "after" },
+  );
+  if (!done) throw new AppError("CONFLICT", "This booking just changed. Try again.");
+  await writeAudit(db, {
+    actor: by.actor,
+    scope: { module: "halls", businessId: done.businessId },
+    action: "hall_booking.deposit_claim",
+    target: { type: "hall_booking", id: done._id },
+    diff: { amount: { from: null, to: claim.amount }, reason: { from: null, to: claim.reason } },
+    ip: by.ip ?? null,
+  });
+  await notifyHalls(db, app.log, {
+    actor: by.actor.id ?? done.vendorId,
+    type: "hall.updated",
+    title: `#${done.orderNo}: the venue reported damage`,
+    body: `${done.venueName} asks to keep ${rupees(claim.amount)} of your ${rupees(done.deposit!.amount)} deposit: ${claim.reason} Ruxstar will check and decide. Contact support to give your side.`,
+    to: [{ userId: done.customerId, link: bookingLink(done) }],
+  });
+  return done;
+}
+
+/** Ruxstar's decision on reported damage: the venue keeps up to what it asked for, the rest goes back. */
+export async function decideDeposit(app: FastifyInstance, db: Database, booking: HallBookingDoc, input: { keep: number; note: string }, by: By & { kind: "staff" }): Promise<HallBookingDoc> {
+  if (booking.deposit?.state !== "claimed") throw new AppError("ORDER_STATE", "This deposit isn't waiting for a decision.");
+  if (input.keep > booking.deposit.claim!.amount) throw invalid("body/keep", `The venue asked for ${rupees(booking.deposit.claim!.amount)}. It can't keep more.`);
+  if (input.keep) checkKept(input.keep, booking.deposit.amount, "body/keep");
+  return settleDeposit(app, db, booking, input.keep, by, input.note);
+}
+
+function checkKept(kept: number, deposit: number, path: string) {
+  if (kept > deposit) throw invalid(path, `The deposit is ${rupees(deposit)}. Ask for that or less.`);
+  if (deposit - kept > 0 && deposit - kept < 100) throw invalid(path, "Leave at least ₹1 to refund, or keep the whole deposit.");
+}
+
 /** Reminds customers of a balance 3 days before it's due and on the day, each once. */
 export async function remindBalances(app: FastifyInstance, db: Database, now = new Date()): Promise<number> {
   const soon = new Date(now.getTime() + REMIND_DAYS * DAY_MS);
@@ -755,7 +937,7 @@ export async function remindBalances(app: FastifyInstance, db: Database, now = n
       actor: b.vendorId,
       type: "hall.updated",
       title: kind === "due" ? `Balance due: ${b.venueName}` : `Balance due soon: ${b.venueName}`,
-      body: `Pay the ${rupees(b.balance)} balance for ${b.hallName}, ${bookingWhen(b)} ${late ? "now" : `by ${dayOf(b.balanceDueAt)}`}. Unpaid, the venue may cancel the booking.`,
+      body: `Pay the ${rupees(dueOf(b))} balance${b.deposit?.state === "due" ? " and deposit" : ""} for ${b.hallName}, ${bookingWhen(b)} ${late ? "now" : `by ${dayOf(b.balanceDueAt)}`}. Unpaid, the venue may cancel the booking.`,
       to: [{ userId: b.customerId, link: bookingLink(b) }],
     });
   }
@@ -892,12 +1074,13 @@ export async function sweepHalls(app: FastifyInstance, db: Database) {
   }
   const reminders = await remindBalances(app, db, now);
   const releases = await releaseHallShares(app, db, {}, now);
+  const deposits = await returnDeposits(app, db, {}, now);
   let refunds = 0;
   for (const booking of await db.hallBookings.find(refundsToAsk("refunds")).limit(100).toArray()) {
     const after = await askHallRefund(app, db, booking);
     refunds += after.refunds.filter((r) => r.status === "done").length - booking.refunds.filter((r) => r.status === "done").length;
   }
-  return { hallHolds: holds, hallReminders: reminders, hallReleases: releases, hallRefunds: refunds };
+  return { hallHolds: holds, hallReminders: reminders, hallReleases: releases, hallDeposits: deposits, hallRefunds: refunds };
 }
 
 /** Reads catch a booking up themselves, so a missed sweep doesn't leave a hold or a share waiting. */
@@ -909,6 +1092,10 @@ export async function freshHalls(app: FastifyInstance, db: Database, bookings: H
     if (current.status === "awaiting_payment" && current.holdUntil && current.holdUntil <= now) current = await syncHallPayment(app, db, current).catch(() => current);
     if (current.releaseAt && current.releaseAt <= now) {
       await releaseHallShares(app, db, { _id: current._id }, now);
+      current = (await db.hallBookings.findOne({ _id: current._id })) ?? current;
+    }
+    if (current.status === "confirmed" && current.deposit?.returnAt && current.deposit.returnAt <= now) {
+      await returnDeposits(app, db, { _id: current._id }, now);
       current = (await db.hallBookings.findOne({ _id: current._id })) ?? current;
     }
     out.push(current);

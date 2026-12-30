@@ -113,6 +113,8 @@ const hallsManage: FastifyPluginAsyncTypebox = async (app) => {
       advancePercent,
       balanceDueDays,
       refunds: { fullDays: refunds.fullDays, halfDays: refunds.halfDays },
+      ...(body.charges ? { charges: { electricity: body.charges.electricity, cleaning: body.charges.cleaning } } : {}),
+      ...(body.deposit !== undefined ? { deposit: body.deposit } : {}),
     };
   }
   const venueFieldsOf = (doc: HallVenueDoc): VenueFields => ({
@@ -123,6 +125,8 @@ const hallsManage: FastifyPluginAsyncTypebox = async (app) => {
     advancePercent: doc.advancePercent,
     balanceDueDays: doc.balanceDueDays,
     refunds: doc.refunds,
+    ...(doc.charges ? { charges: doc.charges } : {}),
+    ...(doc.deposit !== undefined ? { deposit: doc.deposit } : {}),
   });
 
   function shapeHall(body: HallFields, before: HallDoc | null) {

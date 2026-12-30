@@ -18,6 +18,7 @@ import {
   BlockResult,
   CalendarQuery,
   DeclineVisitBody,
+  DepositClaimBody,
   DeskBookingList,
   DeskBookingOne,
   DeskBookingsQuery,
@@ -31,7 +32,7 @@ import {
   VisitOne,
   VisitsQuery,
 } from "./contracts.js";
-import { blockSession, cancelHall, cancellable, dueOf, freshHalls, overdue, permissionOf, unblockSession, type By } from "./orders.js";
+import { blockSession, cancelHall, cancellable, claimDeposit, dueOf, freshHalls, overdue, permissionOf, unblockSession, type By } from "./orders.js";
 import { daysOf, standing } from "./sessions.js";
 import { acceptVisit, declineVisit } from "./visits.js";
 import { bookableHall, deskBookingViews, hallView, visitView } from "./views.js";
@@ -291,6 +292,26 @@ const hallsDesk: FastifyPluginAsyncTypebox = async (app) => {
       if (booking.status !== "confirmed") throw new AppError("ORDER_STATE", booking.status === "cancelled" ? "This booking is cancelled already." : "This booking isn't paid yet.");
       if (!cancellable(booking, "vendor")) throw new AppError("ORDER_STATE", "This event is over, so it can't be cancelled.");
       return ok(request, await one(await cancelHall(app, db(), booking, byOf(request), { reason: request.body.reason.trim() })));
+    },
+  );
+
+  app.post(
+    "/orders/:id/deposit-claim",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags,
+        summary: "Report damage, to keep some or all of the deposit",
+        description: `Once, in the 48 hours after the event. The customer is told, and Ruxstar decides what you keep; the rest goes back. Team members need ${perm("cancel")}.`,
+        params: IdParams,
+        body: DepositClaimBody,
+        response: { 200: DeskBookingOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const booking = await bookingAccess(request, request.params.id, perm("cancel"));
+      return ok(request, await one(await claimDeposit(app, db(), booking, { amount: request.body.amount, reason: request.body.reason.trim() }, byOf(request))));
     },
   );
 
