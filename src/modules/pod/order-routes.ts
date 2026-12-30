@@ -61,6 +61,9 @@ import {
   syncPayment,
   withCourierFee,
   withRanges,
+  checkCovers,
+  countsOf,
+  type PrintCounts,
 } from "./orders.js";
 import { agreedCourier, courierChoices, couriersFor } from "./courier-choice.js";
 import { applyDue, dueApplied } from "./order-rules.js";
@@ -190,13 +193,21 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       if (!userId && (body.fileIds.length || body.couponCode || body.address)) throw new AppError("UNAUTHENTICATED");
       const shop = await orderableShop(db(), body.shopId, userId);
       const files = withRanges(body.product, userId ? await filesFor(db(), userId, body.fileIds) : [], body.pageRanges);
-      const pages = files.length ? files.reduce((sum, f) => sum + f.pages, 0) : (body.pages ?? 0);
+      checkCovers(files, body.options);
+      const counts: PrintCounts = files.length
+        ? countsOf(files, body.colour)
+        : {
+            pages: body.pages ?? 0,
+            colour: Math.min(body.pages ?? 0, body.colourCount ?? (body.colour === "color" ? (body.pages ?? 0) : 0)),
+            covers: body.cover ? [body.cover] : [],
+          };
+      const pages = counts.pages;
       // Only a per-km fee needs the customer on the map before they order.
       if (body.method === "pickup") collectAt(shop);
       else if (body.address) await reachable(db(), app.couriers, shop, body.address);
       const byDistance = body.method !== "pickup" && shopFeeOf(shop).perKm > 0;
       const drop = byDistance ? await dropPoint(app, body.address) : null;
-      const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
+      const priced = priceOf(shop, body, counts, await chargesOf(db()), drop);
       const ranked =
         body.courier === undefined
           ? null
@@ -207,7 +218,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const chosen = couriers && (couriers.find((c) => c.id === body.courier) ?? couriers[0]!);
       const ctx = userId && couponContext(shop, userId, priced.price.items);
       const [check, offers] = ctx ? await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]) : [null, []];
-      const { units, unitPrice, extrasPerUnit, extras, items, discount, coupon, platformFee, delivery, deliveryKm, total } = withCoupon(
+      const { units, unitPrice, extrasPerUnit, extras, parts, items, discount, coupon, platformFee, delivery, deliveryKm, total } = withCoupon(
         chosen ? withCourierFee(priced.price, chosen.charge) : priced.price,
         check?.coupon ?? null,
       );
@@ -216,6 +227,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         unitPrice,
         extrasPerUnit,
         ...(extras && { extras }),
+        ...(parts && { parts }),
         items,
         discount: discount ?? 0,
         coupon: appliedView(coupon),
@@ -277,9 +289,10 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         address = { ...rest, name: rest.name.trim(), line: rest.line.trim(), city: rest.city.trim(), ...(landmark ? { landmark } : {}) };
       }
       const files = withRanges(body.product, await filesFor(database, userId, body.fileIds), body.pageRanges);
+      checkCovers(files, body.options);
       const found = pickup ? (address.point ?? null) : await dropPoint(app, body.address);
       const drop = pickup || body.courier ? found : requireDrop(found);
-      const priced = priceOf(shop, body, files.reduce((sum, f) => sum + f.pages, 0), await chargesOf(database), drop);
+      const priced = priceOf(shop, body, countsOf(files, body.colour), await chargesOf(database), drop);
       const check = body.couponCode ? await checkCode(database, body.couponCode, couponContext(shop, userId, priced.price.items)) : null;
       if (check?.problem) throw new AppError("COUPON_INVALID", check.problem, [{ path: "body/couponCode", message: check.problem }]);
       const picked =
@@ -325,7 +338,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
           options: priced.options,
           colour: priced.colour,
           quantity: body.quantity,
-          files: files.map((f) => ({ id: f._id, key: f.key, name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
+          files: files.map((f) => ({ id: f._id, key: f.key, name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }), ...(f.colourPages !== undefined && { colourPages: f.colourPages }), ...(f.cover && { cover: f.cover }) })),
           price,
           ...(pickup && { method: "pickup" as const }),
           ...(picked && { pickedCourier: picked }),

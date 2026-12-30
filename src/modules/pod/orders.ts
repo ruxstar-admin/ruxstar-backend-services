@@ -37,7 +37,7 @@ import { visibleShops } from "./shops.js";
 const MAX_ORDER_TOTAL = 5_00_000_00;
 
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const invalid = (path: string, message: string) => new AppError("ORDER_INVALID", message, [{ path, message }]);
+export const invalid = (path: string, message: string) => new AppError("ORDER_INVALID", message, [{ path, message }]);
 
 // Files.
 
@@ -99,6 +99,14 @@ export function withRanges(product: PodProduct, files: PrintFileDoc[], ranges: {
   }
   return files.map((file) => {
     const range = chosen.get(file._id.toHexString());
+    if (file.design && productOf(product).pricing === "per_page") {
+      if (file.design.book || range) throw invalid("body/fileIds", `The design of ${file.name} changed. Open it and confirm it again.`);
+      // The file opens with only the chosen pages, so the colour pages are counted among those.
+      const kept = file.design.pageRange ? pagesIn(file.design.pageRange, file.pages) : null;
+      const inColour = file.design.colourPages ? pagesIn(file.design.colourPages, file.pages) : [];
+      const colourPages = rangeText(kept ? inColour.map((n) => kept.indexOf(n) + 1) : inColour);
+      return { ...file, colourPages, ...(kept && { pages: kept.length, pageRange: file.design.pageRange! }) };
+    }
     if (!range) return file;
     const path = `body/pageRanges/${range.i}/pages`;
     if (file.locked) throw invalid(path, `${file.name} is locked with a password, so pages can't be chosen. Upload an unlocked copy, or print every page.`);
@@ -110,6 +118,38 @@ export function withRanges(product: PodProduct, files: PrintFileDoc[], ranges: {
     }
     return pages.length === file.pages ? file : { ...file, pages: pages.length, pageRange: rangeText(pages) };
   });
+}
+
+/** What the files add up to: pages in each colour, and covers. A page with no choice of its own prints in the order's colour. */
+export interface PrintCounts {
+  pages: number;
+  colour: number;
+  covers: ("bw" | "color")[];
+}
+export function countsOf(files: (Pick<PrintFileDoc, "pages" | "colourPages" | "cover"> & { pageRange?: string })[], colour: "bw" | "color" | undefined): PrintCounts {
+  const counts: PrintCounts = { pages: 0, colour: 0, covers: [] };
+  for (const f of files) {
+    if (f.cover) {
+      counts.covers.push(f.cover.colour);
+      continue;
+    }
+    counts.pages += f.pages;
+    counts.colour += f.colourPages === undefined ? (colour === "color" ? f.pages : 0) : f.colourPages ? pagesIn(f.colourPages, 100_000).length : 0;
+  }
+  return counts;
+}
+
+/** A book's cover only fits the binding and sides it was designed for. */
+export function checkCovers(files: Pick<PrintFileDoc, "cover" | "madeFrom">[], options: Record<string, string>) {
+  for (const f of files) {
+    const set = f.madeFrom ? files.filter((o) => o.madeFrom?.equals(f.madeFrom!)) : [];
+    if (f.madeFrom && (set.length !== 2 || set.filter((o) => o.cover).length !== 1)) throw invalid("body/fileIds", "Order a book's cover and inside pages together. Open the design and confirm it again.");
+  }
+  for (const { cover } of files) {
+    if (cover && (cover.binding !== (options.binding ?? "None") || cover.doubleSided !== !!options.doubleSided)) {
+      throw invalid("body/options/binding", "The binding or sides changed after you designed the book. Open the design and confirm it again.");
+    }
+  }
 }
 
 /** A copy of the PDF with only these pages, in order. */
@@ -256,7 +296,7 @@ export function withCourierFee<P extends { items: number; platformFee: number }>
 export function priceOf(
   shop: BusinessDoc,
   choice: Choice,
-  pages: number,
+  printed: number | PrintCounts,
   charges: { commissionBps: number; platformFee: number },
   drop: { lat: number; lng: number } | null = null,
 ) {
@@ -287,13 +327,18 @@ export function priceOf(
     if (problem) throw invalid("body/customSize", problem);
   }
 
+  const counts: PrintCounts = typeof printed === "number" ? { pages: printed, colour: choice.colour === "color" ? printed : 0, covers: [] } : printed;
+  const pages = counts.pages;
   let rate = price.basePrice ?? 0;
   let colour: "bw" | "color" | null = null;
   if (perPage) {
     if (!choice.colour) throw invalid("body/colour", "Choose black and white or colour.");
-    colour = choice.colour;
-    rate = (colour === "bw" ? price.bw : price.color) ?? 0;
-    if (rate <= 0) throw invalid("body/colour", colour === "bw" ? "This shop prints in colour only." : "This shop prints in black and white only.");
+    colour = pages ? (counts.colour ? "color" : "bw") : choice.colour;
+    const used = new Set<"bw" | "color">([colour, ...(pages > counts.colour ? (["bw"] as const) : []), ...counts.covers]);
+    for (const c of used) {
+      if (((c === "bw" ? price.bw : price.color) ?? 0) <= 0) throw invalid("body/colour", c === "bw" ? "This shop prints in colour only." : "This shop prints in black and white only.");
+    }
+    rate = ((pages ? counts.colour >= pages : colour === "color") ? price.color : price.bw) ?? 0;
   }
 
   const units = perPage ? Math.max(pages, 1) * choice.quantity : choice.quantity;
@@ -301,10 +346,21 @@ export function priceOf(
   if (units < minimum) throw invalid("body/quantity", perPage ? `The smallest order is ${minimum} pages.` : `The smallest order is ${minimum}.`);
 
   const tier = [...price.tiers].sort((a, b) => b.from - a.from).find((t) => t.from <= units);
-  const unitPrice = tier && tier.unitPrice > 0 ? Math.min(rate, tier.unitPrice) : rate;
+  const tiered = (r: number) => (tier && tier.unitPrice > 0 ? Math.min(r, tier.unitPrice) : r);
+  const unitPrice = tiered(rate);
+  const mixed = perPage && counts.colour > 0 && counts.colour < pages;
+  const parts: NonNullable<PodOrderDoc["price"]["parts"]> = [];
+  if (perPage && (mixed || counts.covers.length)) {
+    if (mixed) {
+      parts.push({ what: "bw", units: (pages - counts.colour) * choice.quantity, unitPrice: tiered(price.bw ?? 0) });
+      parts.push({ what: "color", units: counts.colour * choice.quantity, unitPrice: tiered(price.color ?? 0) });
+    } else parts.push({ what: colour!, units, unitPrice });
+    // A cover is one more printed page a copy, without the per-page extras.
+    for (const c of counts.covers) parts.push({ what: "cover", units: choice.quantity, unitPrice: tiered((c === "bw" ? price.bw : price.color) ?? 0) });
+  }
   const extras = price.extras.filter((e) => e.price > 0 && options[e.option] === e.value).map((e) => ({ option: e.option as string, value: e.value, price: e.price }));
   const extrasPerUnit = extras.reduce((sum, e) => sum + e.price, 0);
-  const items = units * (unitPrice + extrasPerUnit);
+  const items = (parts.length ? parts.reduce((sum, p) => sum + p.units * p.unitPrice, 0) : units * unitPrice) + units * extrasPerUnit;
   if (items < pod.minOrder) throw invalid("body/quantity", `${shop.name}'s smallest order is ${rupees(pod.minOrder)}.`);
   const pickup = choice.method === "pickup";
   const deliveryKm = pickup ? null : roadKm(shop.location?.point, drop);
@@ -325,6 +381,7 @@ export function priceOf(
       unitPrice,
       extrasPerUnit,
       extras,
+      ...(parts.length && { parts }),
       items,
       platformFee: charges.platformFee,
       delivery,
@@ -840,6 +897,22 @@ export function previewLink(app: FastifyInstance, key: Uint8Array, request: { pr
   return { url: `${apiOrigin(app, request)}/print-previews/${fileId}?${query.toString()}`, expiresAt: new Date(exp * 1000).toISOString() };
 }
 
+const DESIGN_SECONDS = 3 * 60 * 60;
+const designSignature = (key: Uint8Array, fileId: string, exp: number) => createHmac("sha256", key).update(`design.${fileId}.${exp}`).digest("base64url");
+
+/** Lets the design page work on one unordered file without signing in, so the app can open it in a browser. */
+export function designToken(key: Uint8Array, fileId: string) {
+  const exp = Math.floor(Date.now() / 1000) + DESIGN_SECONDS;
+  return { exp, t: designSignature(key, fileId, exp) };
+}
+
+export function designTokenValid(key: Uint8Array, fileId: string, exp: number, token: string): boolean {
+  if (!Number.isInteger(exp) || exp * 1000 < Date.now()) return false;
+  const expected = Buffer.from(designSignature(key, fileId, exp));
+  const given = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 export function previewLinkValid(key: Uint8Array, fileId: string, pages: string, exp: number, token: string): boolean {
   if (!Number.isInteger(exp) || exp * 1000 < Date.now()) return false;
   const expected = Buffer.from(previewSignature(key, fileId, pages, exp));
@@ -933,7 +1006,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   options: doc.options,
   colour: doc.colour,
   quantity: doc.quantity,
-  files: doc.files.map((f) => ({ id: f.id.toHexString(), name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
+  files: doc.files.map((f) => ({ id: f.id.toHexString(), name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }), ...(f.colourPages !== undefined && { colourPages: f.colourPages }), ...(f.cover && { cover: f.cover }) })),
   method: doc.method ?? ("delivery" as const),
   address: { ...doc.address, point: doc.address.point ?? null },
   note: doc.note,
@@ -960,11 +1033,12 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   updatedAt: doc.updatedAt.toISOString(),
 });
 
-const customerPrice = ({ units, unitPrice, extrasPerUnit, extras, items, discount, coupon, platformFee, delivery, deliveryKm, total }: PodOrderDoc["price"]) => ({
+const customerPrice = ({ units, unitPrice, extrasPerUnit, extras, parts, items, discount, coupon, platformFee, delivery, deliveryKm, total }: PodOrderDoc["price"]) => ({
   units,
   unitPrice,
   extrasPerUnit,
   ...(extras && { extras }),
+  ...(parts && { parts }),
   items,
   discount: discount ?? 0,
   coupon: appliedView(coupon),

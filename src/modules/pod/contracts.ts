@@ -122,8 +122,73 @@ export const PrintFile = Strict({
   pages: Type.Integer({ description: "PDF pages to print; 1 for a photo" }),
   pageRange: Type.Optional(Type.String({ description: "On an order, when only some of the PDF's pages were chosen, like `1-3, 5`. The file then opens with just those pages" })),
   locked: Type.Optional(Type.Boolean({ description: "A password-protected PDF: pages can't be chosen, so all of them print" })),
+  colourPages: Type.Optional(Type.String({ description: "Pages of the file as it opens to print in colour, like `2-3, 5`; the rest are black and white. Empty for none. Left out: the order's colour" })),
+  cover: Type.Optional(
+    Strict(
+      {
+        colour: Type.Union([Type.Literal("bw"), Type.Literal("color")]),
+        binding: Type.String(),
+        doubleSided: Type.Boolean(),
+        first: Type.Union([Type.Literal("pdf"), Type.Literal("insert"), Type.Literal("replace")], { description: "Whether the first inside sheet is the PDF's own or the cover design" }),
+        spine: Nullable(Strict({ text: Type.String(), direction: Type.Union([Type.Literal("down"), Type.Literal("up")]), widthMm: Type.Number() })),
+      },
+      { description: "Set on a book's outer cover. Page 1 is the front, page 2 the spine when it has text" },
+    ),
+  ),
 });
 export const PrintFileOne = Envelope(PrintFile);
+
+const Colour = Type.Union([Type.Literal("bw"), Type.Literal("color")]);
+const BookText = Strict({
+  text: Type.String({ maxLength: 120 }),
+  align: Type.Union([Type.Literal("left"), Type.Literal("center"), Type.Literal("right")]),
+  top: Type.Number({ minimum: 0, maximum: 1, description: "From the top of the page, 0 to 1" }),
+  size: Type.Integer({ minimum: 8, maximum: 72, description: "Points" }),
+});
+export const BookBody = Strict({
+  cover: Strict({
+    source: Type.Union([Type.Literal("page"), Type.Literal("artwork"), Type.Literal("template")]),
+    page: Type.Optional(Type.Integer({ minimum: 1, description: "For `page`: which PDF page" })),
+    artworkId: Type.Optional(ObjectIdString),
+    colour: Colour,
+    college: Type.Optional(BookText),
+    title: Type.Optional(BookText),
+  }),
+  keepCoverPage: Type.Boolean({ description: "Keep the PDF page used as the cover inside the book too" }),
+  first: Strict({
+    use: Type.Union([Type.Literal("pdf"), Type.Literal("insert"), Type.Literal("replace")], {
+      description: "`pdf`: the PDF's own first page. `insert`: the cover design before it. `replace`: the cover design instead of it",
+    }),
+    colour: Colour,
+  }),
+  spine: Type.Optional(Strict({ text: Type.String({ minLength: 1, maxLength: 80 }), direction: Type.Union([Type.Literal("down"), Type.Literal("up")]) })),
+  binding: Type.String({ maxLength: 60 }),
+  doubleSided: Type.Boolean(),
+});
+export const DesignBody = Strict({
+  mode: Type.Union([Type.Literal("bw"), Type.Literal("color"), Type.Literal("smart")]),
+  pageRange: Type.Optional(Nullable(Type.String({ maxLength: 200 }))),
+  colourPages: Type.String({ maxLength: 20_000, description: "In the file's own page numbers; empty for none. Only read with `smart`" }),
+  book: Type.Optional(Nullable(BookBody)),
+});
+export const DesignParams = Strict({ fileId: ObjectIdString });
+export const DesignQuery = Strict({ exp: Type.Integer(), t: Type.String({ maxLength: 100 }) });
+export const DesignLinkOne = Envelope(Strict({ exp: Type.Integer(), t: Type.String(), url: Type.String({ description: "The design page, for a browser" }) }));
+const DesignView = Strict({
+  mode: DesignBody.properties.mode,
+  pageRange: Nullable(Type.String()),
+  colourPages: Type.String(),
+  book: Nullable(BookBody),
+  files: Type.Array(PrintFile, { description: "Order these: the file itself, or the book and cover made from it" }),
+});
+export const DesignOne = Envelope(
+  Strict({
+    file: PrintFile,
+    url: Type.String({ description: "Opens the customer's file; works for 10 minutes" }),
+    design: Nullable(DesignView),
+    links: Type.Array(Strict({ id: ObjectIdString, url: Type.String() }), { description: "Opens each of the design's files" }),
+  }),
+);
 export const PrintFileHeaders = Type.Object({
   "x-file-name": Type.Optional(Type.String({ maxLength: 300, description: "The file's name, URI-encoded" })),
 });
@@ -204,6 +269,8 @@ export const QuoteBody = Strict({
   ),
   fileIds: Type.Array(ObjectIdString, { maxItems: MAX_ORDER_FILES, uniqueItems: true, description: "Documents are priced by their pages; none counts as 1 page, or `pages`" }),
   pages: Type.Optional(Type.Integer({ minimum: 1, maximum: 5_000, description: "Documents: pages to estimate with before a file is added. Ignored once there are files" })),
+  colourCount: Type.Optional(Type.Integer({ minimum: 0, maximum: 5_000, description: "With `pages`: how many of them are in colour, the rest black and white" })),
+  cover: Type.Optional(Type.Union([Type.Literal("bw"), Type.Literal("color")], { description: "With `pages`: a book cover too, printed like this" })),
   address: Type.Optional(
     Strict(
       {
@@ -259,6 +326,11 @@ const Price = Strict({
   extras: Type.Optional(
     Type.Array(Strict({ option: Type.String(), value: Type.String(), price: Paise }), {
       description: "The chosen options that `extrasPerUnit` adds up, each priced per unit. Missing on older orders",
+    }),
+  ),
+  parts: Type.Optional(
+    Type.Array(Strict({ what: Type.Union([Type.Literal("bw"), Type.Literal("color"), Type.Literal("cover")]), units: Type.Integer(), unitPrice: Paise }), {
+      description: "Documents with both black and white and colour pages, or a book cover: each priced on its own, before the extras. Use it instead of `units` × `unitPrice`",
     }),
   ),
   items: Paise,

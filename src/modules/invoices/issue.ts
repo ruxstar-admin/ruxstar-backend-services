@@ -334,11 +334,24 @@ export async function invoicePodOrder(db: Database, order: PodOrderDoc, session:
           value: price.items - vendorDiscount,
           rateBps,
         };
+        const names = { bw: "black & white pages", color: "colour pages", cover: "cover" };
+        const parts = price.parts?.map((p) => ({ ...p, unitPrice: p.unitPrice + (p.what === "cover" ? 0 : price.extrasPerUnit) }));
+        const offs = parts && spread(parts.map((p) => p.units * p.unitPrice), vendorDiscount);
+        const products: DraftLine[] =
+          parts?.map((p, i) => ({
+            ...product,
+            description: `${product.description}: ${names[p.what]}`,
+            quantity: p.units,
+            unitPrice: p.unitPrice,
+            discount: offs![i]!,
+            value: p.units * p.unitPrice - offs![i]!,
+            rateBps: bpsAt(rate, p.unitPrice),
+          })) ?? [product];
         // Delivery is part of the same supply, so it takes the product's rate.
         const delivery = price.delivery ?? 0;
         return delivery > 0
-          ? [product, { ...product, description: "Delivery", quantity: 1, unitPrice: delivery, discount: 0, value: delivery }]
-          : [product];
+          ? [...products, { ...product, description: "Delivery", quantity: 1, unitPrice: delivery, discount: 0, value: delivery }]
+          : products;
       },
       platformFee: price.platformFee,
       ruxstarDiscount: price.coupon?.fundedBy === "ruxstar" ? discount : 0,

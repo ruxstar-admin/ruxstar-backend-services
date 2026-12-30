@@ -13,6 +13,7 @@ import { ratingOf } from "../reviews/reviews.js";
 import { payoutRules } from "../vendor/payouts.js";
 import { NearestOne, NearestQuery, ShopList, ShopOne, ShopParams, ShopsQuery, TermsOne } from "./contracts.js";
 import { ACCEPT_WINDOW_MS, chargesOf, FILES_KEPT_MS, HOLD_MS } from "./orders.js";
+import design from "./design-routes.js";
 import orders from "./order-routes.js";
 import problems from "./problem-routes.js";
 import reviews from "./review-routes.js";
@@ -31,6 +32,7 @@ const NEAR_DEGREES = 0.3;
 /** Print on demand for customers: shops to order from, and their own orders. Shops are businesses in the pod module. */
 const pod: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(orders);
+  await app.register(design);
   await app.register(problems);
   await app.register(reviews);
   const db = () => requireDatabase(app.db);

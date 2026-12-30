@@ -1653,6 +1653,48 @@ export interface GigsRules {
 }
 
 /** A file a customer uploaded to print. Unused ones are deleted a day later, on the uploader's next upload. */
+export interface BookText {
+  text: string;
+  align: "left" | "center" | "right";
+  /** From the top of the page, 0 to 1. */
+  top: number;
+  /** Points. */
+  size: number;
+}
+export interface BookDesign {
+  cover: {
+    source: "page" | "artwork" | "template";
+    page?: number;
+    artworkId?: string;
+    colour: "bw" | "color";
+    college?: BookText;
+    title?: BookText;
+  };
+  /** False takes the page used as the cover out of the book. */
+  keepCoverPage: boolean;
+  /** What the first inside sheet is: the PDF's own first page, or the cover design added before it or in its place. */
+  first: { use: "pdf" | "insert" | "replace"; colour: "bw" | "color" };
+  spine?: { text: string; direction: "down" | "up" };
+  binding: string;
+  doubleSided: boolean;
+}
+export interface PrintDesignDoc {
+  mode: "bw" | "color" | "smart";
+  pageRange: string | null;
+  /** In the customer's own page numbers. */
+  colourPages: string;
+  book: BookDesign | null;
+  made: ObjectId[];
+  at: Date;
+}
+export interface BookCoverDoc {
+  colour: "bw" | "color";
+  binding: string;
+  doubleSided: boolean;
+  first: BookDesign["first"]["use"];
+  spine: { text: string; direction: "down" | "up"; widthMm: number } | null;
+}
+
 export interface PrintFileDoc {
   _id: ObjectId;
   userId: ObjectId;
@@ -1665,6 +1707,14 @@ export interface PrintFileDoc {
   pages: number;
   /** A password-protected PDF: its pages can't be taken apart, so all of them print. */
   locked?: boolean;
+  /** The customer's page design (SCRUM-232). `made` are the print-ready files of a book, ordered instead of this one. */
+  design?: PrintDesignDoc;
+  /** Pages of this file to print in colour, the rest in black and white; "" for none. Missing: the order's colour. */
+  colourPages?: string;
+  /** Made by Ruxstar for a book: the outer cover, with its spine. */
+  cover?: BookCoverDoc;
+  /** Made by Ruxstar from the customer's file, whose pages are in the confirmed order. */
+  madeFrom?: ObjectId;
   orderId: ObjectId | null;
   createdAt: Date;
 }
@@ -1758,7 +1808,7 @@ export interface PodOrderDoc extends Stamped, OrderSending {
   colour: "bw" | "color" | null;
   /** Units, or copies of the files for documents. */
   quantity: number;
-  files: { id: ObjectId; key: string; name: string; contentType: PrintFileDoc["contentType"]; bytes: number; pages: number; pageRange?: string }[];
+  files: { id: ObjectId; key: string; name: string; contentType: PrintFileDoc["contentType"]; bytes: number; pages: number; pageRange?: string; colourPages?: string; cover?: BookCoverDoc }[];
   /** When the sweep deleted the files, once nobody could open them any more. */
   filesPurgedAt?: Date;
   /** Paise. `units` is pieces, or pages times copies for documents. */
@@ -1768,6 +1818,8 @@ export interface PodOrderDoc extends Stamped, OrderSending {
     extrasPerUnit: number;
     /** The chosen options `extrasPerUnit` adds up. Missing on orders before 29 Dec 2026. */
     extras?: { option: string; value: string; price: number }[];
+    /** Documents with both kinds of page, or a book cover: what `items` adds up, before the extras. */
+    parts?: { what: "bw" | "color" | "cover"; units: number; unitPrice: number }[];
     items: number;
     platformFee: number;
     /** Taken off `items` by the coupon. Missing on older orders: 0. */
