@@ -2164,6 +2164,15 @@ export interface EventGateSetup {
 }
 
 /** Someone asked to hear about new events in a city. One per person and city; deleting it stops the alerts. */
+/** Someone waiting for a place: in one full batch, or with no batch, for the course to open one. Removed as they are told, so they hear once. */
+export interface CoachingWaitDoc {
+  _id: ObjectId;
+  courseId: ObjectId;
+  batchId: ObjectId | null;
+  userId: ObjectId;
+  createdAt: Date;
+}
+
 export interface EventAlertDoc {
   _id: ObjectId;
   userId: ObjectId;
@@ -4469,6 +4478,9 @@ export class Database {
   }
   get eventStaff() {
     return this.db.collection<EventStaffDoc>("event_staff");
+  }
+  get coachingWaits() {
+    return this.db.collection<CoachingWaitDoc>("coaching_waits");
   }
   get eventAlerts() {
     return this.db.collection<EventAlertDoc>("event_alerts");

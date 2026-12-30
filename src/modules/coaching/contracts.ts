@@ -76,6 +76,9 @@ const cardFields = {
   venueName: Nullable(Type.String()),
   feeFrom: Nullable(Paise, { description: "The lowest fee of a batch open for enrolment" }),
   openBatches: Type.Integer({ description: "Batches taking enrolments now" }),
+  availability: Type.Optional(
+    Type.Union([Type.Literal("open"), Type.Literal("full"), Type.Literal("closed")], { description: "open: a batch has a place. full: batches to come, no places. closed: no batch to come" }),
+  ),
   nextStart: Nullable(DateTime, { description: "The soonest first class of an open batch" }),
   demo: Nullable(Strict({ fee: Paise, free: Type.Boolean() }), { description: "Null when the course has no demo class" }),
 };
@@ -128,7 +131,7 @@ export const CourseDetail = Strict({
   description: Nullable(Type.String()),
   venue: Nullable(Venue),
   certificatePercent: Type.Integer({ description: "Attend at least this share of classes for the certificate" }),
-  batches: Type.Array(BatchView, { description: "Open and running first, soonest first" }),
+  batches: Type.Array(BatchView, { description: "With places first, soonest first, then full, then running" }),
   demoClasses: Type.Array(DemoClass, { description: "The next classes with a demo place, up to 20" }),
   refundRule: Type.String({ description: "The refund rule in one sentence, for above the Pay button" }),
   platformFee: Paise,
@@ -141,6 +144,13 @@ export const CourseDetail = Strict({
   ),
   demoTaken: Type.Array(Student, { description: "Students who have had, or booked, this course's demo. Empty when signed out" }),
   rating: Type.Optional(Rating),
+  waiting: Type.Optional(
+    Strict({
+      canWait: Type.Boolean({ description: "Alerts and waitlists are on for this course" }),
+      course: Type.Boolean({ description: "You asked to hear when it takes students again" }),
+      batches: Type.Array(ObjectIdString, { description: "Full batches whose waitlist you're on" }),
+    }),
+  ),
 });
 export type CourseDetail = Static<typeof CourseDetail>;
 export const CourseOne = Envelope(CourseDetail);
@@ -158,6 +168,8 @@ export const EnrolBody = Strict({
   returnTo: ReturnTo,
 });
 export const DemoBody = Strict({ sessionId: ObjectIdString, student: StudentBody, returnTo: ReturnTo });
+export const WaitBody = Strict({ batchId: Nullable(ObjectIdString, { description: "A full batch, or null for the course to open any batch" }) });
+export const WaitOne = Envelope(Strict({ waiting: Type.Boolean() }));
 export const PayBody = Strict({ returnTo: ReturnTo });
 export const OffersQuery = Strict({ code: Type.Optional(Type.String({ minLength: 3, maxLength: 20, description: "Check this code too" })) });
 export const OffersOne = Envelope(

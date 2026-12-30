@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
-import { ObjectId, type Filter } from "mongodb";
+import { ObjectId, type Filter, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { publicCache, requireAuth, signedInIfPossible } from "../../platform/auth.js";
@@ -11,7 +11,7 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { isModuleLive } from "../../platform/module-switch.js";
-import { findPage } from "../../platform/pagination.js";
+import { DEFAULT_LIMIT, findPage } from "../../platform/pagination.js";
 import { checkCode, offersFor } from "../coupons/coupons.js";
 import { safeReturn } from "../pod/orders.js";
 import { escapeRegex } from "../pod/shops.js";
@@ -44,6 +44,8 @@ import {
   Timetable,
   TimetableQuery,
   UpdateChildBody,
+  WaitBody,
+  WaitOne,
   type CourseDetail,
 } from "./contracts.js";
 import desk from "./desk.js";
@@ -55,6 +57,7 @@ import {
   coachingReviewable,
   courseCard,
   courseCards,
+  hasSeats,
   isOpen,
   materialView,
   orderViews,
@@ -62,11 +65,13 @@ import {
   REFUND_RULE,
   sortBatches,
 } from "./views.js";
+import { tellWaiting } from "./waits.js";
 import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
 const MAX_CHILDREN = 10;
+const REST = "rest.";
 
 /** Runs the checks a missed sweep would leave undone on these orders' batches, and reads the orders again if anything moved. */
 export async function freshOrders(app: FastifyInstance, db: Database, orders: CoachingOrderDoc[]): Promise<CoachingOrderDoc[]> {
@@ -150,7 +155,7 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: signedInIfPossible,
       schema: {
         tags: ["coaching"],
-        summary: "Courses taking students, newest first",
+        summary: "Courses, the ones with a free place first, then newest first",
         description:
           "No sign-in needed. With `city`, courses taught there and online ones (unless `online` is false). Courses with no batch open show `openBatches` 0. " +
           "Empty while Ruxstar has coaching switched off.",
@@ -171,7 +176,26 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filters.push({ $or: [{ title: words }, { businessName: words }] });
       }
-      const { items, nextCursor } = await findPage(db().coachingCourses, { filter: { $and: filters }, sortField: "publishedAt", cursor, limit });
+      // Courses with a free place come first, then the rest; a cursor into the rest starts with "rest.".
+      const taking = await db().coachingBatches.distinct("courseId", { status: "live", firstAt: { $gt: new Date() }, seatsLeft: { $gt: 0 } });
+      const size = limit ?? DEFAULT_LIMIT;
+      const items: WithId<CoachingCourseDoc>[] = [];
+      let nextCursor: string | null = null;
+      if (!cursor?.startsWith(REST)) {
+        const first = await findPage(db().coachingCourses, { filter: { $and: [...filters, { _id: { $in: taking } }] }, sortField: "publishedAt", cursor, limit: size });
+        items.push(...first.items);
+        nextCursor = first.nextCursor;
+      }
+      if (!nextCursor && items.length < size) {
+        const rest = await findPage(db().coachingCourses, {
+          filter: { $and: [...filters, { _id: { $nin: taking } }] },
+          sortField: "publishedAt",
+          cursor: cursor?.startsWith(REST) ? cursor.slice(REST.length) || undefined : undefined,
+          limit: size - items.length,
+        });
+        items.push(...rest.items);
+        nextCursor = rest.nextCursor && `${REST}${rest.nextCursor}`;
+      } else if (!nextCursor) nextCursor = REST;
       const held = await heldBusinesses(items.map((c) => c.businessId));
       return page(request, await courseCards(db(), items.filter((c) => !held.has(c.businessId.toHexString()))), nextCursor);
     },
@@ -565,7 +589,8 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
         batches.filter((b) => b.status === "live" || (b.cancellation?.at.getTime() ?? 0) > recently),
         now,
       );
-      const [settings, live, orders, demoSessions] = await Promise.all([
+      const [waits, settings, live, orders, demoSessions] = await Promise.all([
+        userId ? db().coachingWaits.find({ courseId: course._id, userId }).toArray() : [],
         coachingSettings(db()),
         isModuleLive(db(), "coaching"),
         userId ? db().coachingOrders.find({ courseId: course._id, customerId: userId }).sort({ createdAt: -1 }).limit(50).toArray() : [],
@@ -625,6 +650,11 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
           .filter((o) => o.kind === "demo" && o.status !== "cancelled")
           .map((o) => ({ childId: o.student.childId?.toHexString() ?? null, name: o.student.name })),
         rating: ratingOf(business ?? {}),
+        waiting: {
+          canWait: live && !own && course.status === "live",
+          course: waits.some((w) => !w.batchId),
+          batches: waits.flatMap((w) => (w.batchId ? [w.batchId.toHexString()] : [])),
+        },
       };
       if (!course.photo) {
         const shop = await db().businesses.findOne({ _id: course.businessId }, { projection: { photos: { $slice: 1 } } });
@@ -632,6 +662,55 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
       }
       publicCache(request, reply);
       return ok(request, detail);
+    },
+  );
+
+  app.post(
+    "/:id/wait",
+    {
+      preHandler: requireAuth,
+      config: { rateLimit: { max: 60, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["coaching"],
+        summary: "Join a full batch's waitlist, or hear when the course opens a batch",
+        description: "You get one alert when a place opens. It isn't held for you. Asking again changes nothing.",
+        params: IdParams,
+        body: WaitBody,
+        response: { 200: WaitOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const course = await db().coachingCourses.findOne({ _id: new ObjectId(request.params.id) });
+      await takingStudents(course);
+      const userId = request.auth!.userId;
+      if (course!.vendorId.equals(userId)) throw new AppError("CONFLICT", "This is your course.");
+      const batches = await db().coachingBatches.find({ courseId: course!._id }).toArray();
+      const batchId = request.body.batchId ? new ObjectId(request.body.batchId) : null;
+      if (batchId) {
+        const batch = batches.find((b) => b._id.equals(batchId));
+        if (!batch) throw new AppError("NOT_FOUND", "This batch isn't on Ruxstar.");
+        if (!isOpen(batch)) throw new AppError("CONFLICT", "This batch isn't taking students any more.");
+        if (hasSeats(batch)) throw new AppError("CONFLICT", "This batch has a place now. You can enrol.");
+      } else if (batches.some((b) => hasSeats(b))) throw new AppError("CONFLICT", "A batch has a place now. You can enrol.");
+      const key = { courseId: course!._id, batchId, userId };
+      await db().coachingWaits.updateOne(key, { $setOnInsert: { createdAt: new Date() } }, { upsert: true });
+      // A place that opened between the check and the save is told straight away.
+      await tellWaiting(app, db(), course!._id);
+      return ok(request, { waiting: true });
+    },
+  );
+
+  app.post(
+    "/:id/wait/stop",
+    {
+      preHandler: requireAuth,
+      schema: { tags: ["coaching"], summary: "Leave a waitlist, or stop the course's alert", params: IdParams, body: WaitBody, response: { 200: WaitOne, ...Errors }, security },
+    },
+    async (request) => {
+      const { batchId } = request.body;
+      await db().coachingWaits.deleteOne({ courseId: new ObjectId(request.params.id), batchId: batchId ? new ObjectId(batchId) : null, userId: request.auth!.userId });
+      return ok(request, { waiting: false });
     },
   );
 

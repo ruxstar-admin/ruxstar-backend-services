@@ -38,17 +38,21 @@ export function batchStatus(batch: CoachingBatchDoc, now = new Date()): BatchVie
 
 export const isOpen = (batch: CoachingBatchDoc, now = new Date()) => batch.status === "live" && batch.firstAt > now;
 
+/** Someone can enrol in it now. */
+export const hasSeats = (batch: Pick<CoachingBatchDoc, "status" | "firstAt" | "seatsLeft">, now = new Date()) =>
+  batch.status === "live" && batch.firstAt > now && batch.seatsLeft > 0;
+
 /** Course cards, with the batches open for enrolment in one read. */
 export async function courseCards(db: Database, courses: WithId<CoachingCourseDoc>[]): Promise<CourseCard[]> {
   if (!courses.length) return [];
   const now = new Date();
   const open = await db.coachingBatches
-    .find({ courseId: { $in: courses.map((c) => c._id) }, status: "live", firstAt: { $gt: now } }, { projection: { courseId: 1, fee: 1, firstAt: 1 } })
+    .find({ courseId: { $in: courses.map((c) => c._id) }, status: "live", firstAt: { $gt: now } }, { projection: { courseId: 1, fee: 1, firstAt: 1, seatsLeft: 1 } })
     .toArray();
   return courses.map((c) => courseCard(c, open.filter((b) => b.courseId.equals(c._id))));
 }
 
-export function courseCard(course: WithId<CoachingCourseDoc>, open: Pick<CoachingBatchDoc, "fee" | "firstAt">[]): CourseCard {
+export function courseCard(course: WithId<CoachingCourseDoc>, open: Pick<CoachingBatchDoc, "fee" | "firstAt" | "seatsLeft">[]): CourseCard {
   return {
     id: course._id.toHexString(),
     title: course.title,
@@ -60,6 +64,7 @@ export function courseCard(course: WithId<CoachingCourseDoc>, open: Pick<Coachin
     venueName: course.venue?.name ?? null,
     feeFrom: open.length ? Math.min(...open.map((b) => b.fee)) : null,
     openBatches: open.length,
+    availability: open.some((b) => b.seatsLeft > 0) ? "open" : open.length ? "full" : "closed",
     nextStart: open.length ? new Date(Math.min(...open.map((b) => b.firstAt.getTime()))).toISOString() : null,
     demo: course.demo ? { fee: course.demo.fee, free: course.demo.fee === 0 } : null,
   };
@@ -100,10 +105,10 @@ export async function batchViews(db: Database, batches: WithId<CoachingBatchDoc>
   }));
 }
 
-/** Upcoming batches first, soonest first, then running ones, then the rest newest first. */
+/** Batches with a place first, soonest first, then full ones, then running ones, then the rest newest first. */
 export function sortBatches<T extends CoachingBatchDoc>(batches: T[], now = new Date()): T[] {
-  const rank = (b: T) => (isOpen(b, now) ? 0 : b.status === "live" && b.lastEndsAt > now ? 1 : 2);
-  return [...batches].sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? a.firstAt.getTime() - b.firstAt.getTime() : b.firstAt.getTime() - a.firstAt.getTime()));
+  const rank = (b: T) => (hasSeats(b, now) ? 0 : isOpen(b, now) ? 1 : b.status === "live" && b.lastEndsAt > now ? 2 : 3);
+  return [...batches].sort((a, b) => rank(a) - rank(b) || (rank(a) < 3 ? a.firstAt.getTime() - b.firstAt.getTime() : b.firstAt.getTime() - a.firstAt.getTime()));
 }
 
 type ClassView = CoachingOrder["classes"][number];

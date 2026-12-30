@@ -18,6 +18,7 @@ import { askPayment, catchLatePayment, LATE_REASON, revive } from "../payments/t
 import { checkCode, giveBack, redeem } from "../coupons/coupons.js";
 import { creditOrder, invoiceCoachingOrder } from "../invoices/issue.js";
 import { notifyCoaching } from "../notifications/notify.js";
+import { tellWaiting } from "./waits.js";
 import { rupees } from "../pod/orders.js";
 import {
   certificateCode,
@@ -268,6 +269,7 @@ export async function confirmOrder(app: FastifyInstance, db: Database, order: Co
     return done;
   });
   if (!after) return (await db.coachingOrders.findOne({ _id: order._id })) ?? order;
+  if (after.kind === "batch") await db.coachingWaits.deleteOne({ courseId: after.courseId, batchId: after.batchId, userId: after.customerId });
   await tellEnrolled(app, db, after);
   return after;
 }
@@ -346,6 +348,7 @@ export async function cancelOrder(
     throw new AppError("ORDER_STATE");
   }
   const result = refund ? await askCoachingRefund(app, db, after) : after;
+  if (order.kind === "batch") await tellWaiting(app, db, order.courseId);
 
   if (!opts.quiet) {
     const money = refund ? ` Your ${rupees(refund.amount)} is being refunded.` : "";
@@ -711,5 +714,7 @@ export async function sweepCoaching(app: FastifyInstance, db: Database) {
   for (const batch of await db.coachingBatches.find({ status: "live", certificatesAt: null, lastEndsAt: { $lte: now } }).limit(50).toArray()) {
     certificates += await issueCertificates(app, db, batch, now).catch(() => 0);
   }
-  return { coachingHolds: holds, coachingReleases: releases, coachingRefunds: refunds, coachingMinimums: minimums, coachingCertificates: certificates };
+  let alerts = 0;
+  for (const courseId of await db.coachingWaits.distinct("courseId")) alerts += await tellWaiting(app, db, courseId);
+  return { coachingAlerts: alerts, coachingHolds: holds, coachingReleases: releases, coachingRefunds: refunds, coachingMinimums: minimums, coachingCertificates: certificates };
 }

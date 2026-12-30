@@ -128929,6 +128929,29 @@
                             "type": "integer",
                             "description": "Batches taking enrolments now"
                           },
+                          "availability": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "open"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "full"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ],
+                            "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                          },
                           "nextStart": {
                             "anyOf": [
                               {
@@ -129906,6 +129929,29 @@
                           "type": "integer",
                           "description": "Batches taking enrolments now"
                         },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                        },
                         "nextStart": {
                           "anyOf": [
                             {
@@ -130655,6 +130701,29 @@
                         "openBatches": {
                           "type": "integer",
                           "description": "Batches taking enrolments now"
+                        },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                         },
                         "nextStart": {
                           "anyOf": [
@@ -131614,6 +131683,29 @@
                           "type": "integer",
                           "description": "Batches taking enrolments now"
                         },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                        },
                         "nextStart": {
                           "anyOf": [
                             {
@@ -132458,6 +132550,29 @@
                           "type": "integer",
                           "description": "Batches taking enrolments now"
                         },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                        },
                         "nextStart": {
                           "anyOf": [
                             {
@@ -133208,6 +133323,29 @@
                         "openBatches": {
                           "type": "integer",
                           "description": "Batches taking enrolments now"
+                        },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                         },
                         "nextStart": {
                           "anyOf": [
@@ -134106,6 +134244,29 @@
                           "type": "integer",
                           "description": "Batches taking enrolments now"
                         },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                        },
                         "nextStart": {
                           "anyOf": [
                             {
@@ -134993,6 +135154,29 @@
                           "type": "integer",
                           "description": "Batches taking enrolments now"
                         },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                        },
                         "nextStart": {
                           "anyOf": [
                             {
@@ -135741,6 +135925,29 @@
                         "openBatches": {
                           "type": "integer",
                           "description": "Batches taking enrolments now"
+                        },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                         },
                         "nextStart": {
                           "anyOf": [
@@ -136514,6 +136721,29 @@
                         "openBatches": {
                           "type": "integer",
                           "description": "Batches taking enrolments now"
+                        },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                         },
                         "nextStart": {
                           "anyOf": [
@@ -137615,6 +137845,10 @@
                             ],
                             "description": "The lowest base price of a bookable court"
                           },
+                          "priceMinutes": {
+                            "type": "integer",
+                            "description": "How long a slot at `priceFrom` is"
+                          },
                           "courts": {
                             "type": "integer",
                             "description": "Bookable courts"
@@ -138559,6 +138793,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -139295,6 +139533,10 @@
                             }
                           ],
                           "description": "The lowest base price of a bookable court"
+                        },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
                         },
                         "courts": {
                           "type": "integer",
@@ -140225,6 +140467,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -141056,6 +141302,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -141803,6 +142053,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -142540,6 +142794,10 @@
                             }
                           ],
                           "description": "The lowest base price of a bookable court"
+                        },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
                         },
                         "courts": {
                           "type": "integer",
@@ -143510,6 +143768,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -144473,6 +144735,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -145208,6 +145474,10 @@
                             }
                           ],
                           "description": "The lowest base price of a bookable court"
+                        },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
                         },
                         "courts": {
                           "type": "integer",
@@ -265652,7 +265922,7 @@
     },
     "/v1/coaching/": {
       "get": {
-        "summary": "Courses taking students, newest first",
+        "summary": "Courses, the ones with a free place first, then newest first",
         "tags": [
           "coaching"
         ],
@@ -265991,6 +266261,29 @@
                           "openBatches": {
                             "type": "integer",
                             "description": "Batches taking enrolments now"
+                          },
+                          "availability": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "open"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "full"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ],
+                            "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                           },
                           "nextStart": {
                             "anyOf": [
@@ -270424,6 +270717,29 @@
                           "type": "integer",
                           "description": "Batches taking enrolments now"
                         },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                        },
                         "nextStart": {
                           "anyOf": [
                             {
@@ -270710,7 +271026,7 @@
                             },
                             "additionalProperties": false
                           },
-                          "description": "Open and running first, soonest first"
+                          "description": "With places first, soonest first, then full, then running"
                         },
                         "demoClasses": {
                           "type": "array",
@@ -270952,6 +271268,275 @@
                           },
                           "additionalProperties": false,
                           "description": "Live reviews"
+                        },
+                        "waiting": {
+                          "type": "object",
+                          "required": [
+                            "canWait",
+                            "course",
+                            "batches"
+                          ],
+                          "properties": {
+                            "canWait": {
+                              "type": "boolean",
+                              "description": "Alerts and waitlists are on for this course"
+                            },
+                            "course": {
+                              "type": "boolean",
+                              "description": "You asked to hear when it takes students again"
+                            },
+                            "batches": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "description": "Full batches whose waitlist you're on"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/coaching/{id}/wait": {
+      "post": {
+        "summary": "Join a full batch's waitlist, or hear when the course opens a batch",
+        "tags": [
+          "coaching"
+        ],
+        "description": "You get one alert when a place opens. It isn't held for you. Asking again changes nothing.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "batchId"
+                ],
+                "properties": {
+                  "batchId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{24}$",
+                        "description": "MongoDB ObjectId as hex"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A full batch, or null for the course to open any batch"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "waiting"
+                      ],
+                      "properties": {
+                        "waiting": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/coaching/{id}/wait/stop": {
+      "post": {
+        "summary": "Leave a waitlist, or stop the course's alert",
+        "tags": [
+          "coaching"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "batchId"
+                ],
+                "properties": {
+                  "batchId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{24}$",
+                        "description": "MongoDB ObjectId as hex"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A full batch, or null for the course to open any batch"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "waiting"
+                      ],
+                      "properties": {
+                        "waiting": {
+                          "type": "boolean"
                         }
                       },
                       "additionalProperties": false
@@ -299605,6 +300190,10 @@
                           ],
                           "description": "The lowest base price of a bookable court"
                         },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
+                        },
                         "courts": {
                           "type": "integer",
                           "description": "Bookable courts"
@@ -305302,6 +305891,10 @@
                             ],
                             "description": "The lowest base price of a bookable court"
                           },
+                          "priceMinutes": {
+                            "type": "integer",
+                            "description": "How long a slot at `priceFrom` is"
+                          },
                           "courts": {
                             "type": "integer",
                             "description": "Bookable courts"
@@ -308609,6 +309202,11 @@
                     "minLength": 3,
                     "maxLength": 20
                   },
+                  "expectedTotal": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Paise the customer agreed to. A different price now is a CONFLICT, and nothing is booked"
+                  },
                   "returnTo": {
                     "type": "string",
                     "maxLength": 500,
@@ -309703,6 +310301,10 @@
                             }
                           ],
                           "description": "The lowest base price of a bookable court"
+                        },
+                        "priceMinutes": {
+                          "type": "integer",
+                          "description": "How long a slot at `priceFrom` is"
                         },
                         "courts": {
                           "type": "integer",
@@ -541412,6 +542014,29 @@
                             "type": "integer",
                             "description": "Batches taking enrolments now"
                           },
+                          "availability": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "open"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "full"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ],
+                            "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
+                          },
                           "nextStart": {
                             "anyOf": [
                               {
@@ -542173,6 +542798,29 @@
                         "openBatches": {
                           "type": "integer",
                           "description": "Batches taking enrolments now"
+                        },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                         },
                         "nextStart": {
                           "anyOf": [
@@ -542946,6 +543594,29 @@
                         "openBatches": {
                           "type": "integer",
                           "description": "Batches taking enrolments now"
+                        },
+                        "availability": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "full"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ],
+                          "description": "open: a batch has a place. full: batches to come, no places. closed: no batch to come"
                         },
                         "nextStart": {
                           "anyOf": [
@@ -543740,6 +544411,10 @@
                             ],
                             "description": "The lowest base price of a bookable court"
                           },
+                          "priceMinutes": {
+                            "type": "integer",
+                            "description": "How long a slot at `priceFrom` is"
+                          },
                           "courts": {
                             "type": "integer",
                             "description": "Bookable courts"
@@ -544104,6 +544779,10 @@
                                 }
                               ],
                               "description": "The lowest base price of a bookable court"
+                            },
+                            "priceMinutes": {
+                              "type": "integer",
+                              "description": "How long a slot at `priceFrom` is"
                             },
                             "courts": {
                               "type": "integer",
@@ -544894,6 +545573,10 @@
                                 }
                               ],
                               "description": "The lowest base price of a bookable court"
+                            },
+                            "priceMinutes": {
+                              "type": "integer",
+                              "description": "How long a slot at `priceFrom` is"
                             },
                             "courts": {
                               "type": "integer",

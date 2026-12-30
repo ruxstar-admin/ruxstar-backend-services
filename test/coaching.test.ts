@@ -28,6 +28,7 @@ describe("coaching", () => {
       stack.db.coachingBatches.deleteMany({}),
       stack.db.coachingSessions.deleteMany({}),
       stack.db.coachingOrders.deleteMany({}),
+      stack.db.coachingWaits.deleteMany({}),
       stack.db.coachingChildren.deleteMany({}),
       stack.db.coachingAttendance.deleteMany({}),
       stack.db.coachingMaterials.deleteMany({}),
@@ -177,6 +178,49 @@ describe("coaching", () => {
 
   const notesFor = (userId: ObjectId) => stack.db.notifications.find({ userId }).sort({ createdAt: 1, _id: 1 }).toArray();
   const invoicesOf = (orderId: string) => stack.db.invoices.find({ "source.id": new ObjectId(orderId) }).sort({ issuedAt: 1, _id: 1 }).toArray();
+
+  it("lists courses with places first, keeps one waitlist place each, and tells each waiting student once", async () => {
+    const owner = await coach();
+    const bizId = await business(owner);
+    const small = await course(owner, bizId, { batch: { fee: 0, capacity: 1 } });
+    const roomy = await course(owner, bizId, { course: { title: "Class 9 Maths" } });
+    const [first, second, third] = [await person(), await person(), await person()];
+    const batchId = small.batches[0]!.id;
+    const wait = (who: User, id: string, batch: string | null) => call("POST", `/coaching/${id}/wait`, who.token, { batchId: batch });
+    const alerts = async (who: User) => (await notesFor(who.userId)).filter((x) => /place opened|Now taking/.test(x.title));
+
+    // A place is free, so there's nothing to wait for.
+    expect((await wait(second, small.id, batchId)).statusCode).toBe(409);
+    const taken = await enrol(first, batchId);
+    expect(taken.statusCode).toBe(201);
+
+    // The older course has a place, so it comes before the newer full one, across pages too.
+    await stack.db.coachingCourses.updateOne({ _id: new ObjectId(roomy.id) }, { $set: { publishedAt: new Date(Date.now() - DAY) } });
+    const page1 = (await call("GET", "/coaching?limit=1", second.token)).json();
+    expect(page1.data).toMatchObject([{ id: roomy.id, availability: "open" }]);
+    const page2 = (await call("GET", `/coaching?limit=1&cursor=${encodeURIComponent(page1.meta.nextCursor)}`, second.token)).json();
+    expect(page2.data).toMatchObject([{ id: small.id, availability: "full" }]);
+    expect(page2.meta.nextCursor ?? null).toBeNull();
+
+    for (const who of [second, second, third]) expect((await wait(who, small.id, batchId)).json().data).toEqual({ waiting: true });
+    expect(await stack.db.coachingWaits.countDocuments({})).toBe(2);
+    expect((await call("GET", `/coaching/${small.id}`, second.token)).json().data).toMatchObject({ waiting: { canWait: true, course: false, batches: [batchId] } });
+    expect((await stack.db.coachingBatches.findOne({ _id: new ObjectId(batchId) }))!.seatsLeft).toBe(0);
+    await call("POST", `/coaching/${small.id}/wait/stop`, third.token, { batchId });
+
+    // The place comes back: one alert, however often the timers run.
+    expect((await call("POST", `/coaching/orders/${taken.json().data.order.id}/cancel`, first.token)).statusCode).toBe(200);
+    await Promise.all([sweep(), sweep()]);
+    expect(await alerts(second)).toHaveLength(1);
+    expect(await alerts(third)).toHaveLength(0);
+
+    // No batch to come: the course's own alert goes out when a new one is added.
+    await pastFirstClass(batchId, { started: true });
+    expect((await wait(third, small.id, null)).statusCode).toBe(200);
+    expect((await call("POST", `/vendor/courses/${small.id}/batches`, owner.token, batchBody({ name: "Evening batch" }))).statusCode).toBe(201);
+    await sweep();
+    expect(await alerts(third)).toMatchObject([{ title: "Now taking students: Class 10 Maths" }]);
+  });
 
   it("makes a course with a batch, says what publishing needs, and lists it for customers once live", async () => {
     const owner = await coach();

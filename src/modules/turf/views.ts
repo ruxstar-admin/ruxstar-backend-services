@@ -37,7 +37,7 @@ export const courtView = (court: WithId<TurfCourtDoc>, sports: Pick<TurfSportDoc
   status: court.status === "live" ? "live" : "paused",
 });
 
-export function groundCard(ground: WithId<TurfGroundDoc>, sports: Pick<TurfSportDoc, "_id" | "name">[], liveCourts: number): GroundCard {
+export function groundCard(ground: WithId<TurfGroundDoc>, sports: Pick<TurfSportDoc, "_id" | "name">[], liveCourts: number, priceMinutes?: number): GroundCard {
   return {
     id: ground._id.toHexString(),
     name: ground.name,
@@ -48,6 +48,7 @@ export function groundCard(ground: WithId<TurfGroundDoc>, sports: Pick<TurfSport
     sports: sportsOf(sports, ground.sports),
     amenities: ground.amenities,
     priceFrom: ground.priceFrom,
+    ...(priceMinutes ? { priceMinutes } : {}),
     courts: liveCourts,
   };
 }
@@ -57,9 +58,12 @@ export async function groundCards(db: Database, grounds: WithId<TurfGroundDoc>[]
   if (!grounds.length) return [];
   const [sports, counts] = await Promise.all([
     loadSports(db),
-    db.turfCourts.aggregate<{ _id: TurfGroundDoc["_id"]; n: number }>([{ $match: { groundId: { $in: grounds.map((g) => g._id) }, status: "live" } }, { $group: { _id: "$groundId", n: { $sum: 1 } } }]).toArray(),
+    db.turfCourts.aggregate<{ _id: TurfGroundDoc["_id"]; n: number; cheap: { slotMinutes: number } }>([{ $match: { groundId: { $in: grounds.map((g) => g._id) }, status: "live" } }, { $sort: { "prices.base": 1, slotMinutes: -1 } }, { $group: { _id: "$groundId", n: { $sum: 1 }, cheap: { $first: { slotMinutes: "$slotMinutes" } } } }]).toArray(),
   ]);
-  return grounds.map((g) => groundCard(g, sports, counts.find((c) => c._id.equals(g._id))?.n ?? 0));
+  return grounds.map((g) => {
+    const live = counts.find((c) => c._id.equals(g._id));
+    return groundCard(g, sports, live?.n ?? 0, live?.cheap.slotMinutes);
+  });
 }
 
 /** What a ground still needs before it can be published. */

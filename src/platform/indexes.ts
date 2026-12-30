@@ -278,6 +278,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.eventTickets.createIndex({ "shared.userId": 1, createdAt: -1 }, { partialFilterExpression: { "shared.userId": { $type: "objectId" } } }),
     db.eventStaff.createIndex({ eventId: 1, userId: 1 }, { unique: true, partialFilterExpression: { current: true } }),
     db.eventStaff.createIndex({ userId: 1, status: 1 }),
+    db.coachingWaits.createIndex({ courseId: 1, batchId: 1, userId: 1 }, { unique: true }),
     db.eventAlerts.createIndex({ userId: 1, city: 1 }, { unique: true }),
     db.eventAlerts.createIndex({ city: 1, _id: 1 }),
     db.events.createIndex({ "community.institutionId": 1, startsAt: 1 }, { partialFilterExpression: { "community.institutionId": { $type: "objectId" } } }),

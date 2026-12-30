@@ -115,6 +115,7 @@ const cardFields = {
   sports: Type.Array(Sport),
   amenities: Type.Array(Amenity),
   priceFrom: Nullable(Paise, { description: "The lowest base price of a bookable court" }),
+  priceMinutes: Type.Optional(Type.Integer({ description: "How long a slot at `priceFrom` is" })),
   courts: Type.Integer({ description: "Bookable courts" }),
 };
 export const GroundCard = Strict(cardFields);
@@ -183,6 +184,7 @@ export const BookBody = Strict({
   ),
   weeks: Type.Optional(Type.Integer({ minimum: 1, maximum: 52, default: 1, description: "Book the same slots this many weeks running, the first included; all paid now" })),
   coupon: Type.Optional(Type.String({ minLength: 3, maxLength: 20 })),
+  expectedTotal: Type.Optional(Type.Integer({ minimum: 0, description: "Paise the customer agreed to. A different price now is a CONFLICT, and nothing is booked" })),
   returnTo: ReturnTo,
 });
 export const OffersOne = Envelope(

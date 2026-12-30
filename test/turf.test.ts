@@ -325,6 +325,20 @@ describe("turf", () => {
     expect((await anon("/turf")).json().data).toEqual([]);
   });
 
+  it("books nothing when the price changed since the customer agreed to it", async () => {
+    const owner = await vendor();
+    const { courtId } = await setup(owner);
+    const customer = await person();
+    const body = { startAts: [at(2, "10:00")] };
+    const stale = await book(customer, courtId, { ...body, expectedTotal: 90_500 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error.message).toBe("The price changed from ₹905 to ₹1,005. Check it, then pay again.");
+    expect(await stack.db.turfBookings.countDocuments({})).toBe(0);
+    expect(await slotState(courtId, day(2), "10:00")).toBe("free");
+    expect((await book(customer, courtId, { ...body, expectedTotal: 100_500 })).statusCode).toBe(201);
+    expect((await anon("/turf")).json().data[0]).toMatchObject({ priceFrom: 100_000, priceMinutes: 60 });
+  });
+
   it("books back-to-back slots with add-ons, holds them for checkout, issues GST documents and shows them on the board", async () => {
     const owner = await vendor();
     const { courtId, groundId, addOns } = await setup(owner, { gstin: true });

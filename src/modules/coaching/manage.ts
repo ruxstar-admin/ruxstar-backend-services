@@ -42,6 +42,7 @@ import {
 import { cancelBatch, orderLink } from "./orders.js";
 import { addDays, coachingSettings, dayOf, MAX_AHEAD_DAYS, planClasses, slotClash, vendorShare } from "./rules.js";
 import { missingOf, vendorCourseViews } from "./views.js";
+import { tellWaiting } from "./waits.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const invalid = (path: string, message: string) => new AppError("VALIDATION_FAILED", message, [{ path, message }]);
@@ -453,6 +454,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       };
       await db().coachingBatches.insertOne(batch);
       await db().coachingSessions.insertMany(sessionsOf(batch, classes!, now));
+      await tellWaiting(app, db(), course._id);
       await audit(request, course, "coaching_batch.create", { type: "coaching_batch", id: batch._id }, { name: { from: null, to: batch.name } });
       return reply.status(201).send(ok(request, await view(course)));
     },
@@ -491,6 +493,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
         await db().coachingSessions.deleteMany({ batchId: before._id });
         await db().coachingSessions.insertMany(sessionsOf(after, classes, now));
       }
+      await tellWaiting(app, db(), course._id);
       await audit(request, course, "coaching_batch.update", { type: "coaching_batch", id: before._id }, diff);
       if (after.name !== before.name) await db().coachingOrders.updateMany({ batchId: before._id, status: { $ne: "cancelled" } }, { $set: { batchName: after.name } });
       if (after.onlineLink && after.onlineLink !== before.onlineLink) {

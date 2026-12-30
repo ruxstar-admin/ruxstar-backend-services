@@ -143,7 +143,7 @@ export async function placeBooking(
     ground: WithId<TurfGroundDoc>;
     court: WithId<TurfCourtDoc>;
     customer: { id: ObjectId; phone: string; name: string | null };
-    body: { startAts: string[]; sport?: string | undefined; addOns?: { id: string; quantity: number }[] | undefined; weeks?: number | undefined; coupon?: string | undefined };
+    body: { startAts: string[]; sport?: string | undefined; addOns?: { id: string; quantity: number }[] | undefined; weeks?: number | undefined; coupon?: string | undefined; expectedTotal?: number | undefined };
   },
 ): Promise<TurfBookingDoc> {
   const { ground, court, customer, body } = input;
@@ -169,6 +169,9 @@ export async function placeBooking(
   const vendorFunded = coupon?.fundedBy === "vendor";
   const charged = vendorFunded ? items - discount : items;
   const total = items - discount + platformFee;
+  if (body.expectedTotal !== undefined && body.expectedTotal !== total) {
+    throw new AppError("CONFLICT", `The price changed from ${rupees(body.expectedTotal)} to ${rupees(total)}. Check it, then pay again.`);
+  }
   if (total > MAX_ORDER_TOTAL) throw invalid("body", "Payments over ₹5,00,000 can't be made online. Book fewer weeks or slots.");
   const commission = Math.round((charged * settings.commissionBps) / 10_000);
 
