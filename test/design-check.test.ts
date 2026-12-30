@@ -217,8 +217,9 @@ describe("design check before printing", () => {
 
     // The shop's own money pages agree.
     expect((await call("GET", "/vendor/earnings", owner.token)).json().data).toMatchObject({ orders: 1, earnings: 0, delivery: 0, refunds: held["vendor.pending"] });
-    const lines = (await call("GET", "/vendor/payments/statement", owner.token)).json().data as { kind: string; amount: number; refund: { reason: string } | null }[];
+    const lines = (await call("GET", "/vendor/payments/statement", owner.token)).json().data as { kind: string; amount: number; refund: { reason: string } | null; invoice: unknown }[];
     expect(lines.map((l) => l.kind)).toEqual(["refund", "paid"]);
+    expect(lines[0]!.invoice).toBeNull();
     expect(lines[0]!.refund!.reason).toContain("Ruxstar cancelled it and kept the payment");
   });
 

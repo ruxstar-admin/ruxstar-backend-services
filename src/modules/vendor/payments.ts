@@ -501,7 +501,7 @@ async function statementLines(database: Database, items: WithId<LedgerEntryDoc>[
             ? { id: entry.txnId, reason: "The customer never answered about the design, so Ruxstar cancelled it and kept the payment", by: "system" as const }
             : refundView(refund),
         payout: null,
-        invoice: invoiceOf(order.invoices, kind, refund?.refundId ?? null),
+        invoice: entry.kind === "forfeit" ? null : invoiceOf(order.invoices, kind, refund?.refundId ?? null),
       },
     ];
   });
