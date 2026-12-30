@@ -26,6 +26,7 @@ import {
   customerMessages,
   detailView,
   dueAt,
+  lateDelivery,
   nextTicketNo,
   reopenUntil,
   resolveContext,
@@ -82,7 +83,7 @@ const support: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["support"],
         summary: "Ask Ruxstar for help",
-        description: `Up to ${OPEN_TICKETS_MAX} tickets open at once. Add photos to the first message with POST /tickets/{id}/messages/{messageId}/photos.`,
+        description: `Up to ${OPEN_TICKETS_MAX} tickets open at once. A ticket about a delivery that is late starts as urgent. Add photos to the first message with POST /tickets/{id}/messages/{messageId}/photos.`,
         body: TicketCreate,
         response: { 200: TicketOne, ...Errors },
         security,
@@ -101,7 +102,7 @@ const support: FastifyPluginAsyncTypebox = async (app) => {
         throw new AppError("CONFLICT", `You have ${OPEN_TICKETS_MAX} open tickets. Reply on one of those, or wait for an answer.`);
       }
       const about = context ? await resolveContext(database, userId, context) : null;
-      const priority = startingPriority(category);
+      const priority = startingPriority(category, await lateDelivery(database, userId, category, about));
       const hours = await slaHours(database);
       const now = new Date();
       const ticket = await database.transaction(async (session) => {

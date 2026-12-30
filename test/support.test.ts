@@ -78,6 +78,39 @@ describe("support", () => {
     expect((await open(customer.token, { context: { type: "verification", id: "base" } })).statusCode).toBe(404);
   });
 
+  it("puts a late delivery first, and only while it's really late", async () => {
+    const customer = await person("Late Lata");
+    const orderId = new ObjectId();
+    const hour = 3_600_000;
+    await stack.db.shopOrders.insertOne({
+      _id: orderId,
+      orderNo: 9_800_001,
+      customerId: customer.userId,
+      businessId: new ObjectId(),
+      vendorId: new ObjectId(),
+      method: "delivery",
+      status: "out_for_delivery",
+      payment: { paidAt: new Date(Date.now() - 30 * hour), gatewayOrderId: `late-${orderId.toHexString()}` },
+      timeline: [{ status: "out_for_delivery", at: new Date(Date.now() - 2 * hour), by: "vendor" }],
+      refunds: [],
+      ...stamp(),
+    } as never);
+    const context = { type: "payment", id: orderId.toHexString() };
+    const priority = async (body: object) => {
+      const ticket = (await open(customer.token, { subject: "Where is it", context, ...body })).json().data;
+      expect(ticket.context.label).toBe("Payment for order #9800001");
+      return (await stack.db.supportTickets.findOne({ _id: new ObjectId(ticket.id) }))!;
+    };
+    expect((await priority({ category: "delivery" })).priority).toBe("normal");
+    await stack.db.shopOrders.updateOne({ _id: orderId }, { $set: { "timeline.0.at": new Date(Date.now() - 25 * hour) } });
+    const late = await priority({ category: "delivery" });
+    expect(late.priority).toBe("urgent");
+    expect(late.slaDueAt!.getTime() - late.createdAt.getTime()).toBeLessThanOrEqual(2 * hour + 1000);
+    expect((await priority({ category: "account" })).priority).toBe("normal");
+    await stack.db.shopOrders.updateOne({ _id: orderId }, { $set: { status: "delivered" } });
+    expect((await priority({ category: "delivery" })).priority).toBe("normal");
+  });
+
   it("lets only the rider open a ticket about a delivery", async () => {
     const rider = await person("Ravi Rider");
     const other = await person("Other Rider");

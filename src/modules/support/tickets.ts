@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { ObjectId } from "mongodb";
 import type { Database, SupportCategory, SupportMessageDoc, SupportPriority, SupportTicketDoc } from "../../platform/db.js";
 import { AppError } from "../../platform/errors.js";
-import { apiOrigin, signingKey } from "../pod/orders.js";
+import { apiOrigin, IN_HAND, readyDate, signingKey } from "../pod/orders.js";
 import { findPaid } from "../payments/registry.js";
 import { REOPEN_DAYS, type SlaHours, type SupportMessage, type Ticket, type TicketDetail } from "./contracts.js";
 
@@ -18,8 +18,33 @@ export const ticketNumber = (no: number) => `RX-${no}`;
 export const nextTicketNo = async (db: Database, session?: Parameters<Database["nextNumber"]>[1]) =>
   FIRST_NUMBER + (await db.nextNumber("support-ticket", session));
 
-/** Refunds and safety start ahead of the rest. */
-export const startingPriority = (category: SupportCategory): SupportPriority => (category === "refunds" || category === "safety" ? "high" : "normal");
+/** Late deliveries come first, then refunds and safety. */
+export const startingPriority = (category: SupportCategory, late = false): SupportPriority =>
+  late ? "urgent" : category === "refunds" || category === "safety" ? "high" : "normal";
+
+const DAY_MS = 24 * HOUR_MS;
+/** A shop order counts as late when it has been on the way this long. */
+const ON_THE_WAY_MS = DAY_MS;
+const COURIER_MS = 7 * DAY_MS;
+/** A grocery order for "as soon as possible" counts as late this long after it was paid. */
+const ASAP_MS = 4 * HOUR_MS;
+
+/** Whether a customer's ticket is about a delivery that should have reached them by now. */
+export async function lateDelivery(db: Database, userId: ObjectId, category: SupportCategory, context: SupportTicketDoc["context"], now = new Date()): Promise<boolean> {
+  if (!context || (category !== "orders" && category !== "delivery") || (context.type !== "order" && context.type !== "payment")) return false;
+  const mine = { _id: new ObjectId(context.id), customerId: userId };
+  const print = await db.podOrders.findOne(mine);
+  if (print) {
+    const ready = readyDate(print);
+    return IN_HAND.includes(print.status) && print.method !== "pickup" && !!ready && ready < now;
+  }
+  const shop = context.type === "payment" ? await db.shopOrders.findOne(mine) : null;
+  if (!shop || shop.method !== "delivery" || !["accepted", "packed", "out_for_delivery"].includes(shop.status)) return false;
+  if (shop.slot?.kind === "slot") return shop.slot.endAt < now;
+  if (shop.slot) return !!shop.payment.paidAt && shop.payment.paidAt.getTime() + ASAP_MS < now.getTime();
+  const left = shop.timeline.findLast((t) => t.status === "out_for_delivery")?.at;
+  return shop.status === "out_for_delivery" && !!left && left.getTime() + (shop.courier ? COURIER_MS : ON_THE_WAY_MS) < now.getTime();
+}
 
 export async function slaHours(db: Database): Promise<SlaHours & { updatedAt: Date | null }> {
   const doc = await db.platformSettings.findOne({ key: SLA_SETTING });
