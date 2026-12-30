@@ -510937,12 +510937,19 @@
                   "enum": [
                     "cancelled"
                   ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "removed"
+                  ]
                 }
               ]
             },
             "in": "query",
             "name": "status",
-            "required": false
+            "required": false,
+            "description": "`removed`: cancelled because Ruxstar took it down. `cancelled` has those too"
           },
           {
             "schema": {

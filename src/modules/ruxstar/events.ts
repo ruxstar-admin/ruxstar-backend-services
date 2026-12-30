@@ -18,7 +18,11 @@ import { cancelEvent } from "../events/orders.js";
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const Query = Strict({
   ...PageQuery,
-  status: Type.Optional(Type.Union([Type.Literal("draft"), Type.Literal("live"), Type.Literal("cancelled")])),
+  status: Type.Optional(
+    Type.Union([Type.Literal("draft"), Type.Literal("live"), Type.Literal("cancelled"), Type.Literal("removed")], {
+      description: "`removed`: cancelled because Ruxstar took it down. `cancelled` has those too",
+    }),
+  ),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the title or the organiser's name" })),
 });
 const Params = Strict({ id: ObjectIdString });
@@ -38,7 +42,10 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const { status, q, cursor, limit } = request.query;
       const filter: Filter<EventDoc> = {};
-      if (status) filter.status = status;
+      if (status === "removed") {
+        filter.status = "cancelled";
+        filter["cancellation.by"] = "staff";
+      } else if (status) filter.status = status;
       if (q?.trim()) {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ title: words }, { businessName: words }];

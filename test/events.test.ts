@@ -479,6 +479,11 @@ describe("events and tickets", () => {
     const manager = await staff(["businesses.view", "businesses.manage"]);
     const res = await call("POST", `/ruxstar/events/${ev.id}/take-down`, manager.token, { reason: "Fake listing reported by buyers." });
     expect(res.json().data).toMatchObject({ status: "cancelled", cancellation: { by: "staff" } });
+    const own = await event(owner, bizId);
+    expect((await call("POST", `/vendor/events/${own.id}/cancel`, owner.token, { reason: "The venue flooded." })).statusCode).toBe(200);
+    const listed = async (status: string) => ((await call("GET", `/ruxstar/events?status=${status}`, viewer.token)).json().data as { id: string }[]).map((e) => e.id).sort();
+    expect(await listed("removed")).toEqual([ev.id]);
+    expect(await listed("cancelled")).toEqual([ev.id, own.id].sort());
     expect((await call("GET", `/events/orders/${order.id}`, customer.token)).json().data).toMatchObject({ status: "cancelled", refund: { status: "done" } });
     const told = await stack.db.notifications.find({ userId: owner.userId }).toArray();
     expect(told.map((t) => t.title)).toContain("Ruxstar took down Sunburn Nights");
