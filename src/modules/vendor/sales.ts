@@ -1,10 +1,10 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ObjectId, type Filter } from "mongodb";
 import { Type } from "typebox";
-import { Errors, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
+import { Envelope, Errors, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { PodOrderDoc, PodOrderStatus, ShopOrderDoc, ShopOrderStatus } from "../../platform/db.js";
-import { page } from "../../platform/envelope.js";
+import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { DEFAULT_LIMIT, encodeCursor, findPage } from "../../platform/pagination.js";
 import { addDays, atTime } from "../coaching/rules.js";
@@ -35,6 +35,9 @@ export const STORE_VIEWS: Record<View, ShopOrderStatus[]> = {
 
 export const Day = Type.String({ format: "date", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", description: "YYYY-MM-DD, India time" });
 
+/** One of your businesses; left out for all of them. */
+export const BusinessQuery = Strict({ business: Type.Optional(ObjectIdString) });
+
 /** From the first day's start to the last day's end, in India. Both days count. */
 export function dayRange(from: string | undefined, to: string | undefined) {
   if (from && to && from > to) {
@@ -49,9 +52,38 @@ const Sale = Strict({
   store: Type.Union([DeskOrder, Type.Null()], { description: "Set on local shop and grocery orders" }),
 });
 
+const Counts = Envelope(Strict({ new: Type.Integer({ description: "Waiting for you to accept" }), active: Type.Integer({ description: "Accepted and not delivered yet" }) }));
+
 /** Every paid order to a vendor's print shops, local shops and grocery stores, in one list. */
 const sales: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
+
+  app.get(
+    "/orders/counts",
+    {
+      preHandler: requireVendor,
+      schema: {
+        tags: ["vendor"],
+        summary: "How many orders are new and in progress, counted as in GET /vendor/orders/all",
+        querystring: BusinessQuery,
+        response: { 200: Counts, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { business } = request.query;
+      const mine = { vendorId: request.auth!.userId, "payment.paidAt": { $type: "date" as const } };
+      const count = async (view: View) => {
+        const [print, store] = await Promise.all([
+          db().podOrders.countDocuments({ ...mine, status: { $in: PRINT_VIEWS[view] }, ...(business ? { shopId: new ObjectId(business) } : {}) }),
+          db().shopOrders.countDocuments({ ...mine, status: { $in: STORE_VIEWS[view] }, ...(business ? { businessId: new ObjectId(business) } : {}) }),
+        ]);
+        return print + store;
+      };
+      const [fresh, active] = await Promise.all([count("new"), count("active")]);
+      return ok(request, { new: fresh, active });
+    },
+  );
 
   app.get(
     "/orders/all",

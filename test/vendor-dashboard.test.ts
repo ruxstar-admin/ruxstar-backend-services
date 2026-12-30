@@ -155,5 +155,143 @@ describe("vendor dashboard", () => {
     expect((await get("/vendor/orders/all", other.token)).data).toEqual([]);
     expect((await get(`/vendor/orders/all?business=${shop}`, other.token)).data).toEqual([]);
     expect((await call("GET", "/vendor/orders/all", customer.token)).statusCode).toBe(403);
+
+    // The dashboard's counts are the same lists.
+    const counts = async (query = "") => (await get(`/vendor/orders/counts${query}`, owner.token)).data;
+    expect(await counts()).toEqual({ new: 2, active: 0 });
+    expect((await call("POST", `/vendor/orders/${third.id}/status`, owner.token, { status: "accepted" })).statusCode).toBe(200);
+    expect(await counts()).toEqual({ new: 1, active: 1 });
+    expect(await counts(`?business=${shop}`)).toEqual({ new: 0, active: 0 });
+    expect((await get("/vendor/orders/counts", other.token)).data).toEqual({ new: 0, active: 0 });
   }, 90_000);
+
+  it("queues what needs doing, overdue first, and drops it once done", async () => {
+    const owner = await person(true);
+    const customer = await person();
+    const prints = await business(owner, "pod", "Print Hub");
+    const shop = await business(owner, "shop", "Coal And Crave");
+    const order = await printOrder(customer, prints);
+    const sale = await shopOrder(customer, shop, await product(owner, shop));
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    const gigShop = new ObjectId();
+    const gig = { vendorId: owner.userId, businessId: gigShop, businessName: "Asha Designs", createdAt: new Date() };
+    await stack.db.gigOrders.insertMany([
+      { ...gig, _id: new ObjectId(), orderNo: 71, status: "in_progress", dueAt: at(-2), payment: { gatewayOrderId: "g71" } },
+      { ...gig, _id: new ObjectId(), orderNo: 72, status: "in_progress", dueAt: at(72), payment: { gatewayOrderId: "g72" } },
+    ] as never);
+    await stack.db.payouts.insertOne({ _id: new ObjectId(), vendorId: owner.userId, amount: 100, status: "failed", transferId: "t-failed", createdAt: new Date() } as never);
+
+    const queue = async (query = "") => (await get(`/vendor/todo${query}`, owner.token)).data as { total: number; items: { id: string; kind: string; title: string; business: string | null; overdue: boolean }[] };
+    const all = await queue();
+    expect(all.total).toBe(4);
+    expect(all.items[0]).toMatchObject({ kind: "deliver", title: "Order #71", business: "Asha Designs", overdue: true });
+    expect(all.items.slice(1, 3).map((i) => i.kind)).toEqual(["accept", "accept"]);
+    expect(all.items[3]).toMatchObject({ kind: "payout", overdue: false });
+    expect((await queue(`?business=${shop}`)).items.map((i) => i.id)).toEqual([sale.id]);
+
+    await call("POST", `/vendor/orders/${order.id}/status`, owner.token, { status: "accepted" });
+    expect((await queue()).items.map((i) => i.id)).not.toContain(order.id);
+    await stack.db.shopOrders.updateOne({ _id: new ObjectId(sale.id) }, { $set: { status: "packed", auto: { state: "stuck", tried: [], why: null, at: new Date() } } });
+    expect((await queue(`?business=${shop}`)).items).toMatchObject([{ id: sale.id, kind: "sending" }]);
+    await stack.db.payouts.insertOne({ _id: new ObjectId(), vendorId: owner.userId, amount: 100, status: "paid", transferId: "t-paid", createdAt: at(1) } as never);
+    expect((await queue()).items.map((i) => i.kind)).not.toContain("payout");
+    expect((await get("/vendor/todo", (await person(true)).token)).data).toEqual({ total: 0, items: [] });
+    await Promise.all([stack.db.gigOrders.deleteMany({}), stack.db.payouts.deleteMany({})]);
+  }, 90_000);
+
+  it("warns at each shop's own low-stock number and clears after a restock", async () => {
+    const owner = await person(true);
+    const shop = await business(owner, "shop", "Coal And Crave");
+    const p = await product(owner, shop);
+    const alerts = async () => (await get("/vendor/stock-alerts", owner.token)).data;
+    const setStock = (i: number, left: number) => stack.db.shopProducts.updateOne({ _id: new ObjectId(p.id) }, { $set: { [`variants.${i}.stock`]: left } });
+    expect(await alerts()).toEqual([]);
+
+    await setStock(0, 5);
+    await setStock(1, 0);
+    expect(await alerts()).toEqual([
+      {
+        business: { id: shop, name: "Coal And Crave" },
+        module: "shop",
+        lowStockAt: 5,
+        out: { count: 1, items: [{ product: "Cotton T-shirt", variant: "M", left: 0 }] },
+        low: { count: 1, items: [{ product: "Cotton T-shirt", variant: "S", left: 5 }] },
+      },
+    ]);
+    const listed = async (stock: string) => (await get(`/shop/desk/stores/${shop}/products?stock=${stock}`, owner.token)).data.length;
+    expect([await listed("low"), await listed("out")]).toEqual([1, 1]);
+    const saved = await call("PUT", `/vendor/businesses/${shop}/shop`, owner.token, { lowStockAt: 4 });
+    expect(saved.json().data.lowStockAt).toBe(4);
+    expect((await alerts())[0].low.count).toBe(0);
+    expect(await listed("low")).toBe(0);
+    // Saving anything else keeps the number.
+    expect((await call("PUT", `/vendor/businesses/${shop}/shop`, owner.token, { minOrder: 10_000 })).json().data.lowStockAt).toBe(4);
+    await setStock(1, 9);
+    expect(await alerts()).toEqual([]);
+    expect((await get(`/shop/${shop}`, owner.token)).data.setup).not.toHaveProperty("lowStockAt");
+  }, 90_000);
+
+  it("shows each kind of business its own numbers and what is coming up", async () => {
+    const owner = await person(true);
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    const shops = { events: new ObjectId(), stays: new ObjectId(), turf: new ObjectId() };
+    await stack.db.businesses.insertMany(
+      Object.entries(shops).map(([module, _id], i) => ({ _id, ownerId: owner.userId, module, name: `My ${module}`, status: "live", open: true, photos: [], createdAt: new Date(2026, 0, i + 1) })) as never,
+    );
+    const event = new ObjectId();
+    await stack.db.events.insertMany([
+      { _id: event, businessId: shops.events, vendorId: owner.userId, title: "Launch night", status: "live", startsAt: at(30), endsAt: at(33), tiers: [{ id: "a", name: "Entry", price: 0, capacity: 40, left: 28 }] },
+      { _id: new ObjectId(), businessId: shops.events, vendorId: owner.userId, title: "Called off", status: "cancelled", startsAt: at(31), endsAt: at(33), tiers: [] },
+    ] as never);
+    const room = new ObjectId();
+    const beds = [new ObjectId(), new ObjectId(), new ObjectId()];
+    await stack.db.staysRooms.insertOne({ _id: room, businessId: shops.stays, status: "live", name: "Room 1" } as never);
+    await stack.db.staysBeds.insertMany(beds.map((_id, i) => ({ _id, roomId: room, businessId: shops.stays, label: `B${i + 1}`, status: "open", seq: i + 1, order: i })) as never);
+    const stay = { vendorId: owner.userId, businessId: shops.stays, propertyName: "Sunrise PG", roomName: "Room 1", customerName: "Kiran Das", until: null };
+    const checkIn = new ObjectId();
+    await stack.db.staysReservations.insertMany([
+      { ...stay, _id: new ObjectId(), orderNo: 1, bedIds: [beds[0]], bedLabels: ["B1"], status: "moved_in", from: at(-240), payment: { gatewayOrderId: "s1" } },
+      { ...stay, _id: checkIn, orderNo: 2, bedIds: [beds[1]], bedLabels: ["B2"], status: "confirmed", from: at(72), payment: { gatewayOrderId: "s2" } },
+    ] as never);
+    const booking = new ObjectId();
+    const week = (n: number, hours: number, status: string) => ({ n, startAt: at(hours), endAt: at(hours + 1), status });
+    await stack.db.turfBookings.insertOne({
+      _id: booking, orderNo: 3, vendorId: owner.userId, businessId: shops.turf, courtName: "Court A", customerName: "Ravi", status: "confirmed",
+      firstAt: at(-160), lastEndsAt: at(177), occurrences: [week(1, -160, "booked"), week(2, 8, "cancelled"), week(3, 176, "booked")], payment: { gatewayOrderId: "t3" },
+    } as never);
+
+    expect((await get("/vendor/highlights", owner.token)).data).toEqual([
+      { module: "events", lines: [{ label: "Upcoming events", value: 1, of: null }, { label: "Tickets sold", value: 12, of: 40 }] },
+      { module: "stays", lines: [{ label: "Beds occupied", value: 1, of: 3 }, { label: "Beds available", value: 2, of: null }] },
+      { module: "turf", lines: [{ label: "Slots booked today", value: 0, of: null }, { label: "Slots booked in 7 days", value: 0, of: null }] },
+    ]);
+    const next = (await get("/vendor/upcoming", owner.token)).data as { module: string; id: string; title: string; detail: string; startsAt: string | null }[];
+    expect(next.map((i) => [i.module, i.id, i.title])).toEqual([
+      ["events", event.toHexString(), "Launch night"],
+      ["stays", checkIn.toHexString(), "Kiran Das checks in"],
+      ["turf", booking.toHexString(), "Court A"],
+    ]);
+    expect(next[0]!.detail).toBe("12 tickets sold");
+    expect(next[1]!.startsAt).toBeNull();
+    expect((await get(`/vendor/upcoming?business=${shops.turf.toHexString()}`, owner.token)).data).toHaveLength(1);
+    const other = await person(true);
+    expect((await get(`/vendor/upcoming?business=${shops.turf.toHexString()}`, other.token)).data).toEqual([]);
+    expect((await get("/vendor/highlights", other.token)).data).toEqual([]);
+    await Promise.all([stack.db.events.deleteMany({}), stack.db.staysRooms.deleteMany({}), stack.db.staysBeds.deleteMany({}), stack.db.staysReservations.deleteMany({}), stack.db.turfBookings.deleteMany({})]);
+  }, 90_000);
+
+  it("shows the latest business news once each, without personal ones or orders it already rings for", async () => {
+    const owner = await person(true);
+    const note = (type: string, screen: string, minutes: number) => ({
+      _id: new ObjectId(), userId: owner.userId, type, actorId: owner.userId, title: type, body: "", link: { screen, id: new ObjectId().toHexString() }, readAt: null, createdAt: new Date(Date.now() - minutes * 60_000),
+    });
+    await stack.db.notifications.insertMany([
+      note("order.placed", "shop_order", 1),
+      note("post.like", "post", 2),
+      note("order.updated", "order", 3),
+      note("turf.booked", "vendor_ground", 4),
+      note("shop.updated", "vendor_store_order", 5),
+    ] as never);
+    expect((await get("/vendor/alerts", owner.token)).data.map((n: { type: string }) => n.type)).toEqual(["turf.booked", "shop.updated"]);
+  }, 60_000);
 });

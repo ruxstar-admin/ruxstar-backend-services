@@ -99111,6 +99111,103 @@
         }
       }
     },
+    "/v1/vendor/orders/counts": {
+      "get": {
+        "summary": "How many orders are new and in progress, counted as in GET /vendor/orders/all",
+        "tags": [
+          "vendor"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "new",
+                        "active"
+                      ],
+                      "properties": {
+                        "new": {
+                          "type": "integer",
+                          "description": "Waiting for you to accept"
+                        },
+                        "active": {
+                          "type": "integer",
+                          "description": "Accepted and not delivered yet"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vendor/orders/all": {
       "get": {
         "summary": "Orders to all your print shops, local shops and grocery stores, newest first",
@@ -102582,6 +102679,1076 @@
                               "type": "null"
                             }
                           ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/todo": {
+      "get": {
+        "summary": "Orders to accept, work to deliver, returns and visits to answer, and what failed; overdue first, then the soonest",
+        "tags": [
+          "vendor"
+        ],
+        "description": "Up to 50. `total` counts them all.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "items"
+                      ],
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "kind",
+                              "module",
+                              "listingId",
+                              "business",
+                              "title",
+                              "next",
+                              "dueAt",
+                              "overdue"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "accept"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "deliver"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "return"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "sending"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "visit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "payout"
+                                    ]
+                                  }
+                                ],
+                                "description": "`visit`: open the venue in `listingId`. `payout`: open payments. The rest: open the order"
+                              },
+                              "module": {
+                                "anyOf": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pod"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "events"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "coaching"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stays"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "turf"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "shop"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "grocery"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gigs"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "salon"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "clinic"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "halls"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gym"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "listingId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "business": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "next": {
+                                "type": "string",
+                                "description": "What to do"
+                              },
+                              "dueAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "overdue": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/highlights": {
+      "get": {
+        "summary": "What matters now for each kind of business you have live: prints to make, tickets sold, beds, slots, batches and orders to pack",
+        "tags": [
+          "vendor"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "module",
+                          "lines"
+                        ],
+                        "properties": {
+                          "module": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pod"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "events"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "coaching"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gigs"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym"
+                                ]
+                              }
+                            ],
+                            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                          },
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "label",
+                                "value",
+                                "of"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "of": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Out of how many"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/upcoming": {
+      "get": {
+        "summary": "Events, slots, classes, appointments, hall bookings and check-ins from now to 14 days ahead, the soonest first",
+        "tags": [
+          "vendor"
+        ],
+        "description": "Up to 50. Days are India's. Cancelled ones are left out.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "module",
+                          "id",
+                          "listingId",
+                          "business",
+                          "title",
+                          "detail",
+                          "day",
+                          "startsAt",
+                          "endsAt"
+                        ],
+                        "properties": {
+                          "module": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pod"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "events"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "coaching"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gigs"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym"
+                                ]
+                              }
+                            ],
+                            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                          },
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "listingId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The event or course, for its list of people"
+                          },
+                          "business": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "day": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                            "description": "YYYY-MM-DD, India time"
+                          },
+                          "startsAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Null for a check-in, which is any time that day"
+                          },
+                          "endsAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/alerts": {
+      "get": {
+        "summary": "The latest news about your orders and bookings, newest first, one line each",
+        "tags": [
+          "vendor"
+        ],
+        "description": "Up to 5. The dashboard asks every few seconds while it is open. New orders waiting to be accepted are in GET /vendor/orders/waiting instead.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "type",
+                          "title",
+                          "body",
+                          "link",
+                          "read",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "link": {
+                            "type": "object",
+                            "required": [
+                              "screen",
+                              "id"
+                            ],
+                            "properties": {
+                              "screen": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "read": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vendor/stock-alerts": {
+      "get": {
+        "summary": "Shops with sizes or packs that are sold out or running low, by each shop's own low-stock number",
+        "tags": [
+          "vendor"
+        ],
+        "description": "Products on sale only. A shop with nothing to restock isn't listed.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "business",
+                          "module",
+                          "lowStockAt",
+                          "out",
+                          "low"
+                        ],
+                        "properties": {
+                          "business": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "module": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              }
+                            ]
+                          },
+                          "lowStockAt": {
+                            "type": "integer"
+                          },
+                          "out": {
+                            "type": "object",
+                            "required": [
+                              "count",
+                              "items"
+                            ],
+                            "properties": {
+                              "count": {
+                                "type": "integer"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "product",
+                                    "variant",
+                                    "left"
+                                  ],
+                                  "properties": {
+                                    "product": {
+                                      "type": "string"
+                                    },
+                                    "variant": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "left": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "The first 3, fewest left first"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "low": {
+                            "type": "object",
+                            "required": [
+                              "count",
+                              "items"
+                            ],
+                            "properties": {
+                              "count": {
+                                "type": "integer"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "product",
+                                    "variant",
+                                    "left"
+                                  ],
+                                  "properties": {
+                                    "product": {
+                                      "type": "string"
+                                    },
+                                    "variant": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "left": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "description": "The first 3, fewest left first"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
                         }
                       },
                       "additionalProperties": false
@@ -141992,6 +143159,7 @@
                         "returns",
                         "notes",
                         "ownDelivery",
+                        "lowStockAt",
                         "returnDays"
                       ],
                       "properties": {
@@ -142064,6 +143232,12 @@
                         "ownDelivery": {
                           "type": "boolean",
                           "description": "Its own people deliver, anywhere it says it does. Off is Automatic: a ready order goes to its own free delivery person, else to Ruxstar partners in their areas, else (not groceries) by a courier company; what a partner or courier costs comes out of the shop's share"
+                        },
+                        "lowStockAt": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000,
+                          "description": "You are warned when a size or pack has this many left or fewer; 5 until you set it"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -142193,6 +143367,12 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "lowStockAt": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "description": "You are warned when a size or pack has this many left or fewer; 5 until you set it"
                   }
                 },
                 "additionalProperties": false,
@@ -142246,6 +143426,7 @@
                         "returns",
                         "notes",
                         "ownDelivery",
+                        "lowStockAt",
                         "returnDays"
                       ],
                       "properties": {
@@ -142318,6 +143499,12 @@
                         "ownDelivery": {
                           "type": "boolean",
                           "description": "Its own people deliver, anywhere it says it does. Off is Automatic: a ready order goes to its own free delivery person, else to Ruxstar partners in their areas, else (not groceries) by a courier company; what a partner or courier costs comes out of the shop's share"
+                        },
+                        "lowStockAt": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000,
+                          "description": "You are warned when a size or pack has this many left or fewer; 5 until you set it"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -142431,6 +143618,28 @@
             "in": "query",
             "name": "q",
             "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "low"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "out"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "stock",
+            "required": false,
+            "description": "`low`: a size or pack at or under the shop's own low-stock number but not sold out. `out`: one that is sold out"
           },
           {
             "schema": {
@@ -145834,6 +147043,7 @@
                         "returns",
                         "notes",
                         "ownDelivery",
+                        "lowStockAt",
                         "returnDays",
                         "slots",
                         "cutoffMinutes",
@@ -145910,6 +147120,12 @@
                         "ownDelivery": {
                           "type": "boolean",
                           "description": "Its own people deliver, anywhere it says it does. Off is Automatic: a ready order goes to its own free delivery person, else to Ruxstar partners in their areas, else (not groceries) by a courier company; what a partner or courier costs comes out of the shop's share"
+                        },
+                        "lowStockAt": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000,
+                          "description": "You are warned when a size or pack has this many left or fewer; 5 until you set it"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -146111,6 +147327,12 @@
                       }
                     ]
                   },
+                  "lowStockAt": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "description": "You are warned when a size or pack has this many left or fewer; 5 until you set it"
+                  },
                   "slots": {
                     "type": "array",
                     "items": {
@@ -146237,6 +147459,7 @@
                         "returns",
                         "notes",
                         "ownDelivery",
+                        "lowStockAt",
                         "returnDays",
                         "slots",
                         "cutoffMinutes",
@@ -146313,6 +147536,12 @@
                         "ownDelivery": {
                           "type": "boolean",
                           "description": "Its own people deliver, anywhere it says it does. Off is Automatic: a ready order goes to its own free delivery person, else to Ruxstar partners in their areas, else (not groceries) by a courier company; what a partner or courier costs comes out of the shop's share"
+                        },
+                        "lowStockAt": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000,
+                          "description": "You are warned when a size or pack has this many left or fewer; 5 until you set it"
                         },
                         "returnDays": {
                           "type": "integer",
@@ -147160,6 +148389,28 @@
             "in": "query",
             "name": "q",
             "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "low"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "out"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "stock",
+            "required": false,
+            "description": "`low`: a size or pack at or under the shop's own low-stock number but not sold out. `out`: one that is sold out"
           },
           {
             "schema": {
@@ -296287,6 +297538,28 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "low"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "out"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "stock",
+            "required": false,
+            "description": "`low`: a size or pack at or under the shop's own low-stock number but not sold out. `out`: one that is sold out"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 0,
               "maximum": 100000
@@ -330396,6 +331669,28 @@
             "in": "query",
             "name": "q",
             "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "low"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "out"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "stock",
+            "required": false,
+            "description": "`low`: a size or pack at or under the shop's own low-stock number but not sold out. `out`: one that is sold out"
           },
           {
             "schema": {
