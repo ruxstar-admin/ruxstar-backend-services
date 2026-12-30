@@ -296,7 +296,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const order = await theirs(request.auth!.userId, request.params.id);
-      const gone = filesGone(order);
+      const gone = filesGone(order, "shop");
       if (gone) throw new AppError("NOT_FOUND", gone);
       if (!order.files.some((f) => f.id.toHexString() === request.params.fileId)) throw new AppError("NOT_FOUND", "File not found.");
       return ok(request, fileLink(app, signingKey(app), request, request.params.id, request.params.fileId));

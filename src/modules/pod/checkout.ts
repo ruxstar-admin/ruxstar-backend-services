@@ -126,7 +126,8 @@ const checkout: FastifyPluginAsyncTypebox = async (app) => {
         throw new AppError("UNAUTHENTICATED", "This link has expired. Open the order again.");
       }
       const order = await db().podOrders.findOne({ _id: new ObjectId(id) }, { projection: { files: 1, status: 1, deliveredAt: 1 } });
-      const gone = order && filesGone(order);
+      // Links last minutes, and the shop only gets one while it may open the file.
+      const gone = order && filesGone(order, "customer");
       if (gone) throw new AppError("NOT_FOUND", gone);
       const file = order?.files.find((f) => f.id.toHexString() === fileId);
       if (!file) throw new AppError("NOT_FOUND", "File not found.");

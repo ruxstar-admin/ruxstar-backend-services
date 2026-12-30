@@ -420,8 +420,8 @@ describe("print orders", () => {
     expect(stack.printFiles.expiring.size).toBe(1);
     const reprint = () => call("GET", `/vendor/orders/${order.id}/files/${file.id}`, owner.token);
     expect((await reprint()).statusCode).toBe(200);
-    await stack.db.podOrders.updateOne({ _id: new ObjectId(order.id) }, { $set: { deliveredAt: new Date(Date.now() - 31 * 24 * 60 * 60_000) } });
-    expect((await reprint()).json().error.message).toBe("Files are kept for 30 days after delivery, so this order's are gone.");
+    await stack.db.podOrders.updateOne({ _id: new ObjectId(order.id) }, { $set: { deliveredAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+    expect((await reprint()).json().error.message).toBe("Shops can open files for 24 hours after delivery, so this order's are closed.");
     const customerNews = await stack.db.notifications.find({ userId: customer.userId }).toArray();
     expect(customerNews.map((n) => n.title)).toContain(`Delivered: #${order.orderNo}`);
   });
@@ -849,7 +849,8 @@ describe("print orders", () => {
       platformFee: 500,
       acceptHours: 6,
       reportHours: 48,
-      filesDays: 30,
+      filesDays: 7,
+      shopFilesHours: 24,
       refundDays: 7,
       payoutFee: expect.any(Number),
       minPayout: expect.any(Number),
@@ -886,16 +887,25 @@ describe("print orders", () => {
     expect((await call("GET", `/vendor/orders/${order.id}/files/${fileId}`, otherShop.token)).statusCode).toBe(404);
     expect((await call("GET", `/pod/orders/${order.id}/files/${fileId}`, (await signIn(stack)).token)).statusCode).toBe(404);
 
-    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 29 * DAY) } });
+    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 23 * HOUR) } });
+    expect((await call("GET", `/vendor/orders/${order.id}/files/${fileId}`, owner.token)).statusCode).toBe(200);
+
+    // After a day the shop can't open it, and the customer still can.
+    const closed = "Shops can open files for 24 hours after delivery, so this order's are closed.";
+    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 6 * DAY) } });
     await swept();
     expect(saved()).toBe(true);
     expect((await open()).statusCode).toBe(200);
+    expect((await call("GET", `/pod/orders/${order.id}/files/${fileId}`, customer.token)).statusCode).toBe(200);
+    const late = await call("GET", `/vendor/orders/${order.id}/files/${fileId}`, owner.token);
+    expect(late.statusCode).toBe(404);
+    expect(late.json().error.message).toBe(closed);
 
-    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 31 * DAY), "problem.status": "open" } });
-    const gone = "Files are kept for 30 days after delivery, so this order's are gone.";
+    await stack.db.podOrders.updateOne({ _id }, { $set: { deliveredAt: new Date(Date.now() - 8 * DAY), "problem.status": "open" } });
+    const gone = "Files are kept for 7 days after delivery, so this order's are gone.";
     expect((await open()).json().error.message).toBe(gone);
-    for (const [path, token] of [["/pod/orders", customer.token], ["/vendor/orders", owner.token]] as const) {
-      expect((await call("GET", `${path}/${order.id}/files/${fileId}`, token)).json().error.message).toBe(gone);
+    for (const [path, token, message] of [["/pod/orders", customer.token, gone], ["/vendor/orders", owner.token, closed]] as const) {
+      expect((await call("GET", `${path}/${order.id}/files/${fileId}`, token)).json().error.message).toBe(message);
     }
     await swept();
     expect(saved()).toBe(true);

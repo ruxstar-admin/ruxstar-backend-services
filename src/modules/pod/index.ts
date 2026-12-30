@@ -12,7 +12,7 @@ import { roadKm, undeliverable } from "../delivery/rates.js";
 import { ratingOf } from "../reviews/reviews.js";
 import { payoutRules } from "../vendor/payouts.js";
 import { NearestOne, NearestQuery, ShopList, ShopOne, ShopParams, ShopsQuery, TermsOne } from "./contracts.js";
-import { ACCEPT_WINDOW_MS, chargesOf, FILES_KEPT_MS, HOLD_MS } from "./orders.js";
+import { ACCEPT_WINDOW_MS, chargesOf, FILES_KEPT_MS, HOLD_MS, SHOP_FILES_MS } from "./orders.js";
 import design from "./design-routes.js";
 import orders from "./order-routes.js";
 import problems from "./problem-routes.js";
@@ -173,6 +173,7 @@ const pod: FastifyPluginAsyncTypebox = async (app) => {
         acceptHours: ACCEPT_WINDOW_MS / HOUR_MS,
         reportHours: HOLD_MS / HOUR_MS,
         filesDays: FILES_KEPT_MS / DAY_MS,
+        shopFilesHours: SHOP_FILES_MS / HOUR_MS,
         refundDays: REFUND_DAYS,
         payoutFee: payouts.fee,
         minPayout: payouts.minimum,

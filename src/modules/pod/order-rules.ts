@@ -96,7 +96,7 @@ export async function moveReadyDate(
   return after;
 }
 
-/** The problem's photos go with the order's files, 30 days after it is settled. */
+/** The problem's photos go 30 days after it is settled. */
 const expirePhotos = (app: FastifyInstance, order: PodOrderDoc) => Promise.all((order.problem?.photos ?? []).map((p) => app.printFiles.expire(p.key)));
 
 /** Moves the share to available in one transaction; null when the order changed since it was read. */
@@ -424,7 +424,7 @@ const FILE_BATCH = 100;
 const CLOSED_FILES_MS = 2 * DAY_MS;
 
 /**
- * Deletes print files nobody can open any more: 30 days after delivery, 2 days after an order closed, and uploads not ordered
+ * Deletes print files nobody can open any more: 7 days after delivery, 2 days after an order closed, and uploads not ordered
  * within a day. An order with an open problem keeps its files until it is settled.
  */
 export async function sweepPrintFiles(app: FastifyInstance, db: Database, now = new Date()) {

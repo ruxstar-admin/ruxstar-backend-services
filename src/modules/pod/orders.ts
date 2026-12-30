@@ -408,8 +408,12 @@ export const ACCEPT_WINDOW_MS = 6 * HOUR_MS;
 export const HOLD_MS = 48 * HOUR_MS;
 /** An order not marked delivered this long after its ready date counts as delivered. */
 export const LATE_LIMIT_MS = 7 * DAY_MS;
-/** The print bucket deletes an order's files 30 days after it ends, so the shop can reprint until then. */
-export const FILES_KEPT_MS = 30 * DAY_MS;
+/** A customer can open their order's files this long after delivery; then they are deleted. */
+export const FILES_KEPT_MS = 7 * DAY_MS;
+/** The shop can open them, to reprint, for this long after delivery. */
+export const SHOP_FILES_MS = 24 * HOUR_MS;
+/** The print bucket deletes an order's design pictures 30 days after it ends. */
+const PICTURES_KEPT_MS = 30 * DAY_MS;
 /** Orders from before the ready-in days were kept. */
 const FALLBACK_TURNAROUND_DAYS = 3;
 
@@ -446,12 +450,13 @@ export const shopRefundable = (order: PodOrderDoc) => Math.max(0, shopShareLeft(
 export const unreleased = (order: PodOrderDoc) =>
   !order.releasedAt && (IN_HAND.includes(order.status) || (order.status === "delivered" && !!order.releaseAt));
 
-/** Why nobody can open the order's files any more, or null while the customer and the shop can. */
-export function filesGone(order: Pick<PodOrderDoc, "status" | "deliveredAt">, now = Date.now()): string | null {
+/** Why the customer or the shop can't open the order's files any more, or null while they can. */
+export function filesGone(order: Pick<PodOrderDoc, "status" | "deliveredAt">, who: "customer" | "shop", now = Date.now()): string | null {
   if (["rejected", "cancelled", "refunded"].includes(order.status)) return "This order was closed, so its files are gone.";
-  if (order.status === "delivered" && order.deliveredAt && now > order.deliveredAt.getTime() + FILES_KEPT_MS) {
-    return "Files are kept for 30 days after delivery, so this order's are gone.";
-  }
+  if (order.status !== "delivered" || !order.deliveredAt) return null;
+  const since = now - order.deliveredAt.getTime();
+  if (who === "shop" && since > SHOP_FILES_MS) return "Shops can open files for 24 hours after delivery, so this order's are closed.";
+  if (since > FILES_KEPT_MS) return "Files are kept for 7 days after delivery, so this order's are gone.";
   return null;
 }
 
@@ -1023,7 +1028,7 @@ export function designView(doc: Pick<PodOrderDoc, "_id" | "designCheck" | "updat
   if (!check) return null;
   const last = check.pictures.at(-1);
   const ended = ["delivered", "cancelled", "rejected", "refunded"].includes(doc.status) ? (doc.deliveredAt ?? doc.updatedAt) : null;
-  const kept = !ended || Date.now() < ended.getTime() + FILES_KEPT_MS;
+  const kept = !ended || Date.now() < ended.getTime() + PICTURES_KEPT_MS;
   const id = last?.id.toHexString();
   return {
     state: check.state,
