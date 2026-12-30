@@ -459,6 +459,17 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // The new index first: at no moment can two appointments take the same seat.
     db.apptSlots.createIndex({ staffId: 1, startAt: 1, seat: 1 }, { unique: true }).then(() => db.apptSlots.dropIndex("staffId_1_startAt_1").catch(() => undefined)),
     db.apptSlots.createIndex({ placeId: 1, startAt: 1 }),
+    // Same-day tokens: one queue per person and day, each number once, one open token per customer; forgotten after 90 days.
+    db.apptQueues.createIndex({ staffId: 1, day: 1 }, { unique: true }),
+    db.apptQueues.createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
+    db.apptTokens.createIndex({ staffId: 1, day: 1, number: 1 }, { unique: true }),
+    db.apptTokens.createIndex(
+      { staffId: 1, day: 1, customerId: 1 },
+      { unique: true, name: "one_open_token", partialFilterExpression: { open: true, customerId: { $type: "objectId" } } },
+    ),
+    db.apptTokens.createIndex({ placeId: 1, day: 1 }),
+    db.apptTokens.createIndex({ customerId: 1, day: 1 }),
+    db.apptTokens.createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
     db.apptSlots.createIndex({ bookingId: 1 }, { partialFilterExpression: { bookingId: { $type: "objectId" } } }),
     db.apptBookings.createIndex({ orderNo: 1 }, { unique: true }),
     db.apptBookings.createIndex({ "payment.gatewayOrderId": 1 }, { unique: true, partialFilterExpression: { "payment.gatewayOrderId": { $type: "string" } } }),

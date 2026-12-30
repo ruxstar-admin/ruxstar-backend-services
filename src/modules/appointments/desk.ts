@@ -27,6 +27,7 @@ import {
   UnblockBody,
 } from "./contracts.js";
 import { blockTime, cancelAppt, cancellable, freshAppts, markArrival, permissionOf, unblockTime, type By } from "./orders.js";
+import { queueDesk } from "./queue.js";
 import { WORDS } from "./rules.js";
 import { clockFor, momentOf, runsOf, standing, windowOf } from "./times.js";
 import { deskBookingViews } from "./views.js";
@@ -68,6 +69,7 @@ export function apptDesk(module: ApptModule): FastifyPluginAsyncTypebox {
       return booking;
     }
     const one = async (booking: ApptBookingDoc) => (await deskBookingViews(db(), [booking]))[0]!;
+    await app.register(queueDesk(module, access));
 
     app.get(
       "/places",

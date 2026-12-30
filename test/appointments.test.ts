@@ -62,6 +62,8 @@ describe("salons and clinics", () => {
       stack.db.apptStaff.deleteMany({}),
       stack.db.apptSlots.deleteMany({}),
       stack.db.apptBookings.deleteMany({}),
+      stack.db.apptQueues.deleteMany({}),
+      stack.db.apptTokens.deleteMany({}),
       stack.db.coupons.deleteMany({}),
       stack.db.couponRedemptions.deleteMany({}),
       stack.db.employments.deleteMany({}),
@@ -536,6 +538,68 @@ describe("salons and clinics", () => {
     expect(statement.map((l: { kind: string }) => l.kind)).toEqual(["available", "paid"]);
     expect(statement[0]).toMatchObject({ module: "salon", order: { orderNo: booking.orderNo, label: "Glow Unisex Salon: Haircut with Meena" } });
     expect((await sweep()).json().apptReleases).toBe(0);
+  });
+
+  it("runs a same-day token queue: one number each, walk-ins, urgent first, turn alerts, and names only at the desk", async () => {
+    const owner = await vendor();
+    const { bizId, placeId, staff } = await setup(owner, "clinic");
+    const staffId = staff[0]!.id;
+    const [a, b, c] = [await person({ name: "Anil Kumar" }), await person({ name: "Bina Shah" }), await person({ name: "Chitra Sen" })];
+    const take = (who: User) => call("POST", `/clinic/${placeId}/tokens`, who.token, { staffId });
+    const next = (current: string | null, who = owner) => call("POST", "/clinic/desk/queue/next", who.token, { staffId, current });
+    const act = (id: string, action: string) => call("POST", `/clinic/desk/tokens/${id}`, owner.token, { action });
+
+    expect((await take(a)).json().error.message).toBe("Tokens are given at the desk.");
+    const rules = await call("PUT", `/clinic/desk/places/${placeId}/queue`, owner.token, { online: true, perDay: 3, minutes: 10 });
+    expect(rules.statusCode, rules.body).toBe(200);
+    expect((await take(owner)).statusCode).toBe(403);
+
+    const results = await Promise.all([take(a), take(b), take(a)]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 200, 409]);
+    const mine = async (who: User) => (await call("GET", "/clinic/tokens", who.token)).json().data[0];
+    expect([(await mine(a)).number, (await mine(b)).number].sort()).toEqual([1, 2]);
+    const [first, second] = (await mine(a)).number === 1 ? [a, b] : [b, a];
+
+    const walkIn = await call("POST", "/clinic/desk/queue/walk-in", owner.token, { staffId, name: "Dev Walker", phone: "9876500001" });
+    expect(walkIn.json().data).toMatchObject({ number: 3, online: false, status: "waiting" });
+    expect((await take(c)).json().data).toMatchObject({ number: 4, ahead: 3, waitMinutes: 30 });
+    expect((await take(await person())).json().error.message).toContain("online tokens are finished");
+
+    const seen = await anon(`/clinic/${placeId}/queue`);
+    expect(seen.json().data.queues[0]).toMatchObject({ current: null, waiting: 4, waitMinutes: 40, canTake: false });
+    for (const secret of ["Anil", "Dev", "9876500001"]) expect(seen.body).not.toContain(secret);
+
+    // Two people press Next together: the queue moves once.
+    const pressed = await Promise.all([next(null), next(null)]);
+    expect(pressed.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(await mine(first)).toMatchObject({ status: "called", ahead: 0 });
+    expect(await mine(second)).toMatchObject({ status: "waiting", ahead: 1 });
+    expect((await notesFor(first.userId)).map((n) => n.title)).toContain("Token 1: it's your turn");
+    expect((await notesFor(second.userId)).filter((n) => n.title === "Token 2: your turn is near")).toHaveLength(1);
+    expect((await call("POST", `/clinic/tokens/${(await mine(first)).id}/cancel`, first.token)).statusCode).toBe(409);
+
+    // An urgent walk-in goes first; a skipped token comes back in its place.
+    await call("POST", "/clinic/desk/queue/walk-in", owner.token, { staffId, name: "Esha Urgent", urgent: true });
+    const skipped = (await mine(second)).id;
+    expect((await act(skipped, "skip")).statusCode).toBe(200);
+    const after = (await next((await mine(first)).id)).json().data.queues[0];
+    expect(after.current).toBe(5);
+    expect(after.tokens.map((t: { number: number }) => t.number)).toEqual([5, 3, 4, 2, 1]);
+    expect(await mine(first)).toBeUndefined();
+    const back = (await act(skipped, "recall")).json().data.queues[0];
+    expect(back.tokens.map((t: { number: number }) => t.number)).toEqual([5, 2, 3, 4, 1]);
+    expect((await act(skipped, "done")).statusCode).toBe(409);
+
+    const paused = await call("PUT", "/clinic/desk/queue/pause", owner.token, { staffId, paused: "Back at 5 pm" });
+    expect(paused.json().data.queues[0].paused).toBe("Back at 5 pm");
+    expect(await mine(c)).toMatchObject({ paused: "Back at 5 pm" });
+    expect((await call("POST", `/clinic/tokens/${(await mine(c)).id}/cancel`, c.token)).json().data.status).toBe("cancelled");
+
+    const viewer = await teamMember(owner, bizId, ["clinic.bookings"]);
+    expect((await call("GET", `/clinic/desk/places/${placeId}/queue`, viewer.token)).statusCode).toBe(200);
+    expect((await next(null, viewer)).statusCode).toBe(403);
+    expect((await call("GET", `/clinic/desk/places/${placeId}/queue`, c.token)).statusCode).toBe(404);
+    expect(await stack.db.ledgerEntries.countDocuments({})).toBe(0);
   });
 
   it("checks team permissions and verification at the desk", async () => {

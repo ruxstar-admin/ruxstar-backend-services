@@ -41,6 +41,7 @@ import {
   type PlaceDetail,
 } from "./contracts.js";
 import { apptDesk } from "./desk.js";
+import { queueRoutes } from "./queue.js";
 import { moveBooking, ableStaff, cancelAppt, freshAppts, pickServices, placeBooking, syncApptPayment } from "./orders.js";
 import { changeText, apptSettings, CATEGORIES, refundRuleOf, refundText, WORDS } from "./rules.js";
 import { clearAt, clockFor, minuteOf, seatsOf, standing, takenBySeat, startsIn, windowOf } from "./times.js";
@@ -102,6 +103,7 @@ export function apptRoutes(module: ApptModule): FastifyPluginAsyncTypebox {
       return place;
     }
     const one = async (booking: ApptBookingDoc) => (await bookingViews(db(), [booking]))[0]!;
+    await app.register(queueRoutes(module, bookable));
 
     app.get(
       "/rules",

@@ -2935,6 +2935,8 @@ export interface ApptPlaceDoc extends Stamped {
   changeHours?: 12 | 24 | null;
   /** This place's refund tiers, within Ruxstar's limits. Each appointment keeps the ones it was booked under. */
   refunds: { fullHours: number; halfHours: number };
+  /** Same-day tokens. Missing: none online; the desk can still add walk-ins. */
+  queue?: ApptQueueRules;
   /** Salons: who it serves. Null for clinics. */
   audience: "women" | "men" | "unisex" | null;
   /** Clinics: the registration number under the state's clinical establishments rules. Null for salons. */
@@ -2945,6 +2947,53 @@ export interface ApptPlaceDoc extends Stamped {
   status: "draft" | "live" | "removed";
   publishedAt: Date | null;
   removal: { actorId: ObjectId; reason: string; at: Date } | null;
+}
+
+export interface ApptQueueRules {
+  /** Customers can take a token themselves. */
+  online: boolean;
+  /** Online tokens a day for each person at the place. */
+  perDay: number;
+  /** Rough minutes for each customer, for the wait shown. */
+  minutes: number;
+}
+
+/** One person's queue on a day in India: the last token number given, online ones, and why it's on hold. */
+export interface ApptQueueDoc {
+  _id: ObjectId;
+  staffId: ObjectId;
+  placeId: ObjectId;
+  day: string;
+  issued: number;
+  online: number;
+  /** How many times Next was pressed. */
+  calls?: number;
+  paused: string | null;
+  createdAt: Date;
+}
+
+/** A place in someone's queue for a day. Free on Ruxstar: the customer pays at the place. Kept for 90 days. */
+export interface ApptTokenDoc extends Stamped {
+  _id: ObjectId;
+  module: ApptModule;
+  placeId: ObjectId;
+  staffId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  day: string;
+  number: number;
+  /** Null for a walk-in the desk added. */
+  customerId: ObjectId | null;
+  name: string;
+  phone: string | null;
+  /** Seen first: the place marked it urgent. */
+  urgent: boolean;
+  status: "waiting" | "called" | "done" | "skipped" | "cancelled";
+  /** Waiting, called or skipped: a customer has one of these at a time in a queue. */
+  open: boolean;
+  calledAt: Date | null;
+  /** Told that their turn is near. */
+  nearTold: boolean;
 }
 
 /** Something a place offers: a haircut, a facial, a consultation. */
@@ -4675,6 +4724,12 @@ export class Database {
   }
   get apptSlots() {
     return this.db.collection<ApptSlotDoc>("appt_slots");
+  }
+  get apptQueues() {
+    return this.db.collection<ApptQueueDoc>("appt_queues");
+  }
+  get apptTokens() {
+    return this.db.collection<ApptTokenDoc>("appt_tokens");
   }
   get apptBookings() {
     return this.db.collection<ApptBookingDoc>("appt_bookings");
