@@ -461,7 +461,7 @@ describe("events and tickets", () => {
     expect(after.balance).toMatchObject({ pending: 0, available: 90_000 });
     const statement = (await call("GET", "/vendor/payments/statement", owner.token)).json().data;
     expect(statement.map((l: { kind: string }) => l.kind)).toEqual(["available", "paid"]);
-    expect(statement[1]).toMatchObject({ module: "events", order: { label: "Sunburn Nights, 2 tickets", total: 100_500 } });
+    expect(statement[1]).toMatchObject({ module: "events", order: { listingId: ev.id, label: "Sunburn Nights, 2 tickets", total: 100_500 } });
   });
 
   it("lets Ruxstar take an event down, refunding everyone and telling the organiser", async () => {

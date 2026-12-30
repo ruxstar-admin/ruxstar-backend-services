@@ -373,14 +373,14 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
         database.eventOrders
           .find(
             { _id: { $in: ids("event_order") } },
-            { projection: { orderNo: 1, businessId: 1, businessName: 1, eventTitle: 1, lines: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 } },
+            { projection: { orderNo: 1, businessId: 1, businessName: 1, eventId: 1, eventTitle: 1, lines: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 } },
           )
           .toArray(),
         database.coachingOrders
           .find(
             { _id: { $in: ids("coaching_order") } },
             {
-              projection: { orderNo: 1, kind: 1, businessId: 1, businessName: 1, courseTitle: 1, batchName: 1, student: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 },
+              projection: { orderNo: 1, kind: 1, businessId: 1, businessName: 1, courseId: 1, courseTitle: 1, batchName: 1, student: 1, "price.total": 1, payment: 1, refund: 1, invoices: 1 },
             },
           )
           .toArray(),
@@ -467,6 +467,7 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
                 id: order._id.toHexString(),
                 orderNo: order.orderNo,
                 business: { id: order.businessId!.toHexString(), name: order.businessName },
+                listingId: order.eventId.toHexString(),
                 label: `${order.eventTitle}, ${count} ${count === 1 ? "ticket" : "tickets"}`,
                 customer: holders.find((h) => h.orderId.equals(order._id))?.holder.name ?? "",
                 total: order.price.total,
@@ -492,6 +493,7 @@ const payments: FastifyPluginAsyncTypebox = async (app) => {
                 id: order._id.toHexString(),
                 orderNo: order.orderNo,
                 business: { id: order.businessId.toHexString(), name: order.businessName },
+                listingId: order.courseId.toHexString(),
                 label: `${order.courseTitle}, ${order.kind === "demo" ? "demo class" : order.batchName}`,
                 customer: order.student.name,
                 total: order.price.total,

@@ -395,6 +395,7 @@ const StatementLine = Strict({
       id: ObjectIdString,
       orderNo: Type.Integer(),
       business: Nullable(Strict({ id: ObjectIdString, name: Type.String() })),
+      listingId: Type.Optional(Type.Union([ObjectIdString, Type.Null()], { description: "The event or course it was for, whose bookings list shows it. Only on events and coaching" })),
       label: Type.String({ description: "What was ordered, for example T-Shirts" }),
       customer: Type.String({ description: "The name it was delivered to" }),
       total: Paise,

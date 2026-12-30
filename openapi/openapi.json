@@ -84402,6 +84402,19 @@
                                       }
                                     ]
                                   },
+                                  "listingId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{24}$",
+                                        "description": "MongoDB ObjectId as hex"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The event or course it was for, whose bookings list shows it. Only on events and coaching"
+                                  },
                                   "label": {
                                     "type": "string",
                                     "description": "What was ordered, for example T-Shirts"
