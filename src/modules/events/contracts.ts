@@ -519,6 +519,7 @@ export const LookupList = ListEnvelope(
     phone: Type.String({ description: "The last four digits only" }),
     status: Type.Union([Type.Literal("awaiting_payment"), Type.Literal("valid"), Type.Literal("cancelled")]),
     inToday: Nullable(DateTime),
+    inside: Type.Boolean({ description: "In now, as far as the gates know" }),
   }),
 );
 export const TicketParams = Strict({ id: ObjectIdString, ticketId: ObjectIdString });

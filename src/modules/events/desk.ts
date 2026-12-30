@@ -258,6 +258,7 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
           phone: lastFour(t.holder.phone),
           status: t.status,
           inToday: t.checkIns.find((c) => c.day === day)?.at.toISOString() ?? null,
+          inside: Boolean(t.inside?.in),
         })),
         null,
       );

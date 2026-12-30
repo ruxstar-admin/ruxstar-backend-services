@@ -230603,7 +230603,8 @@
                           "code",
                           "phone",
                           "status",
-                          "inToday"
+                          "inToday",
+                          "inside"
                         ],
                         "properties": {
                           "id": {
@@ -230666,6 +230667,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "inside": {
+                            "type": "boolean",
+                            "description": "In now, as far as the gates know"
                           }
                         },
                         "additionalProperties": false
