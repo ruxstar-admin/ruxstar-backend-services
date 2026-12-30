@@ -433,6 +433,7 @@ export const DeskStoreList = ListEnvelope(DeskStore);
 // The owner's setup: shop settings and products.
 
 export const OwnDelivery = Type.Boolean({ description: "Its own people deliver, anywhere it says it does. Off is Automatic: a ready order goes to its own free delivery person, else to Ruxstar partners in their areas, else (not groceries) by a courier company; what a partner or courier costs comes out of the shop's share" });
+export const LowStockAt = Type.Integer({ minimum: 1, maximum: 1000, description: "You are warned when a size or pack has this many left or fewer; 5 until you set it" });
 export const ShopSetupBody = Strict(
   {
     delivery: Type.Optional(Type.Boolean()),
@@ -448,10 +449,11 @@ export const ShopSetupBody = Strict(
     minOrder: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_PRICE })),
     returns: Type.Optional(Type.Boolean({ description: "true: returns within Ruxstar's return days. false: \"No returns\"" })),
     notes: Type.Optional(Nullable(Type.String({ maxLength: 1000 }))),
+    lowStockAt: Type.Optional(LowStockAt),
   },
   { minProperties: 1, description: "At least one of delivery and pickup stays on" },
 );
-export const ShopSetupOne = Envelope(Strict({ ...ShopSetupView.properties, ownDelivery: OwnDelivery, returnDays: Type.Integer({ description: "Ruxstar's return days, when returns are on" }) }));
+export const ShopSetupOne = Envelope(Strict({ ...ShopSetupView.properties, ownDelivery: OwnDelivery, lowStockAt: LowStockAt, returnDays: Type.Integer({ description: "Ruxstar's return days, when returns are on" }) }));
 
 const OptionInput = Strict({
   name: Type.String({ minLength: 1, maxLength: 30 }),
@@ -501,6 +503,9 @@ export const VendorProductsQuery = Strict({
   ...PageQuery,
   status: Type.Optional(ProductStatus),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
+  stock: Type.Optional(
+    Type.Union([Type.Literal("low"), Type.Literal("out")], { description: "`low`: a size or pack at or under the shop's own low-stock number but not sold out. `out`: one that is sold out" }),
+  ),
   lowStock: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_STOCK, description: "Only products with a variant at or under this stock" })),
 });
 

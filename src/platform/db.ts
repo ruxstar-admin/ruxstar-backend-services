@@ -220,6 +220,8 @@ export interface ShopSetup {
   /** Takes returns within Ruxstar's return days; false is "No returns". */
   returns: boolean;
   notes: string | null;
+  /** The owner is warned when a size or pack has this many left or fewer. Missing is 5. */
+  lowStockAt?: number;
 }
 
 /** A weekly delivery window at a grocery store, such as Mondays 07:00 to 09:00 for up to 20 orders. */

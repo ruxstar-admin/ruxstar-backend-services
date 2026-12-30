@@ -34,7 +34,7 @@ import {
 import { cancelShopOrder, decideReturn, freshShop, markUnavailable, refundReturn, shopMove, type By } from "./orders.js";
 import { returnPhotos, ReturnPhotos } from "./return-photos.js";
 import { editProduct, setStock } from "./products.js";
-import { ofModule, permissionOf, say, shopSettings } from "./rules.js";
+import { lowStockOf, ofModule, permissionOf, say, shopSettings } from "./rules.js";
 import { assignShopTrip, cancelShopTrip, offerWhenPacked, shopDeliveryOptions } from "./trips.js";
 import { deskOrderViews, vendorProduct } from "./views.js";
 
@@ -391,6 +391,7 @@ export function shopDesk(module: ShopModule, extend?: (app: Parameters<FastifyPl
         if (q.status) filter.status = q.status;
         if (q.q?.trim()) filter.title = { $regex: escapeRegex(q.q.trim()), $options: "i" };
         if (q.lowStock !== undefined) filter["variants.stock"] = { $lte: q.lowStock };
+        if (q.stock) filter.variants = { $elemMatch: { stock: q.stock === "out" ? { $lte: 0 } : { $gt: 0, $lte: lowStockOf(shop) } } };
         const { items, nextCursor } = await findPage(db().shopProducts, { filter, sortField: "createdAt", cursor: q.cursor, limit: q.limit });
         const settings = await shopSettings(db(), module);
         return page(

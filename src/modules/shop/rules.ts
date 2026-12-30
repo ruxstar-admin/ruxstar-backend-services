@@ -1,5 +1,6 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import type {
+  BusinessDoc,
   Database,
   GroceryPack,
   GroceryRules,
@@ -152,6 +153,11 @@ export async function shopSettings(db: Database, module: ShopModule = "shop"): P
     deliveryEnabled: Boolean(doc?.deliveryEnabled),
   };
 }
+
+/** What a shop has before its owner sets delivery and returns: pickup only, no returns. */
+/** The number at which an owner is warned, until they set their own. */
+const LOW_STOCK_AT = 5;
+export const lowStockOf = (doc: BusinessDoc) => doc.shop?.lowStockAt ?? LOW_STOCK_AT;
 
 /** What a shop has before its owner sets delivery and returns: pickup only, no returns. */
 export const emptyShop = (): ShopSetup => ({ delivery: false, pickup: true, radiusKm: null, deliveryFee: FREE_DELIVERY, minOrder: 0, returns: false, notes: null });

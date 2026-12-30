@@ -1,7 +1,7 @@
 import { Type, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, Paise, Strict } from "../../contracts/common.js";
 import { GroceryRules } from "../ruxstar/contracts.js";
-import { ConsoleStoreDetail, DESCRIPTION_MAX, GroceryUnit, PlaceOrderBody, ProductsQuery, OwnDelivery, ShopSetupBody, ShopSetupView, StoreDetail, TITLE_MAX } from "../shop/contracts.js";
+import { ConsoleStoreDetail, DESCRIPTION_MAX, GroceryUnit, PlaceOrderBody, ProductsQuery, LowStockAt, OwnDelivery, ShopSetupBody, ShopSetupView, StoreDetail, TITLE_MAX } from "../shop/contracts.js";
 import { MAX_PRICE, MAX_STOCK } from "../shop/rules.js";
 
 const Nullable = <T extends TSchema>(schema: T, options?: { description: string }) => Type.Union([schema, Type.Null()], options);
@@ -97,6 +97,7 @@ export const GrocerySetupOne = Envelope(
   Strict({
     ...ShopSetupView.properties,
     ownDelivery: OwnDelivery,
+    lowStockAt: LowStockAt,
     returnDays: Type.Integer({ description: "Ruxstar's return days for non-perishables, when returns are on" }),
     ...GroceryDelivery.properties,
   }),

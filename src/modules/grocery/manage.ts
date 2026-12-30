@@ -14,7 +14,7 @@ import { IdParams, VendorProductOne } from "../shop/contracts.js";
 import type { DeskTools } from "../shop/desk.js";
 import { checkFee, nextSetup, shopManage } from "../shop/manage.js";
 import { createProduct, editProduct, type ProductInput } from "../shop/products.js";
-import { emptyGrocery, emptyShop, GROCERY_CATEGORIES, packLabel, shopSettings } from "../shop/rules.js";
+import { emptyGrocery, emptyShop, lowStockOf, GROCERY_CATEGORIES, packLabel, shopSettings } from "../shop/rules.js";
 import { vendorProduct } from "../shop/views.js";
 import { minutesOf } from "../turf/slots.js";
 import { GroceryProductBody, GrocerySetupBody, GrocerySetupOne, GroceryUpdateProductBody } from "./contracts.js";
@@ -97,6 +97,7 @@ export default shopManage("grocery", async (app, { db, business, owned, view, wh
   const setupOf = async (doc: BusinessDoc) => ({
     ...(doc.shop ?? emptyShop()),
     ownDelivery: doc.shop?.ownDelivery ?? true,
+    lowStockAt: lowStockOf(doc),
     returnDays: (await shopSettings(db(), "grocery")).returnDays,
     ...(doc.grocery ?? emptyGrocery()),
   });

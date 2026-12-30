@@ -19,7 +19,7 @@ import { toPostPhoto } from "../social/photos.js";
 import { ownedBy, photoKeys, requireVendor } from "../vendor/businesses.js";
 import { IdParams, ProductBody, ShopSetupBody, ShopSetupOne, UpdateProductBody, VendorProductList, VendorProductOne, VendorProductsQuery, type VendorProduct } from "./contracts.js";
 import { createProduct, editProduct } from "./products.js";
-import { emptyShop, ofModule, say, shopSettings } from "./rules.js";
+import { emptyShop, lowStockOf, ofModule, say, shopSettings } from "./rules.js";
 import { vendorProduct } from "./views.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -49,6 +49,7 @@ export async function checkFee(db: Database, fee: ShopSetup["deliveryFee"]) {
 /** The setup a body asks for, over what the store has. */
 export function nextSetup(before: ShopSetup, body: Partial<Omit<ShopSetup, "deliveryFee">> & { deliveryFee?: ShopSetup["deliveryFee"] | undefined }): ShopSetup {
   const own = body.ownDelivery ?? before.ownDelivery;
+  const low = body.lowStockAt ?? before.lowStockAt;
   const next: ShopSetup = {
     delivery: body.delivery ?? before.delivery,
     pickup: body.pickup ?? before.pickup,
@@ -58,6 +59,7 @@ export function nextSetup(before: ShopSetup, body: Partial<Omit<ShopSetup, "deli
     minOrder: body.minOrder ?? before.minOrder,
     returns: body.returns ?? before.returns,
     notes: body.notes !== undefined ? body.notes?.trim() || null : before.notes,
+    ...(low === undefined ? {} : { lowStockAt: low }),
   };
   if (!next.delivery && !next.pickup) throw invalid("body", "Offer delivery, pickup or both.");
   return next;
@@ -93,7 +95,7 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
     if (extend) await extend(app, { db, who, business, owned, view });
 
     if (module === "shop") {
-      const setupOf = async (doc: BusinessDoc) => ({ ...(doc.shop ?? emptyShop()), ownDelivery: doc.shop?.ownDelivery ?? true, returnDays: (await shopSettings(db())).returnDays });
+      const setupOf = async (doc: BusinessDoc) => ({ ...(doc.shop ?? emptyShop()), ownDelivery: doc.shop?.ownDelivery ?? true, lowStockAt: lowStockOf(doc), returnDays: (await shopSettings(db())).returnDays });
 
       app.get(
         "/businesses/:id/shop",
@@ -164,6 +166,7 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
         if (q.status) filter.status = q.status;
         if (q.q?.trim()) filter.title = { $regex: escapeRegex(q.q.trim()), $options: "i" };
         if (q.lowStock !== undefined) filter["variants.stock"] = { $lte: q.lowStock };
+        if (q.stock) filter.variants = { $elemMatch: { stock: q.stock === "out" ? { $lte: 0 } : { $gt: 0, $lte: lowStockOf(shop) } } };
         const { items, nextCursor } = await findPage(db().shopProducts, { filter, sortField: "createdAt", cursor: q.cursor, limit: q.limit });
         const settings = await shopSettings(db(), module);
         return page(
