@@ -432,6 +432,7 @@ export const AccessResult = Envelope(
     permissions: Type.Array(PermissionKey),
     leads: Type.Boolean({ description: "A department head: sees and looks after the staff below them" }),
     onlyModules: Type.Array(Type.String(), { description: "They work on these modules only. Empty: every module" }),
+    onlyCities: Type.Array(Type.String(), { description: "They work on businesses in these cities only, lower case. Empty: all of India" }),
     catalog: Type.Array(Strict({ key: PermissionKey, label: Type.String() }), { description: "Every permission staff can be given" }),
   }),
 );
@@ -734,6 +735,7 @@ export const StaffMember = Strict({
   manager: Nullable(Strict({ id: ObjectIdString, name: Type.String() })),
   leads: Type.Boolean({ description: "A department head: looks after the staff below them" }),
   onlyModules: Type.Array(Type.String(), { description: "Empty: every module" }),
+  onlyCities: Type.Array(Type.String(), { description: "Lower case. Empty: all of India" }),
   status: Type.Union([Type.Literal("active"), Type.Literal("revoked")]),
   grantedAt: DateTime,
   updatedAt: DateTime,
@@ -748,6 +750,7 @@ export const StaffBody = Strict({
   managerId: Type.Optional(Nullable(ObjectIdString)),
   leads: Type.Optional(Type.Boolean({ description: "Admins only. Left out: stays as it is" })),
   onlyModules: Type.Optional(Type.Array(BusinessModule, { uniqueItems: true, description: "Empty: every module. Left out: stays as it is" })),
+  onlyCities: Type.Optional(Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: 50, description: "Empty: all of India. Left out: stays as it is" })),
 });
 
 // Vendors' businesses.

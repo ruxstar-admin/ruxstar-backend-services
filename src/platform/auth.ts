@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import type { AuthContext, ClientKind } from "./context.js";
 import { requireDatabase } from "./context.js";
 import { AppError } from "./errors.js";
+import { assertReach, type Reach } from "./staff-scope.js";
 
 export const ACCESS_COOKIE = "rx_at";
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
@@ -78,6 +79,7 @@ export class SessionCache {
 
 export function registerAuth(app: FastifyInstance) {
   app.decorateRequest("auth", null);
+  app.decorateRequest("staffLimits", null);
   app.decorate("authCache", new SessionCache(app.config.authCacheSeconds * 1000));
 }
 
@@ -146,8 +148,8 @@ export async function requireStaffLead(request: FastifyRequest): Promise<void> {
   if (!grant) throw new AppError("FORBIDDEN");
 }
 
-/** Admins pass. Ruxstar staff pass when their active grant includes `permission`. */
-export function requireRuxstar(permission: string) {
+/** Admins pass. Ruxstar staff pass when their active grant includes `permission` and `reach` is within their modules and cities. */
+export function requireRuxstar(permission: string, reach?: Reach) {
   return async function ruxstarGuard(request: FastifyRequest): Promise<void> {
     await requireAuth(request);
     const auth = request.auth!;
@@ -155,9 +157,14 @@ export function requireRuxstar(permission: string) {
     if (auth.roles.ruxstarStaff) {
       const grant = await requireDatabase(request.server.db).ruxstarStaff.findOne(
         { userId: auth.userId, status: "active", permissions: permission },
-        { projection: { _id: 1 } },
+        { projection: { onlyModules: 1, onlyCities: 1 } },
       );
-      if (grant) return;
+      if (grant) {
+        const limits = { modules: grant.onlyModules ?? [], cities: grant.onlyCities ?? [] };
+        request.staffLimits = limits.modules.length || limits.cities.length ? limits : null;
+        if (request.staffLimits) await assertReach(requireDatabase(request.server.db), request, request.staffLimits, reach);
+        return;
+      }
     }
     throw new AppError("FORBIDDEN");
   };

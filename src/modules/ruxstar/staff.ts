@@ -46,6 +46,7 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
         manager: boss ? { id: boss._id.toHexString(), name: boss.name ?? "" } : null,
         leads: !!g.leads,
         onlyModules: g.onlyModules ?? [],
+        onlyCities: g.onlyCities ?? [],
         status: g.status,
         grantedAt: g.createdAt.toISOString(),
         updatedAt: g.updatedAt.toISOString(),
@@ -93,12 +94,13 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
       const user = await database.users.findOne({ _id: userId }, { projection: { roles: 1, status: 1 } });
       if (!user || user.status === "deleted") throw new AppError("NOT_FOUND", "No account with that id.");
       const admin = !!request.auth!.roles.admin;
-      const grants = await database.ruxstarStaff.find({}, { projection: { userId: 1, managerId: 1, leads: 1, onlyModules: 1, status: 1 } }).toArray();
+      const grants = await database.ruxstarStaff.find({}, { projection: { userId: 1, managerId: 1, leads: 1, onlyModules: 1, onlyCities: 1, status: 1 } }).toArray();
       const old = grants.find((g) => g.userId.equals(userId));
       const me = request.auth!.userId;
       let managerId = request.body.managerId === undefined ? (old?.managerId ?? null) : request.body.managerId ? new ObjectId(request.body.managerId) : null;
       let leads = request.body.leads ?? !!old?.leads;
       let onlyModules: string[] = request.body.onlyModules ?? old?.onlyModules ?? [];
+      let onlyCities = request.body.onlyCities ? [...new Set(request.body.onlyCities.map((c) => c.trim().toLowerCase()).filter(Boolean))] : (old?.onlyCities ?? []);
       if (admin) assertCanManage(request, user);
       else {
         const mine = (await accessOf(request))!;
@@ -114,6 +116,10 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
         if (mine.onlyModules.length) {
           if (!onlyModules.length) onlyModules = mine.onlyModules;
           if (onlyModules.some((m) => !mine.onlyModules.includes(m))) throw new AppError("FORBIDDEN", "You can only give access to modules you work on.");
+        }
+        if (mine.onlyCities.length) {
+          if (!onlyCities.length) onlyCities = mine.onlyCities;
+          if (onlyCities.some((c) => !mine.onlyCities.includes(c))) throw new AppError("FORBIDDEN", "You can only give access to cities you work on.");
         }
       }
       if (managerId) {
@@ -139,6 +145,7 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
           ...(managerId || before?.managerId ? { managerId } : {}),
           ...(leads || before?.leads ? { leads } : {}),
           ...(onlyModules.length || before?.onlyModules?.length ? { onlyModules } : {}),
+          ...(onlyCities.length || before?.onlyCities?.length ? { onlyCities } : {}),
         };
         const diff = before ? diffOf(before, change) : { title: { from: null, to: title }, permissions: { from: null, to: permissions } };
         if (before && !Object.keys(diff).length) return before;

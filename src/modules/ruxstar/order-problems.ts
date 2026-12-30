@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { PodOrderDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -48,7 +49,7 @@ const orderProblems: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/reports/orders",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Print orders with a reported problem",
@@ -60,7 +61,7 @@ const orderProblems: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const { status = "open", cursor, limit } = request.query;
-      const { items, nextCursor } = await findPage(db().podOrders, { filter: { "problem.status": status }, sortField: "problemAt", cursor, limit });
+      const { items, nextCursor } = await findPage(db().podOrders, { filter: { "problem.status": status, ...(await onlyMine(request, "shopId")) }, sortField: "problemAt", cursor, limit });
       return page(request, await present(await dueApplied(app, db(), items), photoLinks(app, request)), nextCursor);
     },
   );
@@ -68,7 +69,7 @@ const orderProblems: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/reports/orders/:id",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", { in: "podOrders" }),
       schema: { tags: ["ruxstar"], summary: "One order with a reported problem", params: OrderParams, response: { 200: StaffOrderOne, ...Errors }, security },
     },
     async (request) => {
@@ -80,7 +81,7 @@ const orderProblems: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/reports/orders/:id/settle",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "podOrders" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Settle a reported problem",

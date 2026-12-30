@@ -4397,6 +4397,8 @@ export interface RuxstarStaffDoc extends Stamped {
   leads?: boolean;
   /** Set: they work on these modules only. Missing or empty: every module. */
   onlyModules?: string[];
+  /** Set: they work on businesses in these cities only, lower case. Missing or empty: all of India. */
+  onlyCities?: string[];
   grantedBy: ObjectId;
   status: "active" | "revoked";
 }

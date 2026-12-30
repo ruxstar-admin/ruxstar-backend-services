@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { Errors, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { EventDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -36,7 +37,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/events",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags: ["ruxstar"], summary: "Every event, newest first", querystring: Query, response: { 200: VendorEventList, ...Errors }, security },
     },
     async (request) => {
@@ -50,6 +51,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ title: words }, { businessName: words }];
       }
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().events, { filter, sortField: "createdAt", cursor, limit });
       return page(request, await views(items), nextCursor);
     },
@@ -58,7 +60,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/events/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "events" }),
       schema: { tags: ["ruxstar"], summary: "One event, with its sales", params: Params, response: { 200: VendorEventOne, ...Errors }, security },
     },
     async (request) => {
@@ -71,7 +73,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/events/:id/take-down",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "events" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take an event down",

@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { StaffLimits } from "./staff-scope.js";
 import type { ChatPhotoStore } from "../adapters/chat-photos.js";
 import type { Geocoder } from "../adapters/geocoder.js";
 import type { EmailSender } from "../adapters/email.js";
@@ -66,6 +67,8 @@ declare module "fastify" {
   interface FastifyRequest {
     client: ClientInfo | null;
     auth: AuthContext | null;
+    /** Set by `requireRuxstar` for staff limited to some modules or cities. */
+    staffLimits: StaffLimits | null;
     idempotency: IdempotencyState | null;
   }
 }

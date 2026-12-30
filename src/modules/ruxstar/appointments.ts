@@ -3,6 +3,7 @@ import { ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { ApptModule, ApptPlaceDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -35,7 +36,7 @@ export function apptConsole(module: ApptModule): FastifyPluginAsyncTypebox {
     app.get(
       `/${module}/places`,
       {
-        preHandler: requireRuxstar("businesses.view"),
+        preHandler: requireRuxstar("businesses.view", "list"),
         schema: { tags: ["ruxstar"], summary: `Every ${words.place}, newest first`, querystring: ConsolePlacesQuery, response: { 200: ConsolePlaceList, ...Errors }, security },
       },
       async (request) => {
@@ -46,6 +47,7 @@ export function apptConsole(module: ApptModule): FastifyPluginAsyncTypebox {
           const found = { $regex: escapeRegex(q.trim()), $options: "i" };
           filter.$or = [{ name: found }, { businessName: found }];
         }
+        Object.assign(filter, await onlyMine(request));
         const { items, nextCursor } = await findPage(db().apptPlaces, { filter, sortField: "createdAt", cursor, limit });
         const cards = await placeCards(db(), items);
         return page(
@@ -65,7 +67,7 @@ export function apptConsole(module: ApptModule): FastifyPluginAsyncTypebox {
     app.get(
       `/${module}/places/:id`,
       {
-        preHandler: requireRuxstar("businesses.view"),
+        preHandler: requireRuxstar("businesses.view", { in: "apptPlaces" }),
         schema: { tags: ["ruxstar"], summary: `One ${words.place}, with its ${words.service}s, ${words.staffs} and appointment counts`, params: IdParams, response: { 200: ConsolePlaceOne, ...Errors }, security },
       },
       async (request) => {
@@ -83,7 +85,7 @@ export function apptConsole(module: ApptModule): FastifyPluginAsyncTypebox {
     app.post(
       `/${module}/places/:id/take-down`,
       {
-        preHandler: [requireRuxstar("businesses.manage"), idempotent],
+        preHandler: [requireRuxstar("businesses.manage", { in: "apptPlaces" }), idempotent],
         schema: {
           tags: ["ruxstar"],
           summary: `Take a ${words.place} down`,

@@ -110,7 +110,7 @@ const reviewReports: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/reports/reviews",
     {
-      preHandler: requireRuxstar("reports.view"),
+      preHandler: requireRuxstar("reports.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Reported shop reviews, one row per review",
@@ -130,7 +130,7 @@ const reviewReports: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/reports/reviews/:reviewId/keep",
     {
-      preHandler: [requireRuxstar("reports.act"), idempotent],
+      preHandler: [requireRuxstar("reports.act", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Close the reports about a review and leave it up",
@@ -170,7 +170,7 @@ const reviewReports: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/reports/reviews/:reviewId/remove",
     {
-      preHandler: [requireRuxstar("reports.act"), idempotent],
+      preHandler: [requireRuxstar("reports.act", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a review down",

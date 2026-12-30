@@ -26,7 +26,7 @@ const teams: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/businesses/:id/team",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "businesses" }),
       schema: { tags: ["ruxstar"], summary: "A business's team and open invites", params: TeamParams, response: { 200: TeamOne, ...Errors }, security },
     },
     async (request) => ok(request, await teamView(db(), await business(request.params.id))),
@@ -35,7 +35,7 @@ const teams: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/businesses/:id/team/:memberId/remove",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "businesses" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Remove someone from a business's team",

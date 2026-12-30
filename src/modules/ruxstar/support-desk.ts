@@ -178,7 +178,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/support/tickets",
     {
-      preHandler: requireRuxstar("support.view"),
+      preHandler: requireRuxstar("support.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Help tickets, latest activity first",
@@ -207,7 +207,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/support/summary",
     {
-      preHandler: requireRuxstar("support.view"),
+      preHandler: requireRuxstar("support.view", "people"),
       schema: { tags: ["ruxstar"], summary: "Counts for the help desk", response: { 200: SummaryResult, ...Errors }, security },
     },
     async (request) => {
@@ -226,7 +226,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/support/agents",
     {
-      preHandler: requireRuxstar("support.view"),
+      preHandler: requireRuxstar("support.view", "people"),
       schema: { tags: ["ruxstar"], summary: "People a ticket can be assigned to", response: { 200: Agents, ...Errors }, security },
     },
     async (request) => ok(request, await agents()),
@@ -235,7 +235,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/support/tickets/:id",
     {
-      preHandler: requireRuxstar("support.view"),
+      preHandler: requireRuxstar("support.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "One ticket with every message and note",
@@ -250,7 +250,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/support/tickets/:id/messages",
     {
-      preHandler: [requireRuxstar("support.manage"), idempotent],
+      preHandler: [requireRuxstar("support.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Answer a ticket, or add a note only staff see",
@@ -314,7 +314,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.patch(
     "/support/tickets/:id",
     {
-      preHandler: [requireRuxstar("support.manage"), idempotent],
+      preHandler: [requireRuxstar("support.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Change a ticket's status, priority, topic or who is on it",
@@ -370,7 +370,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/support/settings",
     {
-      preHandler: requireRuxstar("support.view"),
+      preHandler: requireRuxstar("support.view", "people"),
       schema: { tags: ["ruxstar"], summary: "Reply-by times by priority", response: { 200: SupportSettingsOne, ...Errors }, security },
     },
     async (request) => {
@@ -382,7 +382,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
   app.put(
     "/support/settings",
     {
-      preHandler: [requireRuxstar("support.manage"), idempotent],
+      preHandler: [requireRuxstar("support.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Change the reply-by times",

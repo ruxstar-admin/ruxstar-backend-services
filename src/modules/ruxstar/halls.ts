@@ -3,6 +3,7 @@ import { ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { HallBookingDoc, HallVenueDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -29,7 +30,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/halls/venues",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags: ["ruxstar"], summary: "Every function hall venue, newest first", querystring: ConsoleVenuesQuery, response: { 200: ConsoleVenueList, ...Errors }, security },
     },
     async (request) => {
@@ -40,6 +41,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
         const found = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ name: found }, { businessName: found }];
       }
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().hallVenues, { filter, sortField: "createdAt", cursor, limit });
       const cards = await venueCards(db(), items);
       return page(
@@ -59,7 +61,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/halls/venues/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "hallVenues" }),
       schema: { tags: ["ruxstar"], summary: "One venue, with its halls, packages and booking counts", params: IdParams, response: { 200: ConsoleVenueOne, ...Errors }, security },
     },
     async (request) => {
@@ -88,7 +90,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/halls/deposits",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Hall deposits a venue asked to keep for damage: waiting for a decision, or decided",
@@ -100,7 +102,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const open = (request.query.view ?? "open") === "open";
       const docs = await db()
-        .hallBookings.find({ "deposit.claim.at": { $type: "date" }, "deposit.state": open ? "claimed" : "returned" })
+        .hallBookings.find({ "deposit.claim.at": { $type: "date" }, "deposit.state": open ? "claimed" : "returned", ...(await onlyMine(request)) })
         .sort({ "deposit.claim.at": open ? 1 : -1 })
         .limit(100)
         .toArray();
@@ -111,7 +113,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/halls/deposits/:id/decide",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "hallBookings" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Decide a damaged hall's deposit: what the venue keeps, the rest refunded to the customer",
@@ -133,7 +135,7 @@ const hallsConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/halls/venues/:id/take-down",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "hallVenues" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a venue down",

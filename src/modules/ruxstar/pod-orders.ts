@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { PodOrderDoc } from "../../platform/db.js";
 import { page } from "../../platform/envelope.js";
@@ -18,7 +19,7 @@ const podOrders: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/pod-orders",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Print orders, newest first",
@@ -36,6 +37,7 @@ const podOrders: FastifyPluginAsyncTypebox = async (app) => {
         filter.createdAt = { $gte: indiaPeriods(new Date())[when === "today" ? "today" : "week"] };
         Object.assign(filter, PAID_OR_FREE);
       }
+      Object.assign(filter, await onlyMine(request, "shopId"));
       const { items, nextCursor } = await findPage(db().podOrders, { filter, sortField: "createdAt", cursor, limit });
       return page(
         request,

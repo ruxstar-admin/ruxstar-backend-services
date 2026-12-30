@@ -52,7 +52,7 @@ const kycReview: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/kyc",
     {
-      preHandler: requireRuxstar("kyc.view"),
+      preHandler: requireRuxstar("kyc.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Verification cases, waiting for review first by default",
@@ -78,7 +78,7 @@ const kycReview: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/kyc/:id",
     {
-      preHandler: requireRuxstar("kyc.view"),
+      preHandler: requireRuxstar("kyc.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "One verification case",
@@ -166,7 +166,7 @@ const kycReview: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/kyc/:id/approve",
     {
-      preHandler: [requireRuxstar("kyc.review"), idempotent],
+      preHandler: [requireRuxstar("kyc.review", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Approve a verification case",
@@ -182,7 +182,7 @@ const kycReview: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/kyc/:id/reject",
     {
-      preHandler: [requireRuxstar("kyc.review"), idempotent],
+      preHandler: [requireRuxstar("kyc.review", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Send a verification case back with what to fix",
@@ -199,7 +199,7 @@ const kycReview: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/kyc/:id/reopen",
     {
-      preHandler: [requireRuxstar("kyc.review"), idempotent],
+      preHandler: [requireRuxstar("kyc.review", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Give a locked verification case one more try",

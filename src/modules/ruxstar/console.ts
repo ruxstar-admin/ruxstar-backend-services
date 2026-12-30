@@ -49,7 +49,10 @@ const consoleHome: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const access = await accessOf(request);
       if (!access) throw new AppError("FORBIDDEN");
-      const can = (p: Permission) => access.permissions.includes(p);
+      // Counts cover all of India and every module, so limited staff get only those not tied to either.
+      const limited = access.onlyModules.length > 0 || access.onlyCities.length > 0;
+      const everywhere: Permission[] = ["kyc.view", "reports.view", "users.view", "support.view"];
+      const can = (p: Permission) => access.permissions.includes(p) && (!limited || (!access.onlyCities.length && everywhere.includes(p)));
       const d = db();
       const when = <T>(allowed: boolean, work: () => Promise<T>) => (allowed ? work() : Promise.resolve(null));
 

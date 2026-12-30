@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { Errors, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { CoachingCourseDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -38,7 +39,7 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/coaching/courses",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags: ["ruxstar"], summary: "Every course, newest first", querystring: Query, response: { 200: VendorCourseList, ...Errors }, security },
     },
     async (request) => {
@@ -50,6 +51,7 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ title: words }, { businessName: words }];
       }
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().coachingCourses, { filter, sortField: "createdAt", cursor, limit });
       return page(request, await views(items), nextCursor);
     },
@@ -58,7 +60,7 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/coaching/courses/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "coachingCourses" }),
       schema: { tags: ["ruxstar"], summary: "One course, with its batches, students and money", params: Params, response: { 200: VendorCourseOne, ...Errors }, security },
     },
     async (request) => {
@@ -71,7 +73,7 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/coaching/courses/:id/take-down",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "coachingCourses" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a course down",

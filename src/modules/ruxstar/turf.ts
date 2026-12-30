@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { Errors, PageQuery, Strict } from "../../contracts/common.js";
 import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import { stamp, type TurfGroundDoc, type TurfSportDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -42,7 +43,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/turf/grounds",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags: ["ruxstar"], summary: "Every ground, newest first", querystring: Query, response: { 200: ConsoleGroundList, ...Errors }, security },
     },
     async (request) => {
@@ -53,6 +54,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ name: words }, { businessName: words }];
       }
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().turfGrounds, { filter, sortField: "createdAt", cursor, limit });
       const cards = await groundCards(db(), items);
       return page(
@@ -72,7 +74,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/turf/grounds/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "turfGrounds" }),
       schema: { tags: ["ruxstar"], summary: "One ground, with its courts and booking counts", params: IdParams, response: { 200: ConsoleGroundOne, ...Errors }, security },
     },
     async (request) => {
@@ -91,7 +93,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/turf/grounds/:id/take-down",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "turfGrounds" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a ground down",
@@ -116,7 +118,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/turf/sports",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { module: "turf" }),
       schema: { tags: ["ruxstar"], summary: "The sports list, inactive ones too, in order", response: { 200: ConsoleSportList, ...Errors }, security },
     },
     async (request) => page(request, (await loadSports(db())).map(sportView), null),
@@ -125,7 +127,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/turf/sports",
     {
-      preHandler: [requireRuxstar("modules.manage"), idempotent],
+      preHandler: [requireRuxstar("modules.manage", { module: "turf" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Add a sport grounds can offer",
@@ -166,7 +168,7 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
   app.patch(
     "/turf/sports/:key",
     {
-      preHandler: requireRuxstar("modules.manage"),
+      preHandler: requireRuxstar("modules.manage", { module: "turf" }),
       schema: {
         tags: ["ruxstar"],
         summary: "Rename a sport, reorder it, or stop it being picked",

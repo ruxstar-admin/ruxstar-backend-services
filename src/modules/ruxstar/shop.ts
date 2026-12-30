@@ -4,6 +4,7 @@ import { ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import { stamp, type BusinessDoc, type ShopBannedDoc, type ShopModule, type ShopOrderDoc, type ShopProductDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -94,7 +95,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.get(
       at("/stores"),
       {
-        preHandler: requireRuxstar("businesses.view"),
+        preHandler: requireRuxstar("businesses.view", "list"),
         schema: {
           tags: ["ruxstar"],
           summary: t("Every local shop, newest first, with its product and order counts"),
@@ -108,6 +109,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
         const filter: Filter<BusinessDoc> = { module };
         if (city) filter["location.city"] = { $regex: `^${escapeRegex(city.trim())}$`, $options: "i" };
         if (q?.trim()) filter.name = { $regex: escapeRegex(q.trim()), $options: "i" };
+        Object.assign(filter, await onlyMine(request, "_id"));
         const { items, nextCursor } = await findPage(db().businesses, { filter, sortField: "createdAt", cursor, limit });
         return page(request, await storeViews(items, await shopSettings(db(), module)), nextCursor);
       },
@@ -116,7 +118,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.get(
       at("/stores/:id"),
       {
-        preHandler: requireRuxstar("businesses.view"),
+        preHandler: requireRuxstar("businesses.view", { in: "businesses" }),
         schema: {
           tags: ["ruxstar"],
           summary: t("One local shop: its setup, open orders and open returns"),
@@ -141,7 +143,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.get(
       at("/products"),
       {
-        preHandler: requireRuxstar("businesses.view"),
+        preHandler: requireRuxstar("businesses.view", "list"),
         schema: {
           tags: ["ruxstar"],
           summary: t("Every local shop product, newest first"),
@@ -157,6 +159,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
         if (shopId) filter.businessId = new ObjectId(shopId);
         if (city) filter.city = city.trim().toLowerCase();
         if (q?.trim()) filter.title = { $regex: escapeRegex(q.trim()), $options: "i" };
+        Object.assign(filter, await onlyMine(request));
         const { items, nextCursor } = await findPage(db().shopProducts, { filter, sortField: "createdAt", cursor, limit });
         const settings = await shopSettings(db(), module);
         const shops = await db().businesses.find({ _id: { $in: items.map((p) => p.businessId) } }).toArray();
@@ -171,7 +174,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.get(
       at("/products/:id"),
       {
-        preHandler: requireRuxstar("businesses.view"),
+        preHandler: requireRuxstar("businesses.view", { in: "shopProducts" }),
         schema: {
           tags: ["ruxstar"],
           summary: module === "grocery" ? "One grocery product, with every pack" : "One local shop product, with every variant",
@@ -186,7 +189,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.post(
       at("/products/:id/take-down"),
       {
-        preHandler: [requireRuxstar("businesses.manage"), idempotent],
+        preHandler: [requireRuxstar("businesses.manage", { in: "shopProducts" }), idempotent],
         schema: {
           tags: ["ruxstar"],
           summary: "Take a product down",
@@ -231,7 +234,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
       app.get(
         "/shop/banned",
         {
-          preHandler: requireRuxstar("businesses.view"),
+          preHandler: requireRuxstar("businesses.view", { module: module }),
           schema: {
             tags: ["ruxstar"],
             summary: "The banned categories list: words and phrases products can't use",
@@ -246,7 +249,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
       app.post(
         "/shop/banned",
         {
-          preHandler: [requireRuxstar("modules.manage"), idempotent],
+          preHandler: [requireRuxstar("modules.manage", { module: module }), idempotent],
           schema: {
             tags: ["ruxstar"],
             summary: "Add a banned category",
@@ -283,7 +286,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
       app.patch(
         "/shop/banned/:key",
         {
-          preHandler: requireRuxstar("modules.manage"),
+          preHandler: requireRuxstar("modules.manage", { module: module }),
           schema: {
             tags: ["ruxstar"],
             summary: "Rename a banned category, change its words, or stop checking it",
@@ -317,7 +320,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.get(
       at("/orders"),
       {
-        preHandler: requireRuxstar("orders.view"),
+        preHandler: requireRuxstar("orders.view", "list"),
         schema: {
           tags: ["ruxstar"],
           summary: t("Local shop orders, newest first"),
@@ -338,6 +341,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
           Object.assign(filter, PAID_OR_FREE);
         }
         if (returns) filter["return.status"] = returns === "open" ? { $in: ["requested", "approved"] } : "rejected";
+        Object.assign(filter, await onlyMine(request));
         const { items, nextCursor } = await findPage(db().shopOrders, { filter, sortField: "createdAt", cursor, limit });
         return page(request, await consoleOrderViews(db(), await freshShop(app, db(), items)), nextCursor);
       },
@@ -346,7 +350,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.get(
       at("/orders/:id"),
       {
-        preHandler: requireRuxstar("orders.view"),
+        preHandler: requireRuxstar("orders.view", { in: "shopOrders" }),
         schema: { tags: ["ruxstar"], summary: t("One local shop order"), params: IdParams, response: { 200: ConsoleOrderOne, ...Errors }, security },
       },
       async (request) => ok(request, await oneOrder(await order(request.params.id))),
@@ -355,7 +359,7 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
     app.post(
       at("/orders/:id/cancel"),
       {
-        preHandler: [requireRuxstar("orders.manage"), idempotent],
+        preHandler: [requireRuxstar("orders.manage", { in: "shopOrders" }), idempotent],
         schema: {
           tags: ["ruxstar"],
           summary: "Cancel an order before delivery and refund it in full",
@@ -371,14 +375,14 @@ export function shopConsole(module: ShopModule): FastifyPluginAsyncTypebox {
 
     app.get(
       at("/orders/:id/return/photos"),
-      { preHandler: requireRuxstar("orders.view"), schema: { tags: ["ruxstar"], summary: "The photos the customer sent with a return", params: IdParams, response: { 200: ReturnPhotos, ...Errors }, security } },
+      { preHandler: requireRuxstar("orders.view", { in: "shopOrders" }), schema: { tags: ["ruxstar"], summary: "The photos the customer sent with a return", params: IdParams, response: { 200: ReturnPhotos, ...Errors }, security } },
       async (request) => ok(request, returnPhotos(app, request, await order(request.params.id))),
     );
 
     app.post(
       at("/orders/:id/return"),
       {
-        preHandler: [requireRuxstar("orders.manage"), idempotent],
+        preHandler: [requireRuxstar("orders.manage", { in: "shopOrders" }), idempotent],
         schema: {
           tags: ["ruxstar"],
           summary: "Decide a return: approve, reject, or refund it now",

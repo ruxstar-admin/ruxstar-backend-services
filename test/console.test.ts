@@ -257,6 +257,52 @@ describe("ruxstar console", () => {
       expect((await stack.db.ruxstarStaff.findOne({ userId: hire.userId }))?.managerId ?? null).toBeNull();
     });
 
+    it("keeps limited staff to their modules and cities on lists, single records and settings", async () => {
+      const vendor = await person("Limits Vendor", { vendor: true });
+      const shop = async (module: string, city: string) => {
+        const _id = new ObjectId();
+        await stack.db.businesses.insertOne({ _id, ownerId: vendor.userId, module, type: module, name: `${module} ${city}`, description: null, phone: "9876543210", pod: null, gstin: null, photos: [], open: true, publishedAt: new Date(), status: "live", location: { state: "Telangana", city, doorNo: null, building: null, street: null, area: null, pincode: null, point: null }, ...stamp() } as never);
+        return _id.toHexString();
+      };
+      const [printHyd, printPune, turfHyd] = [await shop("pod", "Hyderabad"), await shop("pod", "Pune"), await shop("turf", "hyderabad ")];
+      const ground = new ObjectId();
+      await stack.db.turfGrounds.insertOne({ _id: ground, businessId: new ObjectId(turfHyd), vendorId: vendor.userId, businessName: "Turf", name: "G", description: null, city: "hyderabad", venue: { address: "Road 1", city: "Hyderabad" }, photos: [], amenities: [], sports: [], priceFrom: null, status: "live", ...stamp() } as never);
+
+      const limited = await person("Limited Staff");
+      const all = ["businesses.view", "businesses.manage", "orders.view", "modules.view", "modules.manage", "users.view", "payouts.view", "audit.view"];
+      const set = async (body: object) => expect((await call("PUT", `/ruxstar/staff/${limited.userId}`, admin.token, { title: "Limited", permissions: all, ...body })).statusCode).toBe(200);
+      const code = async (url: string) => (await call("GET", `/ruxstar${url}`, limited.token)).statusCode;
+      const names = async () => (await call("GET", "/ruxstar/businesses?limit=50", limited.token)).json().data.map((b: { business: { id: string } }) => b.business.id).filter((id: string) => [printHyd, printPune, turfHyd].includes(id)).sort();
+
+      await set({});
+      expect(await names()).toEqual([printHyd, printPune, turfHyd].sort());
+      expect(await code("/payouts")).toBe(200);
+
+      await set({ onlyModules: ["pod"] });
+      expect(await names()).toEqual([printHyd, printPune].sort());
+      expect(await code(`/businesses/${turfHyd}`)).toBe(403);
+      expect(await code(`/turf/grounds/${ground}`)).toBe(403);
+      expect((await call("GET", "/ruxstar/modules", limited.token)).json().data.map((m: { module: string }) => m.module)).toEqual(["pod"]);
+      expect(await code("/users")).toBe(200);
+      for (const closed of ["/payouts", "/audit", "/refunds"]) expect(await code(closed), closed).toBe(403);
+      expect((await call("GET", "/ruxstar/stats", limited.token)).json().data.modules.map((m: { module: string }) => m.module)).toEqual(["pod"]);
+
+      await set({ onlyModules: [], onlyCities: [" Hyderabad "] });
+      expect(await names()).toEqual([printHyd, turfHyd].sort());
+      expect(await code(`/businesses/${printPune}`)).toBe(403);
+      expect(await code(`/businesses/${printHyd}`)).toBe(200);
+      expect((await call("POST", `/ruxstar/businesses/${printPune}/suspend`, limited.token, { reason: "Not my city" })).statusCode).toBe(403);
+      for (const closed of ["/modules", "/users", "/payouts"]) expect(await code(closed), closed).toBe(403);
+      for (const open of ["/pod-orders", "/deliveries", "/reports/orders", "/store/orders"]) expect([200, 404], open).toContain(await code(open));
+
+      await set({ onlyModules: ["turf"], onlyCities: ["hyderabad"] });
+      expect(await names()).toEqual([turfHyd]);
+      expect((await call("GET", "/ruxstar/turf/grounds", limited.token)).json().data.map((g: { id: string }) => g.id)).toEqual([ground.toHexString()]);
+      expect((await call("GET", "/ruxstar/access", limited.token)).json().data).toMatchObject({ onlyModules: ["turf"], onlyCities: ["hyderabad"] });
+      await stack.db.turfGrounds.deleteOne({ _id: ground });
+      await stack.db.businesses.deleteMany({ ownerId: vendor.userId });
+    });
+
     it("audits a save that changes nothing only once", async () => {
       const hire = await person("Same Again");
       const body = { title: "Support", permissions: ["support.view"] };

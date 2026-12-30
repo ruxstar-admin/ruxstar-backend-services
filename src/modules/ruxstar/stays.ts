@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { Errors, Strict } from "../../contracts/common.js";
 import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import { stamp, type StayFacilityDoc, type StayPropertyDoc, type StayReservationDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -48,7 +49,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/stays/properties",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags: ["ruxstar"], summary: "Every PG, hostel and co-living property, newest first", querystring: Query, response: { 200: ConsolePropertyList, ...Errors }, security },
     },
     async (request) => {
@@ -60,6 +61,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ name: words }, { businessName: words }];
       }
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().staysProperties, { filter, sortField: "createdAt", cursor, limit });
       const cards = await propertyCards(db(), items);
       return page(
@@ -79,7 +81,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/stays/properties/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "staysProperties" }),
       schema: { tags: ["ruxstar"], summary: "One property, with its rooms and reservation counts", params: IdParams, response: { 200: ConsolePropertyOne, ...Errors }, security },
     },
     async (request) => {
@@ -101,7 +103,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/stays/properties/:id/take-down",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "staysProperties" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a property down",
@@ -126,7 +128,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/stays/objections",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Tenants' objections after \"Moved in\", newest first",
@@ -138,7 +140,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const { items, nextCursor } = await findPage(db().staysReservations, {
-        filter: { "objection.status": request.query.status ?? "open" },
+        filter: { "objection.status": request.query.status ?? "open", ...(await onlyMine(request)) },
         sortField: "updatedAt",
         cursor: request.query.cursor,
         limit: request.query.limit,
@@ -150,7 +152,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/stays/reservations/:id/objection",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "staysReservations" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Decide a tenant's objection",
@@ -173,7 +175,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/stays/facilities",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { module: "stays" }),
       schema: { tags: ["ruxstar"], summary: "The facilities list, inactive ones too, in order", response: { 200: ConsoleFacilityList, ...Errors }, security },
     },
     async (request) => page(request, (await loadFacilities(db())).map(facilityView), null),
@@ -182,7 +184,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/stays/facilities",
     {
-      preHandler: [requireRuxstar("modules.manage"), idempotent],
+      preHandler: [requireRuxstar("modules.manage", { module: "stays" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Add a facility properties can list",
@@ -223,7 +225,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
   app.patch(
     "/stays/facilities/:key",
     {
-      preHandler: requireRuxstar("modules.manage"),
+      preHandler: requireRuxstar("modules.manage", { module: "stays" }),
       schema: {
         tags: ["ruxstar"],
         summary: "Rename a facility, reorder it, or stop it being picked",

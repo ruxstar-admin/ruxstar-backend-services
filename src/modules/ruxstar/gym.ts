@@ -4,6 +4,7 @@ import { ObjectId, type Filter } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { GymDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -35,7 +36,7 @@ const gymConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gym/gyms",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags, summary: "Every gym, newest first", querystring: ConsoleGymsQuery, response: { 200: ConsoleGymList, ...Errors }, security },
     },
     async (request) => {
@@ -46,6 +47,7 @@ const gymConsole: FastifyPluginAsyncTypebox = async (app) => {
         const found = { $regex: escapeRegex(q.trim()), $options: "i" };
         filter.$or = [{ name: found }, { businessName: found }];
       }
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().gyms, { filter, sortField: "createdAt", cursor, limit });
       return page(
         request,
@@ -64,7 +66,7 @@ const gymConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gym/gyms/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "gyms" }),
       schema: { tags, summary: "One gym, with its plans and membership counts", params: IdParams, response: { 200: ConsoleGymOne, ...Errors }, security },
     },
     async (request) => {
@@ -84,7 +86,7 @@ const gymConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/gym/gyms/:id/suspend",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "gyms" }), idempotent],
       schema: {
         tags,
         summary: "Suspend a gym",
@@ -108,7 +110,7 @@ const gymConsole: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/gym/gyms/:id/reinstate",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "gyms" }), idempotent],
       schema: {
         tags,
         summary: "Lift a gym's suspension",

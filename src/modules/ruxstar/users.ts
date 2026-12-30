@@ -131,7 +131,7 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/users",
     {
-      preHandler: requireRuxstar("users.view"),
+      preHandler: requireRuxstar("users.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Find people",
@@ -162,7 +162,7 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/users/:id",
     {
-      preHandler: requireRuxstar("users.view"),
+      preHandler: requireRuxstar("users.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "One person's account",
@@ -177,7 +177,7 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/users/:id/suspend",
     {
-      preHandler: [requireRuxstar("users.manage"), idempotent],
+      preHandler: [requireRuxstar("users.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Put an account on hold and sign it out everywhere",
@@ -204,7 +204,7 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/users/:id/unlock",
     {
-      preHandler: [requireRuxstar("users.manage"), idempotent],
+      preHandler: [requireRuxstar("users.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Lift a hold, or the lock after too many wrong passwords",
@@ -231,7 +231,7 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/users/:id/sign-out",
     {
-      preHandler: [requireRuxstar("users.manage"), idempotent],
+      preHandler: [requireRuxstar("users.manage", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Sign an account out on every device",

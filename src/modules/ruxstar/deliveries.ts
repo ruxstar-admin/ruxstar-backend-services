@@ -4,6 +4,7 @@ import { Type, type Static } from "typebox";
 import { DateTime, Envelope, Errors, ListEnvelope, ObjectIdString, Strict } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { CourierClaim, DeliveryJobDoc, OrderCourier, PodOrderDoc, ShopOrderDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -287,7 +288,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/deliveries",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Orders to deliver across print, shops and groceries, longest waiting first",
@@ -306,10 +307,12 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
       const status = request.query.status ?? "stopped";
       const { kind } = request.query;
       const q = request.query.q?.trim().replace(/^#/, "");
+      const [printMine, shopMine] = [await onlyMine(request, "shopId"), await onlyMine(request)];
       const match = (shopName: string) => {
-        if (!q) return {};
+        const mine = shopName === "shopName" ? printMine : shopMine;
+        if (!q) return mine;
         const words = { $regex: escapeRegex(q), $options: "i" };
-        return { $and: [{ $or: [{ [shopName]: words }, { "address.city": words }, ...(/^\d{1,15}$/.test(q) ? [{ orderNo: Number(q) }] : [])] }] };
+        return { $and: [...(mine.$and ?? []), { $or: [{ [shopName]: words }, { "address.city": words }, ...(/^\d{1,15}$/.test(q) ? [{ orderNo: Number(q) }] : [])] }] };
       };
       const booked = ["booking", "booked", "returning"];
       const past = status === "delivered";
@@ -351,7 +354,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/deliveries/:kind/:id",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", { in: "delivery" }),
       schema: {
         tags: ["ruxstar"],
         summary: "One order's trips: who, when, why one was cancelled, and what can be done next",
@@ -366,7 +369,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/assign",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Send a ready order again, with a Ruxstar partner or someone on the shop's team",
@@ -396,7 +399,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/stop",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Cancel a trip before the rider picks the order up, so it can be sent another way",
@@ -422,7 +425,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/ask-shop",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Ask the shop to deliver a ready order itself",
@@ -479,7 +482,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Record the courier company taking a ready order, or correct its details",
@@ -541,7 +544,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier-prices",
     {
-      preHandler: requireRuxstar("orders.manage"),
+      preHandler: requireRuxstar("orders.manage", { in: "delivery" }),
       config: { rateLimit: { max: 30, timeWindow: 60_000 } },
       schema: {
         tags: ["ruxstar"],
@@ -573,7 +576,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier-book",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Book one of the couriers for a ready order, at the price shown",
@@ -597,7 +600,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/automatic",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Send a ready order automatically, or try again after nobody could take it",
@@ -635,7 +638,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier-cancel",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Cancel an automatic courier booking before it is collected",
@@ -659,7 +662,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier-attempt",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Tell the courier what to do after a failed delivery attempt",
@@ -680,7 +683,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier-delivered",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Mark a courier's parcel delivered",
@@ -703,7 +706,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/courier-back",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take an order back from its courier, so it can be sent another way",
@@ -754,7 +757,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/claims",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Record a claim against the courier for a lost or damaged parcel",
@@ -782,7 +785,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/claims/:claimId/close",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Close a courier claim with what the courier answered",
@@ -819,7 +822,7 @@ const deliveries: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/deliveries/:kind/:id/handle",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "delivery" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take an order's delivery on yourself, or let it go",

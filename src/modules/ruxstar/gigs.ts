@@ -4,6 +4,7 @@ import { ObjectId, type Filter, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { BusinessDoc, GigDoc, GigOrderDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -88,7 +89,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gigs/freelancers",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Every freelancer, newest first, with their gig and order counts",
@@ -101,6 +102,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
       const { q, cursor, limit } = request.query;
       const filter: Filter<BusinessDoc> = { module: "gigs" };
       if (q?.trim()) filter.name = { $regex: escapeRegex(q.trim()), $options: "i" };
+      Object.assign(filter, await onlyMine(request, "_id"));
       const { items, nextCursor } = await findPage(db().businesses, { filter, sortField: "createdAt", cursor, limit });
       return page(request, await freelancerViews(items), nextCursor);
     },
@@ -109,7 +111,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gigs/freelancers/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "businesses" }),
       schema: { tags: ["ruxstar"], summary: "One freelancer", params: IdParams, response: { 200: ConsoleFreelancerOne, ...Errors }, security },
     },
     async (request) => ok(request, (await freelancerViews([await freelancer(request.params.id)]))[0]!),
@@ -123,7 +125,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/gigs/freelancers/:id/suspend",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "businesses" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Put a freelancer on hold",
@@ -142,7 +144,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/gigs/freelancers/:id/restore",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "businesses" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Lift a hold on a freelancer",
@@ -158,7 +160,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gigs/listings",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: { tags: ["ruxstar"], summary: "Every gig, newest first, drafts included", querystring: ConsoleGigsQuery, response: { 200: ConsoleGigList, ...Errors }, security },
     },
     async (request) => {
@@ -167,6 +169,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
       if (status) filter.status = status;
       if (freelancer) filter.businessId = new ObjectId(freelancer);
       if (q?.trim()) filter.title = { $regex: escapeRegex(q.trim()), $options: "i" };
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().gigs, { filter, sortField: "createdAt", cursor, limit });
       return page(request, await gigViews(items), nextCursor);
     },
@@ -175,7 +178,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gigs/listings/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "gigs" }),
       schema: { tags: ["ruxstar"], summary: "One gig", params: IdParams, response: { 200: ConsoleGigOne, ...Errors }, security },
     },
     async (request) => {
@@ -188,7 +191,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/gigs/listings/:id/take-down",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "gigs" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a gig down",
@@ -233,7 +236,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gigs/orders",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Freelance orders, newest first",
@@ -255,6 +258,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
       if (freelancer) filter.businessId = new ObjectId(freelancer);
       const words = q?.trim().replace(/^#/, "");
       if (words) filter.$or = /^\d+$/.test(words) ? [{ orderNo: Number(words) }] : [{ title: { $regex: escapeRegex(words), $options: "i" } }];
+      Object.assign(filter, await onlyMine(request));
       const { items, nextCursor } = await findPage(db().gigOrders, { filter, sortField: "createdAt", cursor, limit });
       return page(request, await orderViews(app, db(), request, items, "staff"), nextCursor);
     },
@@ -263,7 +267,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/gigs/orders/:id",
     {
-      preHandler: requireRuxstar("orders.view"),
+      preHandler: requireRuxstar("orders.view", { in: "gigOrders" }),
       schema: { tags: ["ruxstar"], summary: "One freelance order, with its files, deliveries and any dispute", params: IdParams, response: { 200: GigOrderOne, ...Errors }, security },
     },
     async (request) => oneOrder(request, await syncGigPayment(app, db(), await order(request.params.id))),
@@ -272,7 +276,7 @@ const gigs: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/gigs/orders/:id/decide",
     {
-      preHandler: [requireRuxstar("orders.manage"), idempotent],
+      preHandler: [requireRuxstar("orders.manage", { in: "gigOrders" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Decide a problem reported on an order: a full, part or no refund",

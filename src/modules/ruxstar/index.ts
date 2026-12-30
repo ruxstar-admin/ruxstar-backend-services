@@ -135,7 +135,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/modules",
     {
-      preHandler: requireRuxstar("modules.view"),
+      preHandler: requireRuxstar("modules.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Every business module and its switches",
@@ -143,7 +143,8 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const docs = await requireDatabase(app.db).moduleSettings.find({}).toArray();
+      const mine = request.staffLimits?.modules ?? [];
+      const docs = (await requireDatabase(app.db).moduleSettings.find({}).toArray()).filter((d) => !mine.length || mine.includes(d.module));
       docs.sort((a, b) => ORDER.indexOf(a.module) - ORDER.indexOf(b.module));
       return page(request, docs.map((d) => view(d, !!app.couriers)), null);
     },
@@ -152,7 +153,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   app.patch(
     "/modules/:module",
     {
-      preHandler: [requireRuxstar("modules.manage"), idempotent],
+      preHandler: [requireRuxstar("modules.manage", { module: (r) => (r.params as { module: string }).module }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary:

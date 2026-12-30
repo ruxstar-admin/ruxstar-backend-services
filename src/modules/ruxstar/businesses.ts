@@ -4,6 +4,7 @@ import { ObjectId, type Filter, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
+import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
 import type { BusinessDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
@@ -115,7 +116,7 @@ const businesses: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/businesses",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", "list"),
       schema: {
         tags: ["ruxstar"],
         summary: "Vendors' businesses, most recently changed first",
@@ -128,7 +129,7 @@ const businesses: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const { q, module, state, cursor, limit } = request.query;
       const { items, nextCursor } = await findPage(db().businesses, {
-        filter: { ...matching(q), ...(module ? { module } : {}), ...stateFilter(state) },
+        filter: { ...matching(q), ...(module ? { module } : {}), ...stateFilter(state), ...(await onlyMine(request, "_id")) },
         sortField: "updatedAt",
         cursor,
         limit,
@@ -140,7 +141,7 @@ const businesses: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/businesses/:id",
     {
-      preHandler: requireRuxstar("businesses.view"),
+      preHandler: requireRuxstar("businesses.view", { in: "businesses" }),
       schema: {
         tags: ["ruxstar"],
         summary: "One business, its vendor and where they are paid",
@@ -156,7 +157,7 @@ const businesses: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/businesses/:id/suspend",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "businesses" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Put a business on hold",
@@ -173,7 +174,7 @@ const businesses: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/businesses/:id/restore",
     {
-      preHandler: [requireRuxstar("businesses.manage"), idempotent],
+      preHandler: [requireRuxstar("businesses.manage", { in: "businesses" }), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Lift a hold on a business",

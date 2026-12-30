@@ -337,8 +337,11 @@ const consoleStats: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const access = await accessOf(request);
       if (!access) throw new AppError("FORBIDDEN");
-      const can = (p: Permission) => access.permissions.includes(p);
+      // The numbers are for all of India, so staff limited to cities get none; staff limited to modules get those modules' own.
+      const can = (p: Permission) => access.permissions.includes(p) && !access.onlyCities.length;
       const only = request.query.module ?? null;
+      const theirs = (module: string) => !access.onlyModules.length || access.onlyModules.includes(module);
+      const everyModule = !access.onlyModules.length;
       const d = db();
       const now = Date.now();
       const counted: number[] = [];
@@ -349,14 +352,14 @@ const consoleStats: FastifyPluginAsyncTypebox = async (app) => {
         return entry.value;
       };
 
-      const money = can("payouts.view") && only !== "delivery";
+      const money = everyModule && can("payouts.view") && only !== "delivery";
       const [peopleBlock, flowRows, heldRows, payoutTotals, rows, queues] = await Promise.all([
         get(!only && can("users.view"), "people", (p) => people(d, p)),
         get(money, "money:flows", (p) => flows(d, p)),
         get(money, "money:held", () => held(d)),
         get(money && !only, "money:payouts", (p) => payouts(d, p)),
         Promise.all(
-          (only ? [only] : MODULES).map(async (module): Promise<ModuleBlock> => {
+          (only ? [only] : MODULES).filter(theirs).map(async (module): Promise<ModuleBlock> => {
             const business = module !== "delivery";
             const [businessCounts, listingCounts, orderCounts] = await Promise.all([
               get(can("businesses.view") && business, `businesses:${module}`, () => businesses(d, module as BusinessModule)),
@@ -366,7 +369,7 @@ const consoleStats: FastifyPluginAsyncTypebox = async (app) => {
             return { module, businesses: businessCounts, listings: listingCounts ?? null, orders: orderCounts, money: null };
           }),
         ),
-        only
+        only || !everyModule
           ? null
           : Promise.all(
               (Object.keys(QUEUES) as (keyof typeof QUEUES)[]).map(async (key) => [key, await get(can(QUEUE_PERMISSION[key]), `queue:${key}`, () => QUEUES[key](d))] as const),

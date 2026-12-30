@@ -114,7 +114,7 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/reports",
     {
-      preHandler: requireRuxstar("reports.view"),
+      preHandler: requireRuxstar("reports.view", "people"),
       schema: {
         tags: ["ruxstar"],
         summary: "Reported posts, one row per post",
@@ -134,7 +134,7 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/reports/:postId/keep",
     {
-      preHandler: [requireRuxstar("reports.act"), idempotent],
+      preHandler: [requireRuxstar("reports.act", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Keep a reported post up and close its reports",
@@ -172,7 +172,7 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/reports/:postId/remove",
     {
-      preHandler: [requireRuxstar("reports.act"), idempotent],
+      preHandler: [requireRuxstar("reports.act", "people"), idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Take a post down and close its reports",
