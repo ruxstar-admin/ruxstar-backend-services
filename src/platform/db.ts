@@ -4391,6 +4391,12 @@ export interface RuxstarStaffDoc extends Stamped {
   title: string;
   modules: string[];
   permissions: string[];
+  /** Who they report to on the Ruxstar team. */
+  managerId?: ObjectId | null;
+  /** A department head: looks after the staff below them, with no more access than their own. */
+  leads?: boolean;
+  /** Set: they work on these modules only. Missing or empty: every module. */
+  onlyModules?: string[];
   grantedBy: ObjectId;
   status: "active" | "revoked";
 }

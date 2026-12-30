@@ -135,6 +135,17 @@ export async function requireAdmin(request: FastifyRequest): Promise<void> {
   if (!request.auth!.roles.admin) throw new AppError("FORBIDDEN");
 }
 
+/** Admins, and department heads on the Ruxstar team. */
+export async function requireStaffLead(request: FastifyRequest): Promise<void> {
+  await requireAuth(request);
+  const auth = request.auth!;
+  if (auth.roles.admin) return;
+  const grant = auth.roles.ruxstarStaff
+    ? await requireDatabase(request.server.db).ruxstarStaff.findOne({ userId: auth.userId, status: "active", leads: true }, { projection: { _id: 1 } })
+    : null;
+  if (!grant) throw new AppError("FORBIDDEN");
+}
+
 /** Admins pass. Ruxstar staff pass when their active grant includes `permission`. */
 export function requireRuxstar(permission: string) {
   return async function ruxstarGuard(request: FastifyRequest): Promise<void> {

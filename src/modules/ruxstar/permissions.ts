@@ -39,19 +39,23 @@ export interface Access {
   admin: boolean;
   title: string | null;
   permissions: Permission[];
+  /** Looks after the staff below them. */
+  leads: boolean;
+  /** Empty: every module. */
+  onlyModules: string[];
 }
 
 /** What the signed-in person may do in the console, or null when they are not on the Ruxstar team. */
 export async function accessOf(request: FastifyRequest): Promise<Access | null> {
   const auth = request.auth!;
-  if (auth.roles.admin) return { admin: true, title: "Admin", permissions: PERMISSIONS.map((p) => p.key) };
+  if (auth.roles.admin) return { admin: true, title: "Admin", permissions: PERMISSIONS.map((p) => p.key), leads: true, onlyModules: [] };
   if (!auth.roles.ruxstarStaff) return null;
   const grant = await requireDatabase(request.server.db).ruxstarStaff.findOne(
     { userId: auth.userId, status: "active" },
-    { projection: { title: 1, permissions: 1 } },
+    { projection: { title: 1, permissions: 1, leads: 1, onlyModules: 1 } },
   );
   if (!grant) return null;
-  return { admin: false, title: grant.title, permissions: grant.permissions.filter(isPermission) };
+  return { admin: false, title: grant.title, permissions: grant.permissions.filter(isPermission), leads: !!grant.leads, onlyModules: grant.onlyModules ?? [] };
 }
 
 /**

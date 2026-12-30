@@ -225,6 +225,38 @@ describe("ruxstar console", () => {
       expect((await call("PUT", `/ruxstar/staff/${hire.userId}`, admin.token, { title: "None", permissions: [] })).statusCode).toBe(400);
     });
 
+    it("lets a department head look after their own team, with no more than their own access", async () => {
+      const head = await person("Dept Head");
+      const put = (by: User, who: User, body: object) => call("PUT", `/ruxstar/staff/${who.userId}`, by.token, body);
+      await put(admin, head, { title: "Head of support", permissions: ["support.view", "support.manage"], leads: true, onlyModules: ["pod", "shop"] });
+      const other = await person("Other Team");
+      await put(admin, other, { title: "Reviewer", permissions: ["kyc.view"] });
+
+      const hire = await person("Team Hire");
+      expect((await put(head, hire, { title: "Agent", permissions: ["kyc.view"] })).statusCode).toBe(403);
+      expect((await put(head, hire, { title: "Agent", permissions: ["support.view"], onlyModules: ["turf"] })).statusCode).toBe(403);
+      expect((await put(head, hire, { title: "Agent", permissions: ["support.view"], leads: true })).statusCode).toBe(403);
+      const added = await put(head, hire, { title: "Agent", permissions: ["support.view"] });
+      expect(added.statusCode, added.body).toBe(200);
+      expect(added.json().data).toMatchObject({ manager: { id: head.userId.toHexString() }, leads: false, onlyModules: ["pod", "shop"] });
+
+      expect((await call("GET", "/ruxstar/staff", head.token)).json().data.map((s: { user: { id: string } }) => s.user.id)).toEqual([hire.userId.toHexString()]);
+      expect((await call("GET", "/ruxstar/staff", hire.token)).statusCode).toBe(403);
+      expect((await put(head, other, { title: "Mine now", permissions: ["support.view"] })).statusCode).toBe(403);
+      expect((await call("DELETE", `/ruxstar/staff/${other.userId}`, head.token)).statusCode).toBe(403);
+      expect((await put(head, head, { title: "Boss", permissions: ["support.view"] })).statusCode).toBe(403);
+      // Nobody can end up below themselves.
+      expect((await put(admin, head, { title: "Head of support", permissions: ["support.view"], managerId: hire.userId.toHexString() })).statusCode).toBe(400);
+
+      // An older app saves without the new fields: they stay.
+      const saved = (await put(admin, head, { title: "Head of support", permissions: ["support.view"] })).json().data;
+      expect(saved).toMatchObject({ leads: true, onlyModules: ["pod", "shop"] });
+
+      expect((await call("DELETE", `/ruxstar/staff/${head.userId}`, admin.token)).statusCode).toBe(200);
+      expect((await call("GET", "/ruxstar/staff", head.token)).statusCode).toBe(403);
+      expect((await stack.db.ruxstarStaff.findOne({ userId: hire.userId }))?.managerId ?? null).toBeNull();
+    });
+
     it("audits a save that changes nothing only once", async () => {
       const hire = await person("Same Again");
       const body = { title: "Support", permissions: ["support.view"] };

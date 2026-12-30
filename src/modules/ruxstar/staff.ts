@@ -2,32 +2,50 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ObjectId, type WithId } from "mongodb";
 import { Errors } from "../../contracts/common.js";
 import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
-import { requireAdmin } from "../../platform/auth.js";
+import { requireStaffLead } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
 import { stamp, type RuxstarStaffDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { StaffBody, StaffList, StaffOne, StaffParams, type StaffMember } from "./contracts.js";
-import { assertCanManage, isPermission } from "./permissions.js";
+import { accessOf, assertCanManage, isPermission } from "./permissions.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const USER_PROJECTION = { name: 1, username: 1, phone: 1, avatar: 1 } as const;
 
-/** Ruxstar staff and what each may do. Admins only. */
+type Grant = Pick<RuxstarStaffDoc, "userId" | "managerId">;
+
+/** Everyone below this person, however many steps down. */
+export function teamOf(grants: Grant[], head: ObjectId): Set<string> {
+  const team = new Set<string>();
+  let level = [head.toHexString()];
+  while (level.length) {
+    const next = grants.filter((g) => g.managerId && level.includes(g.managerId.toHexString())).map((g) => g.userId.toHexString());
+    level = next.filter((id) => !team.has(id) && id !== head.toHexString());
+    for (const id of level) team.add(id);
+  }
+  return team;
+}
+
+/** Ruxstar staff and what each may do. Admins manage everyone, department heads the people below them. */
 const staff: FastifyPluginAsyncTypebox = async (app) => {
   const db = () => requireDatabase(app.db);
 
   async function present(grants: WithId<RuxstarStaffDoc>[]): Promise<StaffMember[]> {
     const people = await db()
-      .users.find({ _id: { $in: grants.map((g) => g.userId) } }, { projection: USER_PROJECTION })
+      .users.find({ _id: { $in: grants.flatMap((g) => (g.managerId ? [g.userId, g.managerId] : [g.userId])) } }, { projection: USER_PROJECTION })
       .toArray();
     return grants.map((g) => {
       const u = people.find((p) => p._id.equals(g.userId));
+      const boss = g.managerId ? people.find((p) => p._id.equals(g.managerId!)) : null;
       return {
         user: { id: g.userId.toHexString(), name: u?.name ?? "", username: u?.username ?? "", phone: u?.phone ?? "", avatarUrl: u?.avatar ?? null },
         title: g.title,
         permissions: g.permissions.filter(isPermission),
+        manager: boss ? { id: boss._id.toHexString(), name: boss.name ?? "" } : null,
+        leads: !!g.leads,
+        onlyModules: g.onlyModules ?? [],
         status: g.status,
         grantedAt: g.createdAt.toISOString(),
         updatedAt: g.updatedAt.toISOString(),
@@ -38,28 +56,31 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/staff",
     {
-      preHandler: requireAdmin,
+      preHandler: requireStaffLead,
       schema: {
         tags: ["ruxstar"],
         summary: "Ruxstar staff, active first",
+        description: "A department head sees only the people below them.",
         response: { 200: StaffList, ...Errors },
         security,
       },
     },
     async (request) => {
       const grants = await db().ruxstarStaff.find({}).sort({ status: 1, updatedAt: -1 }).limit(200).toArray();
-      return page(request, await present(grants), null);
+      const auth = request.auth!;
+      const team = auth.roles.admin ? null : teamOf(grants, auth.userId);
+      return page(request, await present(team ? grants.filter((g) => team.has(g.userId.toHexString())) : grants), null);
     },
   );
 
   app.put(
     "/staff/:userId",
     {
-      preHandler: [requireAdmin, idempotent],
+      preHandler: [requireStaffLead, idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Make someone Ruxstar staff, or change their title and permissions",
-        description: "Also brings back staff who were removed.",
+        description: "Also brings back staff who were removed. A department head can give only access they have, to people below them.",
         params: StaffParams,
         body: StaffBody,
         response: { 200: StaffOne, ...Errors },
@@ -71,7 +92,36 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
       const userId = new ObjectId(request.params.userId);
       const user = await database.users.findOne({ _id: userId }, { projection: { roles: 1, status: 1 } });
       if (!user || user.status === "deleted") throw new AppError("NOT_FOUND", "No account with that id.");
-      assertCanManage(request, user);
+      const admin = !!request.auth!.roles.admin;
+      const grants = await database.ruxstarStaff.find({}, { projection: { userId: 1, managerId: 1, leads: 1, onlyModules: 1, status: 1 } }).toArray();
+      const old = grants.find((g) => g.userId.equals(userId));
+      const me = request.auth!.userId;
+      let managerId = request.body.managerId === undefined ? (old?.managerId ?? null) : request.body.managerId ? new ObjectId(request.body.managerId) : null;
+      let leads = request.body.leads ?? !!old?.leads;
+      let onlyModules: string[] = request.body.onlyModules ?? old?.onlyModules ?? [];
+      if (admin) assertCanManage(request, user);
+      else {
+        const mine = (await accessOf(request))!;
+        const team = teamOf(grants, me);
+        if (userId.equals(me)) throw new AppError("FORBIDDEN", "You can't do this to your own account.");
+        if (user.roles?.admin) throw new AppError("FORBIDDEN", "Admins can't be changed here.");
+        if (old && !team.has(userId.toHexString())) throw new AppError("FORBIDDEN", "They are not in your team.");
+        if (request.body.permissions.some((p) => !mine.permissions.includes(p))) throw new AppError("FORBIDDEN", "You can only give access you have yourself.");
+        if (request.body.leads !== undefined && request.body.leads !== !!old?.leads) throw new AppError("FORBIDDEN", "Only an admin can choose department heads.");
+        leads = !!old?.leads;
+        managerId ??= me;
+        if (!managerId.equals(me) && !team.has(managerId.toHexString())) throw new AppError("FORBIDDEN", "Pick a manager from your own team.");
+        if (mine.onlyModules.length) {
+          if (!onlyModules.length) onlyModules = mine.onlyModules;
+          if (onlyModules.some((m) => !mine.onlyModules.includes(m))) throw new AppError("FORBIDDEN", "You can only give access to modules you work on.");
+        }
+      }
+      if (managerId) {
+        const boss = managerId;
+        if (boss.equals(userId) || teamOf(grants, userId).has(boss.toHexString())) throw new AppError("VALIDATION_FAILED", "They can't report to themselves or to someone below them.");
+        const known = grants.some((g) => g.userId.equals(boss) && g.status === "active") || (await database.users.countDocuments({ _id: boss, "roles.admin": true })) > 0;
+        if (!known) throw new AppError("VALIDATION_FAILED", "Their manager must be on the Ruxstar team.");
+      }
       const title = request.body.title.trim();
       const permissions = [...request.body.permissions];
       const modules = [...new Set(permissions.map((p) => p.split(".")[0]!))];
@@ -80,7 +130,16 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
       const saved = await database.transaction(async (session) => {
         const now = new Date();
         const before = await database.ruxstarStaff.findOne({ userId }, { session });
-        const change = { title, permissions, modules, status: "active" as const };
+        // Optional fields are written only when they say something, so older grants stay as they are.
+        const change = {
+          title,
+          permissions,
+          modules,
+          status: "active" as const,
+          ...(managerId || before?.managerId ? { managerId } : {}),
+          ...(leads || before?.leads ? { leads } : {}),
+          ...(onlyModules.length || before?.onlyModules?.length ? { onlyModules } : {}),
+        };
         const diff = before ? diffOf(before, change) : { title: { from: null, to: title }, permissions: { from: null, to: permissions } };
         if (before && !Object.keys(diff).length) return before;
         let after: WithId<RuxstarStaffDoc>;
@@ -118,11 +177,11 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
   app.delete(
     "/staff/:userId",
     {
-      preHandler: [requireAdmin, idempotent],
+      preHandler: [requireStaffLead, idempotent],
       schema: {
         tags: ["ruxstar"],
         summary: "Remove someone from Ruxstar staff",
-        description: "They lose console access at once. Their account stays as it is.",
+        description: "They lose console access at once. Their account stays as it is. Anyone reporting to them moves to their manager.",
         params: StaffParams,
         response: { 200: StaffOne, ...Errors },
         security,
@@ -132,6 +191,10 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
       const database = db();
       const userId = new ObjectId(request.params.userId);
       const actor = actorOf(request);
+      if (!request.auth!.roles.admin) {
+        const grants = await database.ruxstarStaff.find({}, { projection: { userId: 1, managerId: 1 } }).toArray();
+        if (!teamOf(grants, request.auth!.userId).has(userId.toHexString())) throw new AppError("FORBIDDEN", "They are not in your team.");
+      }
       const saved = await database.transaction(async (session) => {
         const now = new Date();
         const after = await database.ruxstarStaff.findOneAndUpdate(
@@ -140,6 +203,7 @@ const staff: FastifyPluginAsyncTypebox = async (app) => {
           { session, returnDocument: "after" },
         );
         if (!after) throw new AppError("NOT_FOUND", "They are not on the Ruxstar staff.");
+        await database.ruxstarStaff.updateMany({ managerId: userId }, { $set: { managerId: after.managerId ?? null, updatedAt: now } }, { session });
         await database.users.updateOne({ _id: userId }, { $set: { "roles.ruxstarStaff": false, updatedAt: now } }, { session });
         await writeAudit(
           database,
