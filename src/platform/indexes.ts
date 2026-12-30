@@ -288,6 +288,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.coachingBatches.createIndex({ status: 1, "cancellation.at": 1 }),
     db.coachingSessions.createIndex({ batchId: 1, startsAt: 1 }),
     db.coachingSessions.createIndex({ courseId: 1 }),
+    db.coachingSessions.createIndex({ businessId: 1, startsAt: 1 }),
     db.coachingSessions.createIndex({ startsAt: 1 }),
     // Places: one open place per student and batch, and one demo per student and course; the payment and timers; the
     // customer's lists; a course's and batch's students; and the institute's money.
@@ -325,6 +326,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // holds running out.
     db.turfSlots.createIndex({ courtId: 1, startAt: 1 }, { unique: true }),
     db.turfSlots.createIndex({ groundId: 1, startAt: 1 }),
+    db.turfSlots.createIndex({ businessId: 1, startAt: 1 }),
     db.turfSlots.createIndex({ bookingId: 1 }, { partialFilterExpression: { bookingId: { $type: "objectId" } } }),
     db.turfSlots.createIndex({ status: 1, holdUntil: 1 }, { partialFilterExpression: { status: "held" } }),
     // Bookings: the payment, the customer's lists, a ground's and business's, a court's upcoming, and the timers.
@@ -355,6 +357,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.staysReservations.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
     db.staysReservations.createIndex({ propertyId: 1, createdAt: -1, _id: -1 }),
     db.staysReservations.createIndex({ propertyId: 1, status: 1, from: 1 }),
+    db.staysReservations.createIndex({ businessId: 1, status: 1, from: 1 }),
     db.staysReservations.createIndex({ status: 1, holdUntil: 1 }),
     db.staysReservations.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
     db.staysReservations.createIndex({ rentRemindAt: 1 }, { partialFilterExpression: { rentRemindAt: { $type: "date" } } }),
@@ -370,6 +373,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.shopOrders.createIndex({ "payment.gatewayOrderId": 1 }, { unique: true }),
     db.shopOrders.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
     db.shopOrders.createIndex({ businessId: 1, status: 1, createdAt: -1, _id: -1 }),
+    // The vendor dashboard and Orders, across a vendor's shops.
+    db.shopOrders.createIndex({ vendorId: 1, status: 1, createdAt: -1, _id: -1 }),
     db.shopOrders.createIndex({ createdAt: -1, _id: -1 }),
     db.shopOrders.createIndex({ status: 1, holdUntil: 1 }),
     db.shopOrders.createIndex({ status: 1, acceptBy: 1 }),
@@ -444,6 +449,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.apptBookings.createIndex({ staffId: 1, status: 1, endAt: 1 }),
     db.apptBookings.createIndex({ status: 1, holdUntil: 1 }),
     db.apptBookings.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.apptBookings.createIndex({ businessId: 1, status: 1, startAt: 1 }),
     db.apptBookings.createIndex({ vendorId: 1, releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
     db.apptBookings.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),
     // Function halls: venues for the listing (by city or capacity), the owner's and the console's lists; halls in their venue's
@@ -471,11 +477,13 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.hallBookings.createIndex({ status: 1, holdUntil: 1 }),
     db.hallBookings.createIndex({ status: 1, balanceDueAt: 1 }, { partialFilterExpression: { balanceDueAt: { $type: "date" } } }),
     db.hallBookings.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.hallBookings.createIndex({ businessId: 1, status: 1, startAt: 1 }),
     db.hallBookings.createIndex({ vendorId: 1, releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
     db.hallBookings.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),
     db.hallBookings.createIndex({ createdAt: -1 }),
     db.hallVisits.createIndex({ venueId: 1, customerId: 1 }, { unique: true, partialFilterExpression: { open: true } }),
     db.hallVisits.createIndex({ venueId: 1, createdAt: -1, _id: -1 }),
+    db.hallVisits.createIndex({ vendorId: 1, status: 1 }),
     db.hallVisits.createIndex({ customerId: 1, createdAt: -1, _id: -1 }),
     // Gyms: the listing (newest, by city, or near a point), the owner's and the console's lists; memberships by customer and
     // gym (the desk's members lists run by end date), one trial per customer and gym, and the timers (holds, shares due,
@@ -495,6 +503,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.gymMemberships.createIndex({ gymId: 1, customerId: 1, status: 1 }),
     db.gymMemberships.createIndex({ status: 1, holdUntil: 1 }),
     db.gymMemberships.createIndex({ releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
+    db.gymMemberships.createIndex({ businessId: 1, status: 1, endAt: 1 }),
     db.gymMemberships.createIndex({ vendorId: 1, releaseAt: 1 }, { partialFilterExpression: { releaseAt: { $type: "date" } } }),
     db.gymMemberships.createIndex({ "refunds.status": 1 }, { partialFilterExpression: { "refunds.status": "pending" } }),
     db.gymMemberships.createIndex({ remindAt: 1 }, { partialFilterExpression: { remindAt: { $type: "date" } } }),
