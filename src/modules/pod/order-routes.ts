@@ -196,13 +196,14 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       else if (body.address) await reachable(db(), app.couriers, shop, body.address);
       const byDistance = body.method !== "pickup" && shopFeeOf(shop).perKm > 0;
       const drop = byDistance ? await dropPoint(app, body.address) : null;
-      if (byDistance && addressAsksLocation(body.address)) requireDrop(drop);
       const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
       const ranked =
         body.courier === undefined
           ? null
           : await couriersFor(db(), app.couriers, shop, { product: body.product, units: priced.price.units, pickup: body.method === "pickup" }, body.address);
       const couriers = ranked && courierChoices(ranked, priced.turnaroundDays);
+      // A courier company finds the customer by address and pincode, so only our own trips need the map.
+      if (!couriers && byDistance && addressAsksLocation(body.address)) requireDrop(drop);
       const chosen = couriers && (couriers.find((c) => c.id === body.courier) ?? couriers[0]!);
       const ctx = userId && couponContext(shop, userId, priced.price.items);
       const [check, offers] = ctx ? await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]) : [null, []];
@@ -276,7 +277,8 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         address = { ...rest, name: rest.name.trim(), line: rest.line.trim(), city: rest.city.trim(), ...(landmark ? { landmark } : {}) };
       }
       const files = withRanges(body.product, await filesFor(database, userId, body.fileIds), body.pageRanges);
-      const drop = pickup ? (address.point ?? null) : requireDrop(await dropPoint(app, body.address));
+      const found = pickup ? (address.point ?? null) : await dropPoint(app, body.address);
+      const drop = pickup || body.courier ? found : requireDrop(found);
       const priced = priceOf(shop, body, files.reduce((sum, f) => sum + f.pages, 0), await chargesOf(database), drop);
       const check = body.couponCode ? await checkCode(database, body.couponCode, couponContext(shop, userId, priced.price.items)) : null;
       if (check?.problem) throw new AppError("COUPON_INVALID", check.problem, [{ path: "body/couponCode", message: check.problem }]);

@@ -325,6 +325,19 @@ describe("automatic delivery", () => {
       expect((await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.pickedCourier).toMatchObject({ name: "Courier 2", charge: 9000 });
     }, 120_000);
 
+    it("doesn't need the map to find an address a courier goes to, only one of our own trips does", async () => {
+      const { owner, shopId, customer } = await weighed(105);
+      await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.deliveryFee": { base: 2000, includedKm: 2, perKm: 1000 } } });
+      const { point: _p, ...unmapped } = FAR;
+      const { data } = await ask(customer, shopId, { courier: 2, address: { ...toFar, line: FAR.line } });
+      expect(data).toMatchObject({ courier: 2, delivery: 9000, deliveryKnown: true });
+      expect((await ask(customer, shopId, { address: { ...toFar, line: FAR.line } })).error.message).toContain("on the map");
+      expect(await paid(customer, shopId, unmapped, { courier: undefined })).toMatchObject({ refused: { message: expect.stringContaining("on the map") } });
+      const order = await paid(customer, shopId, unmapped, agreed(data.couriers.find((c: Choice) => c.id === 2)));
+      await makeReady(owner, order.id);
+      expect(await doc(order.id)).toMatchObject({ address: { point: null }, courierCost: 9000, shipment: { state: "booked" } });
+    }, 120_000);
+
     it("asks again when the price rose, the date moved or the courier is gone, and never charges more than shown", async () => {
       const { shopId, customer } = await weighed(103);
       const { data } = await ask(customer, shopId, { courier: 1, address: toFar });
