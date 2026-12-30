@@ -237,6 +237,17 @@ export async function chargesOf(db: Database): Promise<{ commissionBps: number; 
   return { commissionBps: settings?.commissionBps ?? 0, platformFee: settings?.platformFee ?? 0 };
 }
 
+const checkTotal = (total: number) => {
+  if (total > MAX_ORDER_TOTAL) throw invalid("body/quantity", "Orders over ₹5,00,000 can't be paid online. Split it into smaller orders.");
+};
+
+/** The courier's price instead of the shop's own delivery fee. */
+export function withCourierFee<P extends { items: number; platformFee: number }>(price: P, charge: number) {
+  const total = price.items + charge + price.platformFee;
+  checkTotal(total);
+  return { ...price, delivery: charge, deliveryKm: null, total };
+}
+
 /**
  * What an order costs. A unit is a piece, or a page of one copy for documents. The bulk tier with the
  * highest `from` the order reaches sets the unit price when it is lower; extras for the chosen
@@ -299,7 +310,7 @@ export function priceOf(
   const deliveryKm = pickup ? null : roadKm(shop.location?.point, drop);
   const delivery = pickup ? 0 : rateFor(shopFeeOf(shop), deliveryKm);
   const total = items + delivery + charges.platformFee;
-  if (total > MAX_ORDER_TOTAL) throw invalid("body/quantity", "Orders over ₹5,00,000 can't be paid online. Split it into smaller orders.");
+  checkTotal(total);
 
   return {
     label: info.label,
@@ -938,6 +949,7 @@ const core = (doc: PodOrderDoc, links: PhotoLinks) => ({
   readyBy: iso(readyDate(doc)),
   readyMoved: doc.readyMoved && doc.readyBy ? { from: doc.readyBy.toISOString(), reason: doc.readyMoved.reason, at: doc.readyMoved.at.toISOString() } : null,
   deliveredAt: iso(doc.deliveredAt),
+  ...(doc.pickedCourier && { pickedCourier: { name: doc.pickedCourier.name, charge: doc.pickedCourier.charge, due: doc.pickedCourier.due } }),
   ...courierView(doc),
   canReport: canReport(doc),
   reportUntil: doc.status === "delivered" && doc.deliveredAt && !doc.problem ? new Date(doc.deliveredAt.getTime() + HOLD_MS).toISOString() : null,

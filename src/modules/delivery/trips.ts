@@ -101,7 +101,7 @@ export async function deliveryOptions(db: Database, order: PodOrderDoc) {
     orderStatus: order.status,
     canAssign: !problem,
     reason: problem,
-    askParcel: order.method !== "pickup" && shop.pod?.ownDelivery === false && rules.couriers,
+    askParcel: order.method !== "pickup" && (shop.pod?.ownDelivery === false || Boolean(order.pickedCourier)) && rules.couriers,
     team,
     partner: { available: !quote.reason, reason: quote.reason, pay: quote.pay, distanceKm: quote.distanceKm, online },
   };

@@ -87,6 +87,7 @@ export function shopView(doc: BusinessDoc): Omit<Shop, "yours"> {
           color: price.color,
           extras: price.extras.filter((e) => offered[e.option]?.includes(e.value)),
           tiers: price.tiers,
+          ...(pod.ownDelivery === false && price.unitGrams && doc.location?.pincode ? { byCourier: true } : {}),
           options: Object.entries(offered).map(([option, values]) => ({ option, values })),
         },
       ];

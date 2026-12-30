@@ -117,6 +117,7 @@ function toPrice(body: Static<typeof PodPriceBody>, index: number, before: PodPr
   }
   // Apps from before this don't send it, so what the shop chose stays.
   const offered = body.offered ?? before?.offered;
+  const unitGrams = body.unitGrams === undefined ? before?.unitGrams : body.unitGrams;
   for (const [i, { option, values }] of (body.offered ?? []).entries()) {
     const all = info.options[option as keyof typeof info.options];
     if (!all) throw invalid(`${at}/offered/${i}/option`, `${info.label} has no ${option} option.`);
@@ -137,6 +138,7 @@ function toPrice(body: Static<typeof PodPriceBody>, index: number, before: PodPr
     color: perPage ? (body.color ?? null) : null,
     extras: [...extras.values()],
     ...(offered && { offered }),
+    ...(unitGrams && { unitGrams }),
     tiers: [...tiers.values()].sort((a, b) => a.from - b.from),
   };
 }

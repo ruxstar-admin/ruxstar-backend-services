@@ -74,8 +74,10 @@ export async function startAuto<T extends PodOrderDoc | ShopOrderDoc>(app: Fasti
   if (o.status !== readyOf(order) || o.method === "pickup") return o;
   try {
     const shop = await db.businesses.findOne({ _id: shopIdOf(order) }, { projection: { "pod.ownDelivery": 1, "shop.ownDelivery": 1 } });
-    const auto = (order.kind === "print" ? shop?.pod?.ownDelivery : shop?.shop?.ownDelivery) === false;
-    const set = { ...(parcel ? { parcel } : {}), ...(auto ? { auto: { state: "running" as const, tried: [], why: null, at: new Date() } } : {}) };
+    // The customer paid for a courier company, so it goes straight to one, whatever the shop chose since.
+    const picked = order.kind === "print" && Boolean(order.o.pickedCourier);
+    const auto = picked || (order.kind === "print" ? shop?.pod?.ownDelivery : shop?.shop?.ownDelivery) === false;
+    const set = { ...(parcel ? { parcel } : {}), ...(auto ? { auto: { state: "running" as const, tried: picked ? (["team", "partner"] as AutoTurn[]) : [], why: null, at: new Date() } } : {}) };
     if (!Object.keys(set).length) return o;
     const started = await change(db, order, { status: readyOf(order) }, { $set: set });
     return (started && auto ? (await advance(app, db, started)).o : (started ?? order).o) as T;
@@ -180,12 +182,16 @@ export async function courierOffers(app: FastifyInstance, db: Database, order: O
   return quotes.length ? "Every courier that serves this address is paused." : "No courier serves this address.";
 }
 
-/** Picks the best courier the shop's share covers and books it. Answers with why not, when nothing was booked. */
+/** Picks the customer's courier, else the best one, that the shop's share covers and books it. Answers with why not, when nothing was booked. */
 async function toCourier(app: FastifyInstance, db: Database, order: Order): Promise<string | null> {
   const found = await courierOffers(app, db, order);
   if (typeof found === "string") return found;
   const { ranked, left } = found;
-  const options = ranked.filter((q) => q.charge <= left).slice(0, MAX_COURIERS);
+  const picked = order.kind === "print" ? order.o.pickedCourier?.id : undefined;
+  const options = ranked
+    .filter((q) => q.charge <= left)
+    .sort((a, b) => Number(b.id === picked) - Number(a.id === picked))
+    .slice(0, MAX_COURIERS);
   if (!options.length) return `The cheapest courier costs ${rupees(Math.min(...ranked.map((q) => q.charge)))}, more than the shop's share.`;
   return send(app, db, order, options, ranked, "auto");
 }

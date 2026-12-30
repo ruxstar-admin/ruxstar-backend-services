@@ -59,8 +59,10 @@ import {
   signingKey,
   sniff,
   syncPayment,
+  withCourierFee,
   withRanges,
 } from "./orders.js";
+import { agreedCourier, courierChoices, couriersFor } from "./courier-choice.js";
 import { applyDue, dueApplied } from "./order-rules.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -196,10 +198,16 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const drop = byDistance ? await dropPoint(app, body.address) : null;
       if (byDistance && addressAsksLocation(body.address)) requireDrop(drop);
       const priced = priceOf(shop, body, pages, await chargesOf(db()), drop);
+      const ranked =
+        body.courier === undefined
+          ? null
+          : await couriersFor(db(), app.couriers, shop, { product: body.product, units: priced.price.units, pickup: body.method === "pickup" }, body.address);
+      const couriers = ranked && courierChoices(ranked, priced.turnaroundDays);
+      const chosen = couriers && (couriers.find((c) => c.id === body.courier) ?? couriers[0]!);
       const ctx = userId && couponContext(shop, userId, priced.price.items);
       const [check, offers] = ctx ? await Promise.all([body.couponCode ? checkCode(db(), body.couponCode, ctx) : null, offersFor(db(), ctx)]) : [null, []];
       const { units, unitPrice, extrasPerUnit, extras, items, discount, coupon, platformFee, delivery, deliveryKm, total } = withCoupon(
-        priced.price,
+        chosen ? withCourierFee(priced.price, chosen.charge) : priced.price,
         check?.coupon ?? null,
       );
       return ok(request, {
@@ -216,11 +224,12 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
         total,
         pages,
         // An address that can't be found on the map is charged the starting fee, so that price is final too.
-        deliveryKnown: !byDistance || !!body.address,
+        deliveryKnown: chosen ? true : (!byDistance || !!body.address) && (body.courier === undefined || body.method === "pickup" || !!body.address?.pincode),
         minOrder: priced.minOrder,
         turnaroundDays: priced.turnaroundDays,
         couponProblem: check?.problem ?? null,
         offers,
+        ...(couriers && { couriers, courier: chosen!.id }),
       });
     },
   );
@@ -271,7 +280,14 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
       const priced = priceOf(shop, body, files.reduce((sum, f) => sum + f.pages, 0), await chargesOf(database), drop);
       const check = body.couponCode ? await checkCode(database, body.couponCode, couponContext(shop, userId, priced.price.items)) : null;
       if (check?.problem) throw new AppError("COUPON_INVALID", check.problem, [{ path: "body/couponCode", message: check.problem }]);
-      const price = withCoupon(priced.price, check?.coupon ?? null);
+      const picked =
+        body.courier &&
+        agreedCourier(
+          await couriersFor(database, app.couriers, shop, { product: body.product, units: priced.price.units, pickup }, body.address, { fresh: true }),
+          body.courier,
+          priced.turnaroundDays,
+        );
+      const price = withCoupon(picked ? withCourierFee(priced.price, picked.charge) : priced.price, check?.coupon ?? null);
       const user = await database.users.findOne({ _id: userId }, { projection: { phone: 1, name: 1 } });
 
       const id = new ObjectId();
@@ -310,6 +326,7 @@ const orders: FastifyPluginAsyncTypebox = async (app) => {
           files: files.map((f) => ({ id: f._id, key: f.key, name: f.name, contentType: f.contentType, bytes: f.bytes, pages: f.pages, ...(f.pageRange && { pageRange: f.pageRange }) })),
           price,
           ...(pickup && { method: "pickup" as const }),
+          ...(picked && { pickedCourier: picked }),
           address: { ...address, point: drop },
           note: body.note?.trim() || null,
           status: "awaiting_payment",

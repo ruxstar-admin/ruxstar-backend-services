@@ -141,7 +141,7 @@ describe("automatic delivery", () => {
     return id;
   }
 
-  async function paid(customer: User, shopId: string, address: object = { ...ADDRESS, point: DROP_POINT }) {
+  async function paid(customer: User, shopId: string, address: object = { ...ADDRESS, point: DROP_POINT }, more: object = {}) {
     const file = (
       await stack.app.inject({
         method: "POST",
@@ -158,7 +158,9 @@ describe("automatic delivery", () => {
       fileIds: [file.id],
       address,
       returnTo: BACK,
+      ...more,
     });
+    if ("courier" in more && res.statusCode !== 201) return { refused: res.json().error, id: "", orderNo: 0, price: { delivery: 0, deliveryKm: null, total: 0 } };
     expect(res.statusCode, res.body).toBe(201);
     const url = new URL(res.json().data.checkoutUrl);
     expect((await stack.app.inject({ method: "POST", url: `${url.pathname}/test${url.search}` })).json()).toEqual({ status: "placed" });
@@ -260,6 +262,102 @@ describe("automatic delivery", () => {
     await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.ownDelivery": false, "pod.serveAll": true } });
     return { owner, shopId, customer: await signIn(stack) };
   }
+
+  describe("the customer picks the courier", () => {
+    /** Each test has its own weight, so a price kept for one is never seen by another. */
+    async function weighed(grams: number) {
+      const shop = await autoShop();
+      const id = new ObjectId(shop.shopId);
+      const { minQuantity: _m, model: _o, ...price } = (await stack.db.businesses.findOne({ _id: id }))!.pod!.prices[0]!;
+      expect((await call("PATCH", `/vendor/businesses/${shop.shopId}/pod`, shop.owner.token, { prices: [{ product: "tshirts", basePrice: price.basePrice, tiers: price.tiers, unitGrams: grams }] })).statusCode).toBe(200);
+      desk.quotes = [{ ...quote(1, 6000), hours: 96, onTime: 5, pickup: 5 }, { ...quote(2, 9000), hours: 24 }, { ...quote(3, 5000), hours: null, onTime: 0, pickup: 0, returns: 0 }];
+      return shop;
+    }
+    const ask = async (customer: User, shopId: string, more: object) =>
+      (await call("POST", "/pod/quote", customer.token, { shopId, product: "tshirts", options: { size: "M" }, quantity: 12, fileIds: [], ...more })).json();
+    type Choice = { id: number; charge: number; due: string | null; labels: string[] };
+    const toFar = { city: FAR.city, pincode: FAR.pincode };
+    const agreed = ({ id, charge, due }: Choice) => ({ courier: { id, charge, due } });
+
+    it("shows recommended, cheapest and fastest with their price, only where a courier would take it", async () => {
+      const { owner, shopId, customer } = await weighed(101);
+      const { data } = await ask(customer, shopId, { courier: null, address: toFar });
+      expect(data.couriers.map((c: Choice) => [c.id, c.labels])).toEqual([[1, ["Recommended"]], [3, ["Cheapest"]], [2, ["Fastest"]]]);
+      expect(data.couriers[1].due).toBeNull();
+      expect(data.couriers[0].due > data.couriers[2].due).toBe(true);
+      expect(data).toMatchObject({ courier: 1, delivery: 6000, total: 300_000 + 500 + 6000, deliveryKnown: true });
+      expect(await ask(customer, shopId, { courier: 2, address: toFar })).toMatchObject({ data: { courier: 2, delivery: 9000, total: 309_500 } });
+      // Apps from before this, Ruxstar's own area, pickup and no address yet: the shop's fee, as before.
+      for (const more of [{ address: toFar }, { courier: null, address: { city: "Hyderabad", pincode: "500084" } }, { courier: null }]) {
+        const same = await ask(customer, shopId, more);
+        expect(same.data).toMatchObject({ delivery: 0, total: 300_500 });
+        expect(same.data.couriers).toBeUndefined();
+      }
+      const page = async () => (await call("GET", `/pod/shops/${shopId}`, customer.token)).json().data.catalog[0].byCourier;
+      expect(await page()).toBe(true);
+      // An older app saves prices without the weight: it stays. Null takes it away.
+      const save = (more: object) => call("PATCH", `/vendor/businesses/${shopId}/pod`, owner.token, { prices: [{ product: "tshirts", basePrice: 30_000, tiers: [{ from: 10, unitPrice: 25_000 }], ...more }] });
+      await save({});
+      expect(await page()).toBe(true);
+      expect((await save({ unitGrams: null })).json().data.pod.prices[0].unitGrams ?? null).toBeNull();
+      expect(await page()).toBeUndefined();
+      expect((await ask(customer, shopId, { courier: null, address: toFar })).data.couriers).toBeUndefined();
+    }, 120_000);
+
+    it("books the one the customer paid for, straight away, and costs the shop nothing", async () => {
+      const { owner, shopId, customer } = await weighed(102);
+      await partner("Asha");
+      const { data } = await ask(customer, shopId, { courier: 2, address: toFar });
+      const order = await paid(customer, shopId, FAR, agreed(data.couriers.find((c: Choice) => c.id === 2)));
+      expect(order.price).toMatchObject({ delivery: 9000, total: 309_500 });
+      // Switching to Self staff later doesn't take away what the customer paid for.
+      await stack.db.businesses.updateOne({ _id: new ObjectId(shopId) }, { $set: { "pod.ownDelivery": true } });
+      expect((await call("GET", `/vendor/orders/${order.id}/delivery`, owner.token)).json().data.askParcel).toBe(true);
+      await makeReady(owner, order.id);
+      const after = await doc(order.id);
+      expect(after).toMatchObject({ pickedCourier: { id: 2, charge: 9000 }, courier: { name: "Courier 2" }, courierCost: 9000, shipment: { state: "booked" } });
+      expect(await stack.db.deliveryJobs.countDocuments({})).toBe(0);
+      await Promise.all([sweep(), sweep()]);
+      expect(await taken(owner)).toBe(9000);
+      await balanced();
+      const { price } = (await call("GET", `/vendor/orders/${order.id}`, owner.token)).json().data;
+      expect(price.payoutLeft).toBe(price.items - price.commission);
+      expect((await call("GET", `/pod/orders/${order.id}`, customer.token)).json().data.pickedCourier).toMatchObject({ name: "Courier 2", charge: 9000 });
+    }, 120_000);
+
+    it("asks again when the price rose, the date moved or the courier is gone, and never charges more than shown", async () => {
+      const { shopId, customer } = await weighed(103);
+      const { data } = await ask(customer, shopId, { courier: 1, address: toFar });
+      const first = data.couriers[0] as Choice;
+      const tryWith = (list: CourierQuote[]) => {
+        desk.quotes = list;
+        return paid(customer, shopId, FAR, agreed(first));
+      };
+      expect(await tryWith([{ ...quote(1, 6100), hours: 96 }])).toMatchObject({ refused: { code: "CONFLICT", message: expect.stringContaining("price") } });
+      expect(await tryWith([{ ...quote(1, 6000), hours: 200 }])).toMatchObject({ refused: { code: "CONFLICT", message: expect.stringContaining("date") } });
+      expect(await tryWith([quote(2, 1000)])).toMatchObject({ refused: { code: "CONFLICT", message: expect.stringContaining("isn't available") } });
+      expect(await stack.db.podOrders.countDocuments({})).toBe(0);
+      // The refused try refreshed the price shown.
+      expect((await ask(customer, shopId, { courier: 1, address: toFar })).data).toMatchObject({ courier: 2, delivery: 1000 });
+      expect((await tryWith([{ ...quote(1, 5500), hours: 90 }])).price).toMatchObject({ delivery: 5500, total: 306_000 });
+      desk.noPrices = new CourierError("No answer", false);
+      expect(await paid(customer, shopId, FAR, agreed(first))).toMatchObject({ refused: { code: "VALIDATION_FAILED" } });
+    }, 120_000);
+
+    it("tries the others when that courier says no, at no cost to the customer", async () => {
+      const { owner, shopId, customer } = await weighed(104);
+      const { data } = await ask(customer, shopId, { courier: 3, address: toFar });
+      const order = await paid(customer, shopId, FAR, agreed(data.couriers.find((c: Choice) => c.id === 3)));
+      expect(order).not.toHaveProperty("refused");
+      desk.refuse = new Set([3]);
+      await makeReady(owner, order.id);
+      const after = await doc(order.id);
+      desk.refuse = new Set();
+      expect(after).toMatchObject({ courier: { name: "Courier 1" }, courierCost: 6000, price: { delivery: 5000, total: 305_500 } });
+      expect(await taken(owner)).toBe(6000);
+      await balanced();
+    }, 120_000);
+  });
 
   it("asks the shop's own person, then Ruxstar partners, then books one courier, one at a time", async () => {
     const { owner, shopId, customer } = await autoShop();

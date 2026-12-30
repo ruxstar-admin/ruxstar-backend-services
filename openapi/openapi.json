@@ -87766,6 +87766,37 @@
                               }
                             ]
                           },
+                          "pickedCourier": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "charge",
+                              "due"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "charge": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "due": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                          },
                           "courier": {
                             "anyOf": [
                               {
@@ -89494,6 +89525,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -91175,6 +91237,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -92789,6 +92882,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -94401,6 +94525,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -96270,6 +96425,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -97851,6 +98037,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -194170,6 +194387,16 @@
                                             },
                                             "additionalProperties": false
                                           }
+                                        },
+                                        "unitGrams": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "additionalProperties": false
@@ -195311,6 +195538,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -196190,6 +196427,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -197233,6 +197480,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -197820,6 +198077,19 @@
                             "additionalProperties": false
                           },
                           "maxItems": 10
+                        },
+                        "unitGrams": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 30000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Packed weight of one unit (or page), in grams. On Automatic, customers outside the Ruxstar area then pick their courier. Left out, the earlier weight stays"
                         }
                       },
                       "additionalProperties": false
@@ -198479,6 +198749,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -199359,6 +199639,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -200248,6 +200538,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -201128,6 +201428,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -202008,6 +202318,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -202888,6 +203208,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -203556,6 +203886,18 @@
                     "additionalProperties": false,
                     "description": "Required when the size (or paper size) is Custom. The order keeps it in that option, like `Custom (30 × 40 cm)`"
                   },
+                  "courier": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The courier picked from `couriers`; null for the recommended one. Left out, the price has the shop's own delivery fee and no couriers"
+                  },
                   "fileIds": {
                     "type": "array",
                     "items": {
@@ -203893,6 +204235,60 @@
                             "additionalProperties": false
                           },
                           "description": "Coupons the customer can pick, best first"
+                        },
+                        "couriers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "charge",
+                              "due",
+                              "labels",
+                              "why"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "charge": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise. The delivery fee with this courier."
+                              },
+                              "due": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "labels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Recommended, Cheapest, Fastest"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "description": "Couriers to pick from, when `courier` was sent and this order goes by courier"
+                        },
+                        "courier": {
+                          "type": "integer",
+                          "description": "The one in the price"
                         }
                       },
                       "additionalProperties": false
@@ -204102,6 +204498,37 @@
                     },
                     "additionalProperties": false,
                     "description": "Required when the size (or paper size) is Custom. The order keeps it in that option, like `Custom (30 × 40 cm)`"
+                  },
+                  "courier": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "charge",
+                      "due"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "charge": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "due": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "The courier from the quote, as it was shown. CONFLICT when it now costs more or arrives later"
                   },
                   "fileIds": {
                     "type": "array",
@@ -204876,6 +205303,37 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "pickedCourier": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "charge",
+                                "due"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "charge": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Amount in paise"
+                                },
+                                "due": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                             },
                             "courier": {
                               "anyOf": [
@@ -206305,6 +206763,37 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "pickedCourier": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "charge",
+                              "due"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "charge": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "due": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                           },
                           "courier": {
                             "anyOf": [
@@ -207843,6 +208332,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -209288,6 +209808,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -210700,6 +211251,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -212278,6 +212860,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -213690,6 +214303,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -217251,6 +217895,10 @@
                                   "additionalProperties": false
                                 },
                                 "description": "Every value a customer can choose, extra or not"
+                              },
+                              "byCourier": {
+                                "type": "boolean",
+                                "description": "The customer may get a choice of couriers: quote with `courier` and the address's pincode to see them"
                               }
                             },
                             "additionalProperties": false
@@ -417686,6 +418334,37 @@
                               }
                             ]
                           },
+                          "pickedCourier": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "charge",
+                              "due"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "charge": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "due": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                          },
                           "courier": {
                             "anyOf": [
                               {
@@ -419659,6 +420338,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -421719,6 +422429,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -423711,6 +424452,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -425701,6 +426473,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -427948,6 +428751,37 @@
                             }
                           ]
                         },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                        },
                         "courier": {
                           "anyOf": [
                             {
@@ -429908,6 +430742,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -431937,6 +432802,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -432968,6 +433843,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -433462,6 +434347,19 @@
                             "additionalProperties": false
                           },
                           "maxItems": 10
+                        },
+                        "unitGrams": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 30000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Packed weight of one unit (or page), in grams. On Automatic, customers outside the Ruxstar area then pick their courier. Left out, the earlier weight stays"
                         }
                       },
                       "additionalProperties": false
@@ -434121,6 +435019,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -435001,6 +435909,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -435890,6 +436808,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -436770,6 +437698,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -437650,6 +438588,16 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "unitGrams": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -462369,6 +463317,37 @@
                               }
                             ]
                           },
+                          "pickedCourier": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "charge",
+                              "due"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "charge": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Amount in paise"
+                              },
+                              "due": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
+                          },
                           "courier": {
                             "anyOf": [
                               {
@@ -464013,6 +464992,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -465698,6 +466708,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "pickedCourier": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "charge",
+                            "due"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "charge": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Amount in paise"
+                            },
+                            "due": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The courier company the customer picked and paid for; `courier` is the one that took it"
                         },
                         "courier": {
                           "anyOf": [
@@ -493324,6 +494365,16 @@
                                                 },
                                                 "additionalProperties": false
                                               }
+                                            },
+                                            "unitGrams": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "integer"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
                                             }
                                           },
                                           "additionalProperties": false
@@ -494295,6 +495346,16 @@
                                               },
                                               "additionalProperties": false
                                             }
+                                          },
+                                          "unitGrams": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false
@@ -495366,6 +496427,16 @@
                                               },
                                               "additionalProperties": false
                                             }
+                                          },
+                                          "unitGrams": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false
@@ -496415,6 +497486,16 @@
                                               },
                                               "additionalProperties": false
                                             }
+                                          },
+                                          "unitGrams": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false

@@ -61,6 +61,7 @@ const ShopProduct = Strict({
   options: Type.Array(Strict({ option: Type.String(), values: Type.Array(Type.String()) }), {
     description: "Every value a customer can choose, extra or not",
   }),
+  byCourier: Type.Optional(Type.Boolean({ description: "The customer may get a choice of couriers: quote with `courier` and the address's pincode to see them" })),
 });
 
 /** The public page of a print shop: what customers can order and how much it costs. The phone is not shown, and the street address only when it offers pickup. */
@@ -184,8 +185,23 @@ const DropPoint = Type.Optional(
   Nullable(Point, { description: "A pin from the phone. Without it the address is looked up on the map." }),
 );
 
+const CourierDay = Nullable(Type.String({ description: "YYYY-MM-DD: printing plus the courier's own time. Null when the courier gives none" }));
+const CourierChoice = Strict({
+  id: Type.Integer(),
+  name: Type.String(),
+  charge: PaiseNote("The delivery fee with this courier."),
+  due: CourierDay,
+  labels: Type.Array(Type.String(), { description: "Recommended, Cheapest, Fastest" }),
+  why: Type.String(),
+});
+
 export const QuoteBody = Strict({
   ...OrderChoice,
+  courier: Type.Optional(
+    Nullable(Type.Integer({ minimum: 0 }), {
+      description: "The courier picked from `couriers`; null for the recommended one. Left out, the price has the shop's own delivery fee and no couriers",
+    }),
+  ),
   fileIds: Type.Array(ObjectIdString, { maxItems: MAX_ORDER_FILES, uniqueItems: true, description: "Documents are priced by their pages; none counts as 1 page, or `pages`" }),
   pages: Type.Optional(Type.Integer({ minimum: 1, maximum: 5_000, description: "Documents: pages to estimate with before a file is added. Ignored once there are files" })),
   address: Type.Optional(
@@ -220,6 +236,12 @@ const ReturnTo = Type.String({
 
 export const CreateOrderBody = Strict({
   ...OrderChoice,
+  courier: Type.Optional(
+    Strict(
+      { id: Type.Integer({ minimum: 0 }), charge: Type.Integer({ minimum: 0 }), due: CourierDay },
+      { description: "The courier from the quote, as it was shown. CONFLICT when it now costs more or arrives later" },
+    ),
+  ),
   fileIds: Type.Array(ObjectIdString, { minItems: 1, maxItems: MAX_ORDER_FILES, uniqueItems: true }),
   address: Type.Optional(OrderAddress),
   contact: Type.Optional(
@@ -293,6 +315,8 @@ export const Quote = Strict({
   turnaroundDays: Type.Integer(),
   couponProblem: Nullable(Type.String({ description: "Why `couponCode` can't be used; the price is then without it" })),
   offers: Type.Array(Offer, { description: "Coupons the customer can pick, best first" }),
+  couriers: Type.Optional(Type.Array(CourierChoice, { description: "Couriers to pick from, when `courier` was sent and this order goes by courier" })),
+  courier: Type.Optional(Type.Integer({ description: "The one in the price" })),
 });
 export const QuoteOne = Envelope(Quote);
 
@@ -353,6 +377,9 @@ const OrderCore = {
     Nullable(Strict({ from: DateTime, reason: Type.String(), at: DateTime }), { description: "Set when the shop needed longer: the date it first promised, and why" }),
   ),
   deliveredAt: Nullable(DateTime),
+  pickedCourier: Type.Optional(
+    Strict({ name: Type.String(), charge: Paise, due: CourierDay }, { description: "The courier company the customer picked and paid for; `courier` is the one that took it" }),
+  ),
   courier: Type.Optional(Nullable(CourierView, { description: "Set when a courier company has it, booked by the Ruxstar team" })),
   canReport: Type.Boolean({ description: "The customer can report a problem now" }),
   reportUntil: Nullable(DateTime, { description: "The last moment to report a problem after delivery" }),

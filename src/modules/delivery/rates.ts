@@ -1,4 +1,4 @@
-import { CourierError, type CourierDesk } from "../../adapters/couriers.js";
+import { CourierError, type CourierDesk, type Parcel } from "../../adapters/couriers.js";
 import type { BusinessDoc, Database, DeliveryFee, ModuleSettingsDoc } from "../../platform/db.js";
 
 /** Defaults until a Ruxstar admin changes them on the delivery module (decision 57). Paise. */
@@ -66,12 +66,25 @@ export const isPaused = (rules: Pick<DeliveryRules, "paused">, courier: string, 
 export const AREA_REASON = "Ruxstar delivery partners don't cover this address yet.";
 
 /** The parcel's real size is only known once it is packed, so an address is checked with an ordinary small one. */
-const USUAL_PARCEL = { grams: 500, length: 20, breadth: 15, height: 5 };
+export const USUAL_PARCEL = { grams: 500, length: 20, breadth: 15, height: 5 };
 const SERVED_MS = 10 * 60_000;
 const SERVED_MAX = 5000;
 /** A customer is waiting at checkout, so a slow answer counts as none. */
 const ANSWER_MS = 8000;
 const served = new WeakMap<CourierDesk, Map<string, { names: string[]; until: number }>>();
+
+/** Prices for a customer who is waiting. */
+export async function quotesSoon(desk: CourierDesk, from: string, to: string, parcel: Parcel) {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CourierError("Shiprocket was too slow", false)), ANSWER_MS);
+  });
+  try {
+    return await Promise.race([desk.quotes(from, to, parcel), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** The couriers that go from one pincode to the other; null when Shiprocket didn't answer. Remembered for ten minutes. */
 async function courierServes(desk: CourierDesk, from: string, to: string): Promise<string[] | null> {
@@ -80,20 +93,14 @@ async function courierServes(desk: CourierDesk, from: string, to: string): Promi
   const key = `${from}:${to}`;
   const seen = known.get(key);
   if (seen && seen.until > Date.now()) return seen.names;
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new CourierError("Shiprocket was too slow", false)), ANSWER_MS);
-  });
   try {
-    const names = (await Promise.race([desk.quotes(from, to, USUAL_PARCEL), late])).map((q) => q.name);
+    const names = (await quotesSoon(desk, from, to, USUAL_PARCEL)).map((q) => q.name);
     if (known.size >= SERVED_MAX) known.clear();
     known.set(key, { names, until: Date.now() + SERVED_MS });
     return names;
   } catch (err) {
     if (!(err instanceof CourierError)) throw err;
     return err.sure ? [] : null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

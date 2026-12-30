@@ -172,6 +172,8 @@ export interface PodPrice {
   extras: { option: string; value: string; price: number }[];
   /** What customers can choose, by option. An option the shop never set has the catalog's usual values. */
   offered?: { option: string; values: string[] }[];
+  /** Packed weight of one unit (or page), in grams. With it, customers outside the Ruxstar area can pick their courier. */
+  unitGrams?: number | null;
   /** From this many units (or pages) the unit price becomes `unitPrice`. */
   tiers: { from: number; unitPrice: number }[];
 }
@@ -1732,6 +1734,8 @@ export interface PodOrderDoc extends Stamped, OrderSending {
    * what was promised, so the customer can still report the order late from then on.
    */
   readyMoved?: { to: Date; reason: string; at: Date } | null;
+  /** The courier company the customer picked and paid for at checkout; `charge` is then `price.delivery`. */
+  pickedCourier?: { id: number; name: string; charge: number; due: string | null };
   deliveredAt?: Date | null;
   /** The shop's share becomes available then, unless a problem is open. */
   releaseAt?: Date | null;

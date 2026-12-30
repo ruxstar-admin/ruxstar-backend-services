@@ -94,6 +94,11 @@ export const PodPriceBody = Strict({
     Type.Array(Offered, { maxItems: 10, description: "What customers can choose, for each option named. Left out, the shop's earlier choice stays" }),
   ),
   tiers: Type.Optional(Type.Array(Tier, { maxItems: MAX_PRICE_TIERS })),
+  unitGrams: Type.Optional(
+    Nullable(Type.Integer({ minimum: 1, maximum: 30_000 }), {
+      description: "Packed weight of one unit (or page), in grams. On Automatic, customers outside the Ruxstar area then pick their courier. Left out, the earlier weight stays",
+    }),
+  ),
 });
 const PodPriceView = Strict({
   product: PodProductId,
@@ -106,6 +111,7 @@ const PodPriceView = Strict({
   extras: Type.Array(Extra),
   offered: Type.Optional(Type.Array(Offered)),
   tiers: Type.Array(Tier),
+  unitGrams: Type.Optional(Nullable(Type.Integer())),
 });
 export const DeliveryFeeView = Strict(
   {
