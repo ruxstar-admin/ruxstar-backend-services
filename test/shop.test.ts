@@ -223,6 +223,66 @@ describe("shop", () => {
     expect(pic.json().data.photo.url).toContain("shop-media/");
   }, 60_000);
 
+  it("tags a post with one product the shop sells, at today's price, and counts what the post led to", async () => {
+    const owner = await vendor();
+    const first = await store(owner);
+    const second = await store(owner, {}, "Asha Sarees");
+    const p = await tee(owner, first);
+    const other = await tee(owner, second);
+    const post = (u: User, body: object) => call("POST", "/social/posts", u.token, { text: "New tees", kind: "business", businessId: first, ...body });
+    const seen = (token: string | undefined, device: string, what: string, ...posts: string[]) =>
+      stack.app.inject({ method: "POST", url: "/v1/social/posts/seen", headers: web(token), payload: { device: device.repeat(32), what, posts } });
+    const stats = async (u: User, id: string) => (await call("GET", `/social/posts/${id}/stats`, u.token)).json().data;
+    const shown = async (id: string) => (await anon(`/social/posts/${id}`)).json().data;
+
+    // Each business lists only its own, and the owner's profile lists both businesses.
+    const offers = (await anon(`/social/businesses/${first}/offers`)).json().data.items;
+    expect(offers).toHaveLength(1);
+    expect(offers[0]).toMatchObject({ id: p.id, title: "Cotton T-shirt", price: 49_900, mrp: 79_900, available: true, actions: ["buy", "cart"], product: { id: p.id } });
+    expect((await anon(`/social/businesses/${first}/offers?q=saree`)).json().data.items).toEqual([]);
+    expect((await anon(`/social/users/${owner.username}/businesses`)).json().data.items.map((b: { id: string }) => b.id)).toEqual([first, second]);
+
+    // Only this shop's own item, only a button that works for it, only on a business post.
+    expect((await post(owner, { tag: { id: other.id, action: "buy" } })).statusCode).toBe(400);
+    expect((await post(owner, { tag: { id: p.id, action: "slot" } })).statusCode).toBe(400);
+    expect((await call("POST", "/social/posts", owner.token, { text: "Hi", tag: { id: p.id, action: "buy" } })).statusCode).toBe(400);
+    const plain = (await post(owner, {})).json().data;
+    expect(plain.offer).toBeNull();
+    const made = await post(owner, { tag: { id: p.id, action: "buy" } });
+    expect(made.statusCode).toBe(201);
+    const a = made.json().data.id as string;
+    const b = (await post(owner, { tag: { id: p.id, action: "cart" } })).json().data.id as string;
+    expect(await shown(a)).toMatchObject({ business: { id: first, listing: first }, offer: { id: p.id, price: 49_900, action: "buy" } });
+
+    // Two buyers open it; Ravi opens post A, then post B, and buys: the order is B's alone.
+    const ravi = await person();
+    const guest = "a";
+    expect((await seen(undefined, guest, "view", a, b)).statusCode).toBe(200);
+    await seen(undefined, guest, "view", a);
+    await seen(owner.token, "b", "view", a);
+    await seen(ravi.token, "c", "view", a, b);
+    await seen(ravi.token, "c", "product", a);
+    await seen(ravi.token, "c", "shop", b);
+    const order = await paid(ravi, first, { lines: [{ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 }] });
+    expect(await stats(owner, a)).toMatchObject({ views: 2, productClicks: 1, shopVisits: 0, orders: 0, earned: 0, conversion: 0 });
+    const won = await stats(owner, b);
+    expect(won).toMatchObject({ views: 2, productClicks: 0, shopVisits: 1, orders: 1, conversion: 100 });
+    const share = (await stack.db.ledgerEntries.find({ accountId: `vendor:${owner.userId.toHexString()}`, "source.id": new ObjectId(order.id) }).toArray()).reduce((n, e) => n + e.signedPaise, 0);
+    expect(won.earned).toBe(share);
+    expect((await call("GET", `/social/posts/${b}/stats`, ravi.token)).statusCode).not.toBe(200);
+
+    // Refunded in full: not an order any more.
+    expect((await call("POST", `/shop/orders/${order.id}/cancel`, ravi.token, {})).statusCode).toBe(200);
+    expect(await stats(owner, b)).toMatchObject({ orders: 0, earned: 0, conversion: 0 });
+
+    // Sold out and closed show why; a hidden product leaves the post with its shop only.
+    const id = new ObjectId(p.id);
+    await stack.db.shopProducts.updateOne({ _id: id }, { $set: { priceFrom: 45_000, inStock: false } });
+    expect((await shown(a)).offer).toMatchObject({ price: 45_000, available: false, whyNot: "Sold out" });
+    await stack.db.shopProducts.updateOne({ _id: id }, { $set: { status: "hidden" } });
+    expect(await shown(a)).toMatchObject({ business: { listing: first }, offer: null });
+  }, 60_000);
+
   it("keeps up to 4 photos of a product, any of them the main one", async () => {
     const owner = await vendor();
     const biz = await store(owner);

@@ -4,7 +4,7 @@ import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Paise, Str
 import { AppliedCoupon, Offer } from "../coupons/contracts.js";
 import { InvoiceRefs } from "../invoices/contracts.js";
 import { Rating } from "../reviews/contracts.js";
-import { Photo } from "../social/contracts.js";
+import { Photo } from "../social/photo-contract.js";
 import { TeamPermission } from "../team/contracts.js";
 import { BusinessTypeId, DeliveryFeeView, PodProductId, Point } from "../vendor/contracts.js";
 

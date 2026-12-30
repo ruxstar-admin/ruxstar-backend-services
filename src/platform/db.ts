@@ -302,6 +302,27 @@ export interface BusinessVisitDoc {
   at: Date;
 }
 
+/** One device's visits to one business post on a day in India. Kept for 400 days. */
+export interface PostVisitDoc {
+  _id: ObjectId;
+  postId: ObjectId;
+  businessId: ObjectId;
+  vendorId: ObjectId;
+  day: string;
+  device: string;
+  /** Who was signed in, once they were. */
+  userId?: ObjectId;
+  /** Times it was seen, its item opened, and its shop opened. */
+  view?: number;
+  product?: number;
+  shop?: number;
+  /** When its item or shop was opened, the last 20. */
+  opens?: Date[];
+  at: Date;
+}
+
+export type OfferAction = "buy" | "cart" | "customize" | "enroll" | "demo" | "rooms" | "slot" | "hire" | "book" | "dates" | "join";
+
 export interface BusinessDoc extends Stamped {
   _id: ObjectId;
   ownerId: ObjectId;
@@ -407,6 +428,8 @@ export interface PostDoc extends Stamped {
   businessId?: ObjectId | null;
   /** The event the post is about, put on by the same business or community: the post links to it. */
   eventId?: ObjectId | null;
+  /** What the business sells that the post is about, and its button. `id` is the item's id, or a print product's key. */
+  tag?: { id: string; action: OfferAction };
   /** The community a personal post was made in. Only its admins and granted posters can post there. */
   communityId?: ObjectId | null;
   /**
@@ -4518,6 +4541,9 @@ export class Database {
   }
   get businessVisits() {
     return this.db.collection<BusinessVisitDoc>("business_visits");
+  }
+  get postVisits() {
+    return this.db.collection<PostVisitDoc>("post_visits");
   }
   get hallVisits() {
     return this.db.collection<HallVisitDoc>("hall_visits");

@@ -35,6 +35,8 @@ export async function ordersOf(db: Database, sources: Source[]): Promise<Map<str
 
 export interface Purchase extends Order {
   at: Date;
+  /** The vendor's share, in paise, after refunds. */
+  earned: number;
 }
 
 /**
@@ -43,11 +45,11 @@ export interface Purchase extends Order {
  */
 export async function purchasesOf(db: Database, vendorId: ObjectId, range: { from?: Date; to: Date }, customers?: ObjectId[]): Promise<Purchase[]> {
   const kept = await db.ledgerEntries
-    .aggregate<{ _id: Source; at: Date }>([
+    .aggregate<{ _id: Source; at: Date; left: number }>([
       { $match: { accountId: `vendor:${vendorId.toHexString()}`, kind: { $in: ["payment", "refund"] } } },
       { $group: { _id: { type: "$source.type", id: "$source.id" }, left: { $sum: "$signedPaise" }, at: { $min: "$at" } } },
       { $match: { left: { $gt: 0 }, at: { $lt: range.to, ...(range.from ? { $gte: range.from } : {}) } } },
-      { $project: { at: 1 } },
+      { $project: { at: 1, left: 1 } },
     ])
     .toArray();
   const orders = customers
@@ -56,7 +58,7 @@ export async function purchasesOf(db: Database, vendorId: ObjectId, range: { fro
   return kept
     .flatMap((k) => {
       const order = orders.get(k._id.id.toHexString());
-      return order ? [{ ...order, at: k.at }] : [];
+      return order ? [{ ...order, at: k.at, earned: k.left }] : [];
     })
     .sort((x, y) => x.at.getTime() - y.at.getTime());
 }

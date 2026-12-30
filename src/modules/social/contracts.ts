@@ -1,5 +1,8 @@
 import { Type, type Static } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
+import { PostOffer, TagBody } from "./offer-contracts.js";
+import { Photo } from "./photo-contract.js";
+export { Photo };
 
 export const POST_TEXT_MAX = 500;
 export const POST_PHOTOS_MAX = 4;
@@ -19,19 +22,6 @@ export const Author = Strict({
   avatarUrl: Type.Union([Type.String(), Type.Null()]),
   vendor: Type.Boolean(),
   verified: Type.Boolean({ description: "Identity verified by Ruxstar" }),
-});
-
-const PhotoFile = Strict({
-  url: Type.String(),
-  width: Type.Integer(),
-  height: Type.Integer(),
-});
-
-export const Photo = Strict({
-  ...PhotoFile.properties,
-  smaller: Type.Array(PhotoFile, {
-    description: "Narrower copies of the same photo, narrowest first, for grids and small screens. Empty for photos posted before they existed.",
-  }),
 });
 
 export const PostBusiness = Strict({
@@ -86,6 +76,9 @@ export const Post = Strict({
     ],
     { description: "The event it is about. Only an `open` one can be booked. Null when there is none, or the reader can't see it." },
   ),
+  offer: Type.Optional(
+    Type.Union([PostOffer, Type.Null()], { description: "What the business sells that it is about, at today's price and stock. Null when there is none, or it's no longer sold" }),
+  ),
 });
 export type Post = Static<typeof Post>;
 export const PostResult = Envelope(Post);
@@ -120,6 +113,7 @@ export const PostCreate = Strict({
   ),
   visibility: Type.Optional(PostVisibility),
   eventId: Type.Optional(ObjectIdString),
+  tag: Type.Optional(TagBody),
   announcement: Type.Optional(
     Type.Boolean({ description: "Community posts only, by its admins (a club's heads in a club): an announcement, which its members are told about" }),
   ),

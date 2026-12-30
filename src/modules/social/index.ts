@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { MongoServerError, ObjectId, type WithId } from "mongodb";
-import { Errors } from "../../contracts/common.js";
+import { Type } from "typebox";
+import { Envelope, Errors, Strict } from "../../contracts/common.js";
 import { actorOf, writeAudit } from "../../platform/audit.js";
 import { requireAuth } from "../../platform/auth.js";
 import { requireDatabase, type AuthContext } from "../../platform/context.js";
@@ -26,6 +27,7 @@ import {
   IdParams,
   LikeState,
   Page,
+  PostBusiness,
   PostCreate,
   PostList,
   PostPatch,
@@ -55,7 +57,9 @@ import communityEvents from "./community-events.js";
 import institutions from "./institutions.js";
 import passport from "./passport.js";
 import passportShares from "./passport-shares.js";
+import { tagFor, taggedOffers } from "./offers.js";
 import { canSeePost, hiddenPostIds } from "./post-access.js";
+import postStats from "./post-stats.js";
 import { clearPost, keysOf } from "./takedown.js";
 import welcomeKits from "./welcome-kits.js";
 
@@ -81,8 +85,13 @@ const tidy = (text: string) =>
     .trim();
 
 /** The businesses business posts are for, and whether each is a print shop customers can order from now. */
-async function businessesOf(db: Database, posts: WithId<PostDoc>[]) {
-  const ids = posts.flatMap((p) => (p.kind === "business" && p.businessId ? [p.businessId] : []));
+const businessesOf = (db: Database, posts: WithId<PostDoc>[]) =>
+  businessViews(
+    db,
+    posts.flatMap((p) => (p.kind === "business" && p.businessId ? [p.businessId] : [])),
+  );
+
+async function businessViews(db: Database, ids: ObjectId[]) {
   if (ids.length === 0) return new Map<string, NonNullable<Post["business"]>>();
   const [businesses, pod] = await Promise.all([
     db.businesses.find({ _id: { $in: ids } }, { projection: { name: 1, module: 1, status: 1, suspension: 1 } }).toArray(),
@@ -188,13 +197,14 @@ async function linksOf(db: Database, posts: WithId<PostDoc>[], me: ObjectId | nu
 /** Three reads for a whole page, whatever its size: the authors, your likes and saves, and linked businesses. Posts by deleted accounts drop out. */
 async function present(db: Database, posts: WithId<PostDoc>[], me: ObjectId | null): Promise<Post[]> {
   if (posts.length === 0) return [];
-  const [authors, reactions, businesses, links] = await Promise.all([
+  const [authors, reactions, businesses, links, offers] = await Promise.all([
     authorsOf(db, posts.map((p) => p.authorId)),
     me
       ? db.postReactions.find({ userId: me, postId: { $in: posts.map((p) => p._id) } }, { projection: { postId: 1, kind: 1 } }).toArray()
       : Promise.resolve([]),
     businessesOf(db, posts),
     linksOf(db, posts, me),
+    taggedOffers(db, posts),
   ]);
   const mark = new Set(reactions.map((r) => `${r.postId.toHexString()}:${r.kind}`));
   return posts.flatMap((post) => {
@@ -220,6 +230,7 @@ async function present(db: Database, posts: WithId<PostDoc>[], me: ObjectId | nu
         announcement: post.announcement ?? false,
         community: post.communityId ? (links.community.get(post.communityId.toHexString()) ?? null) : null,
         event: post.eventId ? (links.event.get(post.eventId.toHexString()) ?? null) : null,
+        offer: offers.get(id) ?? null,
       },
     ];
   });
@@ -298,6 +309,7 @@ async function businessFor(db: Database, auth: AuthContext, picked: string | nul
 const social: FastifyPluginAsyncTypebox = async (app) => {
   app.addContentTypeParser(/^image\//, { parseAs: "buffer", bodyLimit: POST_PHOTO_MAX_BYTES }, (_request, body, done) => done(null, body));
   await app.register(people);
+  await app.register(postStats);
   await app.register(chats);
   await app.register(communities);
   await app.register(clubs);
@@ -460,6 +472,41 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
   );
 
   app.get(
+    "/users/:ref/businesses",
+    {
+      preHandler: signedInIfPossible,
+      schema: {
+        tags: ["social"],
+        summary: "Someone's businesses that are open to customers, the oldest first",
+        description: "No sign-in needed. For the Business tab of a profile: what each sells is at GET /businesses/{id}/offers.",
+        params: UserParams,
+        response: { 200: Envelope(Strict({ items: Type.Array(PostBusiness) })), ...Errors },
+        security: signedInOrNot,
+      },
+    },
+    async (request, reply) => {
+      const db = requireDatabase(app.db);
+      const ref = request.params.ref.toLowerCase();
+      const user = await db.users.findOne(
+        { ...(/^[0-9a-f]{24}$/.test(ref) ? { _id: new ObjectId(ref) } : { username: ref }), status: { $ne: "deleted" } },
+        { projection: { _id: 1, username: 1 } },
+      );
+      if (!user?.username) throw new AppError("NOT_FOUND", "No one has that username.");
+      const block = await blockBetween(db, me(request), user._id);
+      if (block === "theirs") throw new AppError("NOT_FOUND", "No one has that username.");
+      publicCache(request, reply);
+      if (block === "mine") return ok(request, { items: [] });
+      const shops = await db.businesses
+        .find({ ownerId: user._id, status: "live", suspension: { $exists: false } }, { projection: { module: 1 } })
+        .sort({ createdAt: 1 })
+        .toArray();
+      const on = await Promise.all(shops.map((s) => isModuleLive(db, s.module)));
+      const views = await businessViews(db, shops.filter((_, i) => on[i]).map((s) => s._id));
+      return ok(request, { items: shops.flatMap((s) => views.get(s._id.toHexString()) ?? []) });
+    },
+  );
+
+  app.get(
     "/saved",
     {
       preHandler: requireAuth,
@@ -617,6 +664,8 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         }
       }
 
+      const tag = request.body.tag ? await tagFor(db, businessId, request.body.tag) : null;
+
       const postId = new ObjectId();
       let media: WithId<PostMediaDoc>[] = [];
       if (mediaIds.length) {
@@ -642,6 +691,7 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         ...(businessId ? { businessId } : {}),
         ...(communityId ? { communityId, visibility } : {}),
         ...(eventId ? { eventId } : {}),
+        ...(tag ? { tag } : {}),
         ...(announcement ? { announcement, announcedAt: now } : {}),
         text,
         media: mediaIds.map((id) => {
