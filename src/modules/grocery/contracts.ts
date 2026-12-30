@@ -1,7 +1,7 @@
 import { Type, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, Paise, Strict } from "../../contracts/common.js";
 import { GroceryRules } from "../ruxstar/contracts.js";
-import { ConsoleStoreDetail, DESCRIPTION_MAX, GroceryUnit, PlaceOrderBody, ProductsQuery, LowStockAt, OwnDelivery, ShopSetupBody, ShopSetupView, StoreDetail, TITLE_MAX } from "../shop/contracts.js";
+import { ConsoleStoreDetail, DESCRIPTION_MAX, GroceryUnit, PlaceOrderBody, ProductsQuery, LowStockAt, OwnDelivery, productAboutInput, Diet, ShopSetupBody, ShopSetupView, StoreDetail, TITLE_MAX } from "../shop/contracts.js";
 import { MAX_PRICE, MAX_STOCK } from "../shop/rules.js";
 
 const Nullable = <T extends TSchema>(schema: T, options?: { description: string }) => Type.Union([schema, Type.Null()], options);
@@ -11,6 +11,19 @@ const Category = Type.String({ pattern: "^[a-z][a-z0-9_]{1,29}$", description: "
 
 export const GroceryRulesOne = Envelope(Strict({ ...GroceryRules.properties, commissionBps: Type.Integer(), platformFee: Paise }));
 export const GroceryCategoryList = ListEnvelope(Strict({ key: Type.String(), label: Type.String() }));
+
+export const StartersOne = Envelope(
+  Strict({
+    groups: Type.Array(
+      Strict({
+        key: Type.String(),
+        label: Type.String(),
+        items: Type.Array(Strict({ title: Type.String(), category: Type.String(), perishable: Type.Boolean(), diet: Diet, ingredients: Type.Array(Type.String()) })),
+      }),
+    ),
+    ingredients: Type.Array(Type.String(), { description: "Common ingredients, to pick from" }),
+  }),
+);
 
 // Delivery slots and ASAP.
 
@@ -120,6 +133,7 @@ const groceryProductFields = {
   hsn: Type.Optional(Nullable(Type.String({ pattern: "^[0-9]{4,8}$", description: "For invoices; the category's HSN when left out" }))),
   gstRateBps: Type.Optional(Nullable(Type.Integer({ minimum: 0, maximum: 2800, description: "Overrides the category's GST rate, in basis points" }))),
   status: Type.Optional(Type.Union([Type.Literal("live"), Type.Literal("hidden")], { description: "Default live" })),
+  ...productAboutInput,
 };
 export const GroceryProductBody = Strict(groceryProductFields);
 export const GroceryUpdateProductBody = Type.Partial(GroceryProductBody, {

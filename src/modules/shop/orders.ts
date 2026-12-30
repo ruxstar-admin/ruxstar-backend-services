@@ -161,6 +161,7 @@ export async function priceCart(app: FastifyInstance, db: Database, shop: WithId
       quantity: l.quantity,
       tax: p.tax,
       ...(p.grocery ? { category: p.grocery.category, perishable: p.grocery.perishable } : {}),
+      ...(p.noReturns ? { noReturn: true } : {}),
     };
   });
   const items = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
@@ -784,13 +785,14 @@ export function returnProblem(o: Pick<ShopOrderDoc, "status" | "returnRule" | "r
   if (o.status !== "delivered") return "You can ask for a return once it's delivered.";
   if (o.return) return "You've asked for a return already.";
   if (!o.returnUntil || now > o.returnUntil || o.releasedAt) return `Returns close ${count(o.returnRule.days, "day")} after delivery.`;
-  if (!o.lines.some(returnable)) return PERISHABLE;
+  if (!o.lines.some(returnable)) return o.lines.some((l) => l.noReturn && !l.perishable) ? NOT_TAKEN_BACK : PERISHABLE;
   return null;
 }
 
+const NOT_TAKEN_BACK = "The shop doesn't take these items back.";
 const PERISHABLE = "Fresh and perishable items can't be returned.";
-/** Perishable grocery lines, and lines refunded as unavailable, can't be returned. */
-const returnable = (l: ShopOrderLineDoc) => !l.perishable && !l.unavailable;
+/** Perishable grocery lines, lines the shop doesn't take back, and lines refunded as unavailable can't be returned. */
+const returnable = (l: ShopOrderLineDoc) => !l.perishable && !l.noReturn && !l.unavailable;
 
 /**
  * The customer asks to return some or all of what they got. The shop's money waits until it's settled. When the shop sent the
@@ -811,6 +813,7 @@ export async function requestReturn(
     if (!line) throw invalid(`body/lines/${i}/lineId`, "This isn't in the order.");
     if (line.unavailable) throw invalid(`body/lines/${i}/lineId`, `${lineLabel(line)} wasn't delivered; it was refunded already.`);
     if (line.perishable) throw new AppError("ORDER_STATE", `${lineLabel(line)} is perishable. ${PERISHABLE}`, [{ path: `body/lines/${i}/lineId`, message: PERISHABLE }]);
+    if (line.noReturn) throw new AppError("ORDER_STATE", `The shop doesn't take ${lineLabel(line)} back.`, [{ path: `body/lines/${i}/lineId`, message: NOT_TAKEN_BACK }]);
     if (p.quantity > line.quantity) throw invalid(`body/lines/${i}/quantity`, `You got ${line.quantity} of ${lineLabel(line)}.`);
     return { lineId: line.id, quantity: p.quantity };
   });

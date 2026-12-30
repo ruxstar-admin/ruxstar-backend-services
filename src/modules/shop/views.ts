@@ -1,6 +1,6 @@
 import { deliveryRatingView } from "../delivery/feedback.js";
 import type { ObjectId } from "mongodb";
-import type { BusinessDoc, BusinessLocation, Database, OrderDelivery, PostPhoto, ShopOrderDoc, ShopProductDoc } from "../../platform/db.js";
+import type { BusinessDoc, BusinessLocation, Database, GroceryPack, OrderDelivery, PostPhoto, ShopOrderDoc, ShopProductDoc } from "../../platform/db.js";
 import { appliedView } from "../coupons/coupons.js";
 import { invoiceRefs } from "../invoices/views.js";
 import { REVIEW_DAYS } from "../reviews/contracts.js";
@@ -55,13 +55,35 @@ const productFields = (p: ShopProductDoc): ProductCard => ({
   inStock: p.inStock,
   rating: ratingOf(p),
   ...(p.grocery ? { grocery: { category: p.grocery.category, perishable: p.grocery.perishable } } : {}),
+  ...(p.about?.diet ? { diet: p.about.diet } : {}),
+  ...(p.about?.unit ? { unit: p.about.unit } : {}),
+  choices: p.variants.map((v) => ({
+    variantId: v.id.toHexString(),
+    options: p.options.map((o, i) => ({ name: o.name, value: v.values[i] ?? "" })),
+    price: v.price,
+    mrp: v.mrp,
+    stock: v.stock,
+  })),
 });
+
+/** The price of one kg, litre or piece, to compare packs. Nothing for a pack that is already one. */
+export function perUnit(price: number, pack: GroceryPack): { amount: number; per: string } | null {
+  const [size, per] = pack.unit === "g" ? [pack.quantity / 1000, "kg"] : pack.unit === "ml" ? [pack.quantity / 1000, "L"] : [pack.quantity, pack.unit === "l" ? "L" : pack.unit === "kg" ? "kg" : "piece"];
+  return size === 1 ? null : { amount: Math.round(price / size), per };
+}
+
+export const photosOf = (p: Pick<ShopProductDoc, "photo" | "morePhotos">) => [...(p.photo ? [p.photo] : []), ...(p.morePhotos ?? [])];
 export const productCard = productFields;
 
 export function productDetail(p: ShopProductDoc, shop: BusinessDoc, settings: ShopSettings, whyNot: string | null): ProductDetail {
   return {
     ...productFields(p),
     description: p.description,
+    photos: photosOf(p).map((x) => ({ id: x.id, ...photoView(x)! })),
+    ingredients: p.about?.ingredients ?? [],
+    specs: p.about?.specs ?? [],
+    disclaimer: p.about?.disclaimer ?? null,
+    noReturns: p.noReturns ?? false,
     options: p.options,
     variants: p.variants.map((v) => ({
       id: v.id.toHexString(),
@@ -71,11 +93,12 @@ export function productDetail(p: ShopProductDoc, shop: BusinessDoc, settings: Sh
       stock: v.stock,
       sku: v.sku,
       ...(v.pack ? { pack: { ...v.pack, label: packLabel(v.pack) } } : {}),
+      ...((unit) => (unit ? { perUnit: unit } : {}))(v.pack ? perUnit(v.price, v.pack) : null),
     })),
     status: p.status,
     canOrder: !whyNot,
     whyNot,
-    returnRule: shopReturnText(shop, settings),
+    returnRule: p.noReturns ? "This item can't be returned. If it arrives wrong or damaged, tell Ruxstar support." : shopReturnText(shop, settings),
     delivery: Boolean(shop.shop?.delivery),
     pickup: Boolean(shop.shop?.pickup),
   };
@@ -157,6 +180,7 @@ function core(o: ShopOrderDoc, shop: Pick<BusinessDoc, "location" | "phone"> | u
       total: l.unitPrice * l.quantity,
       ...(l.category !== undefined ? { category: l.category } : {}),
       ...(l.perishable !== undefined ? { perishable: l.perishable } : {}),
+      ...(l.noReturn ? { noReturn: true } : {}),
       ...(l.unavailable ? { unavailable: true } : {}),
     })),
     method: o.method,
@@ -224,6 +248,7 @@ export async function orderViews(db: Database, docs: ShopOrderDoc[]): Promise<Sh
       ...deliveryRatingView(o),
       canCancel: !cancelProblem(o, "customer"),
       canReturn: !returnProblem(o),
+      whyNoReturn: o.status === "delivered" && !o.return ? returnProblem(o) : null,
       reviewable: per,
       canReview: open.length > 0,
       reviewUntil: open[0]?.reviewUntil ?? null,

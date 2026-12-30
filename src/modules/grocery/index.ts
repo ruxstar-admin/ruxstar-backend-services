@@ -4,9 +4,10 @@ import { ok, page } from "../../platform/envelope.js";
 import { IdParams } from "../shop/contracts.js";
 import { shopRoutes } from "../shop/index.js";
 import { GROCERY_CATEGORIES, shopSettings } from "../shop/rules.js";
-import { GroceryCategoryList, GroceryRulesOne, SlotsOne } from "./contracts.js";
+import { GroceryCategoryList, GroceryRulesOne, SlotsOne, StartersOne } from "./contracts.js";
 import { groceryDesk } from "./manage.js";
 import { asapProblem, slotOptions } from "./slots.js";
+import { INGREDIENTS, STARTERS } from "./starters.js";
 
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
 const tags = ["grocery"];
@@ -69,6 +70,24 @@ export default shopRoutes("grocery", {
           GROCERY_CATEGORIES.map((c) => ({ key: c.key, label: c.label })),
           null,
         );
+      },
+    );
+
+    app.get(
+      "/starters",
+      {
+        preHandler: signedInIfPossible,
+        schema: {
+          tags,
+          summary: "Ready-made lists of sweets, bakery items and groceries, to fill in a new product",
+          description: "No sign-in needed. Local shops use it too. The seller checks the details and adds the price and stock.",
+          response: { 200: StartersOne, ...Errors },
+          security: signedInOrNot,
+        },
+      },
+      async (request, reply) => {
+        publicCache(request, reply);
+        return ok(request, { groups: STARTERS, ingredients: INGREDIENTS });
       },
     );
 

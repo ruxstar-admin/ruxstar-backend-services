@@ -42,6 +42,12 @@ export function groceryInput(body: GroceryBody): ProductInput {
     gstRateBps: body.gstRateBps,
     status: body.status,
     grocery: { category: body.category, perishable: body.perishable },
+    diet: body.diet,
+    ingredients: body.ingredients,
+    specs: body.specs,
+    disclaimer: body.disclaimer,
+    unit: body.unit,
+    noReturns: body.noReturns,
   };
 }
 

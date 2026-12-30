@@ -3538,6 +3538,16 @@ export interface GroceryPack {
 }
 
 /** A product at a local shop. One photo, up to two options and a variant for each combination. Live as soon as it's saved. */
+export type Diet = "veg" | "egg" | "non_veg";
+export interface ShopProductAbout {
+  diet: Diet | null;
+  ingredients: string[];
+  specs: { name: string; value: string }[];
+  disclaimer: string | null;
+  /** What the price is for, such as `kg` or `piece`. */
+  unit: string | null;
+}
+
 export interface ShopProductDoc extends Stamped {
   _id: ObjectId;
   /** Missing on shop products from before grocery: `shop`. */
@@ -3556,6 +3566,12 @@ export interface ShopProductDoc extends Stamped {
   priceFrom: number;
   mrpFrom: number | null;
   inStock: boolean;
+  /** Up to three more photos, after `photo`. */
+  morePhotos?: BusinessPhoto[];
+  /** What it's made of and how it's sold. Missing on products from before. */
+  about?: ShopProductAbout;
+  /** The shop doesn't take this one back, whatever its own rule. */
+  noReturns?: boolean;
   /** Overrides the shop module's GST defaults for this product. */
   tax: { hsn: string | null; rateBps: number | null };
   /** Grocery only: its aisle, and whether it spoils (perishables can't be returned). */
@@ -3605,6 +3621,8 @@ export interface ShopOrderLineDoc {
   /** Grocery only: the product's aisle and whether it spoils, as they were when ordered. */
   category?: string;
   perishable?: boolean;
+  /** The shop doesn't take this item back, as it was when ordered. */
+  noReturn?: boolean;
   /** Grocery only: the store found it out of stock while packing, and it was refunded. */
   unavailable?: boolean;
 }

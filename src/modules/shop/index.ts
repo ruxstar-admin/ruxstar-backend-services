@@ -196,6 +196,7 @@ export function shopRoutes(module: ShopModule, options: ShopRoutesOptions = {}):
         if ("category" in q && q.category) filters.push({ "grocery.category": q.category });
         if (q.q?.trim()) filters.push({ title: { $regex: escapeRegex(q.q.trim()), $options: "i" } });
         if (q.inStock !== undefined) filters.push({ inStock: q.inStock });
+        if (q.diet) filters.push({ "about.diet": q.diet });
         const { items, nextCursor } = await findPage(db().shopProducts, { filter: { $and: filters }, sortField: "createdAt", cursor: q.cursor, limit: q.limit });
         const live = await db()
           .businesses.find({ _id: { $in: items.map((p) => p.businessId) }, ...visibleStores }, { projection: { _id: 1 } })

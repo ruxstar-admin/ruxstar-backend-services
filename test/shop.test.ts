@@ -223,6 +223,92 @@ describe("shop", () => {
     expect(pic.json().data.photo.url).toContain("shop-media/");
   }, 60_000);
 
+  it("keeps up to 4 photos of a product, any of them the main one", async () => {
+    const owner = await vendor();
+    const biz = await store(owner);
+    const p = await tee(owner, biz);
+    const add = () => stack.app.inject({ method: "POST", url: `/v1/vendor/products/${p.id}/photos`, headers: web(owner.token, { "content-type": "image/jpeg" }), payload: photo });
+    const shown = async () => (await anon(`/shop/products/${p.id}`)).json().data as { photo: { url: string } | null; photos: { id: string; url: string }[] };
+    expect((await shown()).photos).toEqual([]);
+    for (let i = 0; i < 3; i++) expect((await add()).statusCode).toBe(200);
+    expect((await Promise.all([add(), add()])).map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    const four = (await shown()).photos;
+    expect(four).toHaveLength(4);
+    expect((await shown()).photo!.url).toBe(four[0]!.url);
+
+    const stranger = await vendor();
+    expect((await call("PUT", `/vendor/products/${p.id}/photos/${four[2]!.id}/main`, stranger.token)).statusCode).toBe(404);
+    expect((await call("PUT", `/vendor/products/${p.id}/photos/${four[2]!.id}/main`, owner.token)).statusCode).toBe(200);
+    expect((await shown()).photos.map((x) => x.id)).toEqual([four[2]!.id, four[0]!.id, four[1]!.id, four[3]!.id]);
+    expect((await call("DELETE", `/vendor/products/${p.id}/photos/${four[2]!.id}`, owner.token)).statusCode).toBe(200);
+    expect((await shown()).photo!.url).toBe(four[0]!.url);
+    // Older apps change just the main photo, and keep the others.
+    expect((await putPhoto(`/vendor/products/${p.id}/photo`, owner.token)).statusCode).toBe(200);
+    expect((await shown()).photos.slice(1).map((x) => x.id)).toEqual([four[1]!.id, four[3]!.id]);
+    expect((await call("DELETE", `/vendor/products/${p.id}/photo`, owner.token)).statusCode).toBe(200);
+    expect((await shown()).photos.map((x) => x.id)).toEqual([four[1]!.id, four[3]!.id]);
+  });
+
+  it("shows what a product is made of and how it's sold, filters by diet, and keeps it when an older app edits", async () => {
+    const owner = await vendor();
+    const biz = await store(owner);
+    const p = await tee(owner, biz, {
+      title: "Kaju katli",
+      diet: "veg",
+      ingredients: ["Cashew", " sugar ", "Sugar"],
+      specs: [{ name: "Shelf life", value: "15 days" }],
+      disclaimer: "Contains nuts.",
+      unit: "kg",
+    });
+    await tee(owner, biz, { title: "Chicken pickle", diet: "non_veg" });
+    await tee(owner, biz, { title: "Plain box" });
+    expect((await anon(`/shop/products/${p.id}`)).json().data).toMatchObject({
+      diet: "veg",
+      unit: "kg",
+      ingredients: ["Cashew", "sugar"],
+      specs: [{ name: "Shelf life", value: "15 days" }],
+      disclaimer: "Contains nuts.",
+      noReturns: false,
+    });
+    const veg = (await anon("/shop/products?city=Hyderabad&diet=veg")).json().data as { id: string; choices: { variantId: string; price: number; stock: number }[] }[];
+    expect(veg.map((x) => x.id)).toEqual([p.id]);
+    expect(veg[0]!.choices).toHaveLength(3);
+    expect(veg[0]!.choices[0]).toMatchObject({ variantId: variant(p, "S", "Red").id, price: 49_900, stock: 5 });
+
+    expect((await call("PATCH", `/vendor/products/${p.id}`, owner.token, { title: "Kaju katli box" })).statusCode).toBe(200);
+    expect((await anon(`/shop/products/${p.id}`)).json().data).toMatchObject({ title: "Kaju katli box", diet: "veg", disclaimer: "Contains nuts." });
+    const twice = await call("PATCH", `/vendor/products/${p.id}`, owner.token, { specs: [{ name: "Length", value: "40 cm" }, { name: "length", value: "50 cm" }] });
+    expect(twice.statusCode).toBe(400);
+  });
+
+  it("doesn't take back a product the shop marked, as it was when ordered, while the rest of the order can go back", async () => {
+    const owner = await vendor();
+    const biz = await store(owner);
+    const kept = await tee(owner, biz, { title: "Earrings", noReturns: true });
+    const fine = await tee(owner, biz);
+    const customer = await person();
+    const both = await paid(customer, biz, { method: "pickup", address: undefined, lines: [kept, fine].map((p) => ({ productId: p.id, variantId: variant(p, "S", "Red").id, quantity: 1 })) });
+    const only = await paid(customer, biz, { method: "pickup", address: undefined, lines: [{ productId: kept.id, variantId: variant(kept, "S", "Red").id, quantity: 1 }] });
+    // Changing the product later doesn't change orders already placed.
+    expect((await call("PATCH", `/vendor/products/${kept.id}`, owner.token, { noReturns: false })).statusCode).toBe(200);
+    for (const o of [both, only]) await moveAll(owner, o.id, ["accepted", "packed", "ready_for_pickup", "delivered"]);
+
+    const seen = async (id: string) => (await call("GET", `/shop/orders/${id}`, customer.token)).json().data as { lines: { id: string; noReturn?: boolean }[]; whyNoReturn: string | null };
+    expect((await seen(both.id)).lines.map((l) => l.noReturn ?? false)).toEqual([true, false]);
+    expect((await seen(only.id)).whyNoReturn).toBe("The shop doesn't take these items back.");
+    const ask = (o: { id: string; lines: { id: string }[] }, i: number) =>
+      call("POST", `/shop/orders/${o.id}/return`, customer.token, { lines: [{ lineId: o.lines[i]!.id, quantity: 1 }], reason: "changed_mind" });
+    const before = await stack.db.ledgerEntries.countDocuments({});
+    expect((await ask(both, 0)).statusCode).toBe(409);
+    expect((await ask(only, 0)).statusCode).toBe(409);
+    expect(await stack.db.ledgerEntries.countDocuments({})).toBe(before);
+    expect((await orderDoc(only.id)).return).toBeFalsy();
+    // Sending back "everything" leaves out what the shop doesn't take back.
+    const rest = await call("POST", `/shop/orders/${both.id}/return`, customer.token, { reason: "changed_mind" });
+    expect(rest.statusCode, rest.body).toBe(200);
+    expect(rest.json().data.return).toMatchObject({ status: "requested", amount: 49_900 });
+  });
+
   it("refuses banned words in a product with a clear message, from a list Ruxstar keeps and audits", async () => {
     const owner = await vendor();
     const bizId = await store(owner);

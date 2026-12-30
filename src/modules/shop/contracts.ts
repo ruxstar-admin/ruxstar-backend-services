@@ -24,6 +24,7 @@ const ProductStatus = Type.Union([Type.Literal("live"), Type.Literal("hidden"), 
 });
 
 export const IdParams = Strict({ id: ObjectIdString });
+export const PhotoParams = Strict({ id: ObjectIdString, photoId: Type.String({ minLength: 8, maxLength: 64 }) });
 export const ProductParams = Strict({ id: ObjectIdString, productId: ObjectIdString });
 
 // Rules.
@@ -85,6 +86,21 @@ export const StoreDetail = Strict({
 });
 export const StoreOne = Envelope(StoreDetail);
 
+export const Diet = Type.Union([Type.Literal("veg"), Type.Literal("egg"), Type.Literal("non_veg")], { description: "Vegetarian, has egg, or non-vegetarian" });
+export const MAX_PHOTOS = 4;
+export const SELL_UNITS = ["piece", "kg", "g", "litre", "kilolitre", "ml", "pack", "box", "dozen", "pair", "set", "metre", "sq ft"] as const;
+const SellUnit = Type.Union(SELL_UNITS.map((u) => Type.Literal(u)), { description: "What the price is for, shown as \"₹40 / kg\"" });
+const Spec = Strict({ name: Type.String({ minLength: 1, maxLength: 40 }), value: Type.String({ minLength: 1, maxLength: 120 }) });
+const aboutInput = {
+  diet: Type.Optional(Nullable(Diet)),
+  ingredients: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 60 }), { maxItems: 40 })),
+  specs: Type.Optional(Type.Array(Spec, { maxItems: 15, description: "Such as Length: 40 cm" })),
+  disclaimer: Type.Optional(Nullable(Type.String({ maxLength: 500 }))),
+  unit: Type.Optional(Nullable(SellUnit)),
+};
+/** What the shop and grocery product forms both send. */
+export const productAboutInput = { ...aboutInput, noReturns: Type.Optional(Type.Boolean({ description: "This product can't be returned, whatever the shop's rule" })) };
+
 export const GroceryUnit = Type.Union([Type.Literal("g"), Type.Literal("kg"), Type.Literal("ml"), Type.Literal("l"), Type.Literal("pc")], {
   description: "Grams, kilograms, millilitres, litres, or pieces (a pack of so many)",
 });
@@ -100,6 +116,7 @@ export const Variant = Strict({
   stock: Type.Integer({ description: "Left to sell; stock only goes down when an order is paid" }),
   sku: Nullable(Type.String()),
   pack: Type.Optional(Pack),
+  perUnit: Type.Optional(Strict({ amount: Paise, per: Type.String({ description: "kg, L or piece" }) }, { description: "Grocery only: the price for one kg, litre or piece, to compare packs" })),
 });
 export const GroceryInfo = Strict(
   {
@@ -119,6 +136,20 @@ const productFields = {
   inStock: Type.Boolean({ description: "Some variant has stock" }),
   rating: Rating,
   grocery: Type.Optional(GroceryInfo),
+  diet: Type.Optional(Diet),
+  unit: Type.Optional(Type.String({ description: "What the price is for, such as kg" })),
+  choices: Type.Optional(
+    Type.Array(
+      Strict({
+        variantId: ObjectIdString,
+        options: Type.Array(Strict({ name: Type.String(), value: Type.String() })),
+        price: Paise,
+        mrp: Nullable(Paise),
+        stock: Type.Integer(),
+      }),
+      { description: "Every size or pack sold, to add it to the cart from a list" },
+    ),
+  ),
 };
 export const ProductCard = Strict(productFields);
 export type ProductCard = Static<typeof ProductCard>;
@@ -129,9 +160,15 @@ export const ProductsQuery = Strict({
   shop: Type.Optional(ObjectIdString),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the product's title" })),
   inStock: Type.Optional(Type.Boolean()),
+  diet: Type.Optional(Diet),
 });
 export const ProductDetail = Strict({
   ...productFields,
+  photos: Type.Optional(Type.Array(Strict({ id: Type.String(), ...Photo.properties }), { description: "Every photo, the main one first; up to 4" })),
+  ingredients: Type.Optional(Type.Array(Type.String())),
+  specs: Type.Optional(Type.Array(Spec)),
+  disclaimer: Type.Optional(Nullable(Type.String())),
+  noReturns: Type.Optional(Type.Boolean()),
   description: Nullable(Type.String()),
   options: Type.Array(Option, { description: "Up to the rules' `maxOptions`" }),
   variants: Type.Array(Variant, { description: "One per combination sold; a combination missing here isn't sold" }),
@@ -257,6 +294,7 @@ const OrderLine = Strict({
   total: Paise,
   category: Type.Optional(Type.String({ description: "Grocery only: the product's category" })),
   perishable: Type.Optional(Type.Boolean({ description: "Grocery only: fresh or perishable, so it can't be returned" })),
+  noReturn: Type.Optional(Type.Boolean({ description: "The shop doesn't take this item back" })),
   unavailable: Type.Optional(Type.Boolean({ description: "Grocery only: the store didn't have it when packing, and it was refunded" })),
 });
 const Refund = Strict({
@@ -347,6 +385,7 @@ export const ShopOrder = Strict({
   ...deliveryRatingFields,
   canCancel: Type.Boolean({ description: "Unpaid, or paid and not packed yet: a full refund" }),
   canReturn: Type.Boolean({ description: "Delivered, the shop takes returns and the window is open" }),
+  whyNoReturn: Type.Optional(Nullable(Type.String({ description: "Delivered, and why it can't be returned. Something damaged or wrong can still go to Ruxstar support" }))),
   reviewable: Type.Array(
     Strict({ productId: ObjectIdString, title: Type.String(), canReview: Type.Boolean(), reviewUntil: Nullable(DateTime) }),
     { description: "Each product in the order, reviewed on its own once delivered" },
@@ -478,6 +517,7 @@ const productInputFields = {
   hsn: Type.Optional(Nullable(Type.String({ pattern: "^[0-9]{4,8}$", description: "For invoices" }))),
   gstRateBps: Type.Optional(Nullable(Type.Integer({ minimum: 0, maximum: 2800, description: "Overrides the module's GST rate, in basis points" }))),
   status: Type.Optional(Type.Union([Type.Literal("live"), Type.Literal("hidden")], { description: "Default live" })),
+  ...productAboutInput,
 };
 export const ProductBody = Strict(productInputFields);
 export const UpdateProductBody = Type.Partial(ProductBody, {

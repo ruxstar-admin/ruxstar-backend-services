@@ -17,10 +17,10 @@ import { escapeRegex } from "../pod/shops.js";
 import { Done } from "../social/contracts.js";
 import { toPostPhoto } from "../social/photos.js";
 import { ownedBy, photoKeys, requireVendor } from "../vendor/businesses.js";
-import { IdParams, ProductBody, ShopSetupBody, ShopSetupOne, UpdateProductBody, VendorProductList, VendorProductOne, VendorProductsQuery, type VendorProduct } from "./contracts.js";
+import { IdParams, MAX_PHOTOS, PhotoParams, ProductBody, ShopSetupBody, ShopSetupOne, UpdateProductBody, VendorProductList, VendorProductOne, VendorProductsQuery, type VendorProduct } from "./contracts.js";
 import { createProduct, editProduct } from "./products.js";
 import { emptyShop, lowStockOf, ofModule, say, shopSettings } from "./rules.js";
-import { vendorProduct } from "./views.js";
+import { photosOf, vendorProduct } from "./views.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const invalid = (path: string, message: string) => new AppError("VALIDATION_FAILED", message, [{ path, message }]);
@@ -257,7 +257,7 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
       async (request) => {
         const { p } = await owned(request, request.params.id);
         await db().shopProducts.deleteOne({ _id: p._id });
-        if (p.photo) await Promise.all(photoKeys(p.photo).map((key) => app.media.remove(key)));
+        await Promise.all(photosOf(p).flatMap(photoKeys).map((key) => app.media.remove(key)));
         await writeAudit(db(), {
           actor: actorOf(request),
           scope: { module, businessId: p.businessId },
@@ -269,6 +269,100 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
         return ok(request, { done: true as const });
       },
     );
+
+    /** Keeps an uploaded image and its smaller copies. */
+    async function savePhoto(productId: ObjectId, body: unknown): Promise<BusinessPhoto> {
+      if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError("PHOTO_INVALID");
+      const { full, smaller } = await toPostPhoto(body);
+      const id = randomUUID();
+      const base = `shop-media/${app.config.env}/${productId.toHexString()}/${id}`;
+      const save = async (file: typeof full, suffix: string) => {
+        const key = `${base}${suffix}.webp`;
+        return { key, url: await app.media.save(key, file.data), width: file.width, height: file.height };
+      };
+      const [saved, ...copies] = await Promise.all([save(full, ""), ...smaller.map((file) => save(file, `-${file.width}w`))]);
+      return { id, ...saved!, smaller: copies };
+    }
+
+    app.post(
+      "/products/:id/photos",
+      {
+        preHandler: requireVendor,
+        config: { rateLimit: { max: 120, timeWindow: 60 * 60_000 } },
+        schema: {
+          tags: ["vendor"],
+          summary: "Add a photo of the product",
+          description: `Send the image itself with Content-Type image/jpeg, image/png or image/webp, up to 8 MB. Up to ${MAX_PHOTOS} photos; the first is the main one.`,
+          consumes: ["image/jpeg", "image/png", "image/webp"],
+          params: IdParams,
+          response: { 200: VendorProductOne, ...Errors },
+          security,
+        },
+      },
+      async (request) => {
+        const { p, shop } = await owned(request, request.params.id);
+        const full = () => new AppError("CONFLICT", `A product can have up to ${MAX_PHOTOS} photos. Remove one first.`);
+        if (photosOf(p).length >= MAX_PHOTOS) throw full();
+        const photo = await savePhoto(p._id, request.body);
+        const now = new Date();
+        const live = { _id: p._id, status: { $ne: "removed" as const } };
+        const after =
+          (await db().shopProducts.findOneAndUpdate({ ...live, photo: null }, { $set: { photo, updatedAt: now } }, { returnDocument: "after" })) ??
+          (await db().shopProducts.findOneAndUpdate(
+            { ...live, [`morePhotos.${MAX_PHOTOS - 2}`]: { $exists: false } },
+            { $push: { morePhotos: photo }, $set: { updatedAt: now } },
+            { returnDocument: "after" },
+          ));
+        if (!after) {
+          await Promise.all(photoKeys(photo).map((key) => app.media.remove(key)));
+          throw full();
+        }
+        return ok(request, await view(after, shop));
+      },
+    );
+
+    app.put(
+      "/products/:id/photos/:photoId/main",
+      {
+        preHandler: requireVendor,
+        schema: { tags: ["vendor"], summary: "Make a photo the product's main one", params: PhotoParams, response: { 200: VendorProductOne, ...Errors }, security },
+      },
+      async (request) => {
+        const { p, shop } = await owned(request, request.params.id);
+        const all = photosOf(p);
+        const main = all.find((x) => x.id === request.params.photoId);
+        if (!main) throw new AppError("NOT_FOUND", "This photo isn't on the product any more.");
+        return ok(request, await view(await setPhotos(p, [main, ...all.filter((x) => x !== main)]), shop));
+      },
+    );
+
+    app.delete(
+      "/products/:id/photos/:photoId",
+      {
+        preHandler: requireVendor,
+        schema: { tags: ["vendor"], summary: "Remove one of the product's photos", params: PhotoParams, response: { 200: VendorProductOne, ...Errors }, security },
+      },
+      async (request) => {
+        const { p, shop } = await owned(request, request.params.id);
+        const all = photosOf(p);
+        const gone = all.find((x) => x.id === request.params.photoId);
+        if (!gone) throw new AppError("NOT_FOUND", "This photo isn't on the product any more.");
+        const after = await setPhotos(p, all.filter((x) => x !== gone));
+        await Promise.all(photoKeys(gone).map((key) => app.media.remove(key)));
+        return ok(request, await view(after, shop));
+      },
+    );
+
+    /** Saves the photos in this order, unless they changed meanwhile. */
+    async function setPhotos(p: WithId<ShopProductDoc>, photos: BusinessPhoto[]): Promise<WithId<ShopProductDoc>> {
+      const after = await db().shopProducts.findOneAndUpdate(
+        { _id: p._id, photo: p.photo, morePhotos: p.morePhotos ?? { $exists: false } },
+        { $set: { photo: photos[0] ?? null, morePhotos: photos.slice(1), updatedAt: new Date() } },
+        { returnDocument: "after" },
+      );
+      if (!after) throw new AppError("CONFLICT", "The photos just changed. Refresh and try again.");
+      return after;
+    }
 
     app.put(
       "/products/:id/photo",
@@ -287,16 +381,7 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
       },
       async (request) => {
         const { p, shop } = await owned(request, request.params.id);
-        if (!Buffer.isBuffer(request.body) || request.body.length === 0) throw new AppError("PHOTO_INVALID");
-        const { full, smaller } = await toPostPhoto(request.body);
-        const id = randomUUID();
-        const base = `shop-media/${app.config.env}/${p._id.toHexString()}/${id}`;
-        const save = async (file: typeof full, suffix: string) => {
-          const key = `${base}${suffix}.webp`;
-          return { key, url: await app.media.save(key, file.data), width: file.width, height: file.height };
-        };
-        const [saved, ...copies] = await Promise.all([save(full, ""), ...smaller.map((file) => save(file, `-${file.width}w`))]);
-        const photo: BusinessPhoto = { id, ...saved!, smaller: copies };
+        const photo = await savePhoto(p._id, request.body);
         const after = await db().shopProducts.findOneAndUpdate({ _id: p._id, status: { $ne: "removed" } }, { $set: { photo, updatedAt: new Date() } }, { returnDocument: "after" });
         if (!after) {
           await Promise.all(photoKeys(photo).map((key) => app.media.remove(key)));
@@ -316,9 +401,9 @@ export function shopManage(module: ShopModule, extend?: (app: Parameters<Fastify
       async (request) => {
         const { p, shop } = await owned(request, request.params.id);
         if (!p.photo) throw new AppError("NOT_FOUND", "This product has no photo.");
-        const after = await db().shopProducts.findOneAndUpdate({ _id: p._id }, { $set: { photo: null, updatedAt: new Date() } }, { returnDocument: "after" });
+        const after = await setPhotos(p, p.morePhotos ?? []);
         await Promise.all(photoKeys(p.photo).map((key) => app.media.remove(key)));
-        return ok(request, await view(after!, shop));
+        return ok(request, await view(after, shop));
       },
     );
   };

@@ -5,8 +5,10 @@ import {
   type AuditLogDoc,
   type BusinessDoc,
   type Database,
+  type Diet,
   type GroceryPack,
   type ShopBannedDoc,
+  type ShopProductAbout,
   type ShopProductDoc,
   type ShopVariantDoc,
 } from "../../platform/db.js";
@@ -63,6 +65,29 @@ export interface ProductInput {
   status?: "live" | "hidden" | undefined;
   /** Grocery products only. */
   grocery?: { category: string; perishable: boolean } | undefined;
+  diet?: Diet | null | undefined;
+  ingredients?: string[] | undefined;
+  specs?: { name: string; value: string }[] | undefined;
+  disclaimer?: string | null | undefined;
+  unit?: string | null | undefined;
+  noReturns?: boolean | undefined;
+}
+
+/** What it's made of and how it's sold, tidied: blanks and repeats dropped. */
+function aboutOf(input: ProductInput): ShopProductAbout {
+  const ingredients = (input.ingredients ?? []).map((x) => x.trim()).filter(Boolean);
+  const specs = (input.specs ?? []).map((s) => ({ name: s.name.trim(), value: s.value.trim() }));
+  specs.forEach((s, i) => {
+    if (!s.name || !s.value) throw invalid(`body/specs/${i}`, "Give each detail a name and a value, such as Length and 40 cm.");
+    if (specs.findIndex((x) => same(x.name, s.name)) !== i) throw invalid(`body/specs/${i}/name`, `${s.name} is there twice.`);
+  });
+  return {
+    diet: input.diet ?? null,
+    ingredients: ingredients.filter((x, i) => ingredients.findIndex((y) => same(x, y)) === i),
+    specs,
+    disclaimer: input.disclaimer?.trim() || null,
+    unit: input.unit ?? null,
+  };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -112,10 +137,13 @@ export async function shapeProduct(db: Database, input: ProductInput, settings: 
     return { id: kept?.id ?? new ObjectId(), values, price: v.price, mrp, stock: v.stock, sku: v.sku?.trim() || null, ...(v.pack ? { pack: v.pack } : {}) };
   });
 
+  const about = aboutOf(input);
   const banned = (await loadBanned(db)).filter((b) => b.active);
   const texts: [string, string][] = [
     ["body/title", title],
     ["body/description", description ?? ""],
+    ...about.ingredients.map((x, i): [string, string] => [`body/ingredients/${i}`, x]),
+    ...about.specs.map((x, i): [string, string] => [`body/specs/${i}`, `${x.name} ${x.value}`]),
     ...options.flatMap((o, i): [string, string][] => [[`body/options/${i}/name`, o.name], ...o.values.map((v, k): [string, string] => [`body/options/${i}/values/${k}`, v])]),
   ];
   for (const [path, text] of texts) {
@@ -133,6 +161,8 @@ export async function shapeProduct(db: Database, input: ProductInput, settings: 
     mrpFrom: cheapest.mrp,
     inStock: variants.some((v) => v.stock > 0),
     tax: { hsn: input.hsn ?? null, rateBps: input.gstRateBps ?? null },
+    about,
+    noReturns: input.noReturns ?? false,
     ...(input.grocery ? { grocery: { category: input.grocery.category, perishable: input.grocery.perishable } } : {}),
   };
 }
@@ -179,6 +209,8 @@ const fieldsOf = (p: ShopProductDoc): ProductInput => ({
   hsn: p.tax.hsn,
   gstRateBps: p.tax.rateBps,
   grocery: p.grocery,
+  ...p.about,
+  noReturns: p.noReturns,
 });
 
 /**
@@ -199,6 +231,8 @@ export async function editProduct(db: Database, before: WithId<ShopProductDoc>, 
       options: before.options,
       variants: before.variants,
       tax: before.tax,
+      about: aboutOf(fieldsOf(before)),
+      noReturns: before.noReturns ?? false,
       status: before.status,
       ...(before.grocery ? { grocery: before.grocery } : {}),
     },
