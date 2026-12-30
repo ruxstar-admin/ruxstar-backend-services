@@ -137,6 +137,7 @@ const cardFields = {
   priceFrom: Paise,
   free: Type.Boolean({ description: "Every ticket type is free" }),
   soldOut: Type.Boolean(),
+  left: Type.Integer({ minimum: 0, description: "Tickets (or teams) left across every type" }),
 };
 export const EventCard = Strict(cardFields);
 export type EventCard = Static<typeof EventCard>;
@@ -146,7 +147,16 @@ export const EventsQuery = Strict({
   city: Type.Optional(Type.String({ minLength: 2, maxLength: 60 })),
   kind: Type.Optional(EventKind),
   q: Type.Optional(Type.String({ minLength: 1, maxLength: 60, description: "Words in the title or the organiser's name" })),
+  institutionId: Type.Optional(ObjectIdString),
+  from: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "On this day or later, in India" })),
+  to: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "On this day or earlier, in India" })),
+  price: Type.Optional(Type.Union([Type.Literal("free"), Type.Literal("paid")])),
 });
+export const EventCollegeList = ListEnvelope(Strict({ id: ObjectIdString, name: Type.String(), city: Type.String() }));
+export const EventAlert = Strict({ id: ObjectIdString, city: Type.String() });
+export const EventAlertList = ListEnvelope(EventAlert);
+export const EventAlertOne = Envelope(EventAlert);
+export const AlertBody = Strict({ city: Type.String({ minLength: 2, maxLength: 60 }) });
 
 const TierView = Strict({
   id: Type.String(),
@@ -311,6 +321,7 @@ const HolderBody = Strict({
   tierId: Type.String({ maxLength: 40, description: "Ignored for team entries: the team's ticket type is used" }),
   name: Type.String({ minLength: 2, maxLength: 60 }),
   phone: Phone,
+  username: Type.Optional(Type.String({ minLength: 3, maxLength: 21, description: "Share the ticket with this person on Ruxstar once it's booked" })),
   answers: Type.Optional(Type.Array(Strict({ id: Type.String({ maxLength: 40 }), answer: Type.String({ minLength: 1, maxLength: 200 }) }), { maxItems: 10 })),
 });
 export const CreateTicketsBody = Strict({
@@ -349,7 +360,9 @@ const TicketView = Strict({
   qr: Nullable(Type.String({ description: "What the QR code holds; only on valid tickets" })),
   status: Type.Union([Type.Literal("awaiting_payment"), Type.Literal("valid"), Type.Literal("cancelled")]),
   checkedInAt: Nullable(DateTime, { description: "The latest entry" }),
+  sharedWith: Nullable(Strict({ name: Type.String(), username: Nullable(Type.String()) }), { description: "Who the buyer shared it with" }),
 });
+export const ShareTicketBody = Strict({ username: Type.String({ minLength: 3, maxLength: 21 }) });
 export const TicketOrder = Strict({
   id: ObjectIdString,
   orderNo: Type.Integer(),
@@ -380,6 +393,9 @@ export const TicketOrder = Strict({
   payBy: Nullable(DateTime, { description: "Unpaid orders give their seats back after this" }),
   paymentPending: Type.Boolean({ description: "The bank is still confirming the last payment. Don't offer to pay again; look again shortly" }),
   tickets: Type.Array(TicketView),
+  sharedBy: Nullable(Type.String(), {
+    description: "Set when someone else bought it and shared a ticket with you: only your tickets are listed, prices are 0 and only they can cancel",
+  }),
   invoices: InvoiceRefs,
   ...ReviewEligibility,
   createdAt: DateTime,

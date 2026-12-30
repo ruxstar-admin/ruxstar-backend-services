@@ -238,7 +238,7 @@ const communityEvents: FastifyPluginAsyncTypebox = async (app) => {
       const event = await eventOf(community, request.params.eventId);
       const gaps = (await hostGaps(db(), [event]))(event);
       const fresh = { businessName: community.name, community: { ...host, institutionId: event.community!.institutionId } };
-      return ok(request, await view(await publishEvent(db(), event, gaps, fresh, by(request))));
+      return ok(request, await view(await publishEvent(app, db(), event, gaps, fresh, by(request))));
     },
   );
 

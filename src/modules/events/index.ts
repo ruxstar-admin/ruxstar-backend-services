@@ -5,7 +5,7 @@ import { Errors } from "../../contracts/common.js";
 import { actorOf } from "../../platform/audit.js";
 import { publicCache, requireAuth, signedInIfPossible } from "../../platform/auth.js";
 import { requireDatabase } from "../../platform/context.js";
-import type { Database, EventDoc, EventOrderDoc, EventWaitDoc } from "../../platform/db.js";
+import type { Database, EventDoc, EventOrderDoc, EventTicketDoc, EventWaitDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
@@ -19,8 +19,12 @@ import { reviewRoutes } from "../reviews/routes.js";
 import { Done } from "../social/contracts.js";
 import { eventCheckoutUrl } from "./checkout.js";
 import {
+  AlertBody,
   CheckoutLinkOne,
   CreateTicketsBody,
+  EventAlertList,
+  EventAlertOne,
+  EventCollegeList,
   EventList,
   EventOffersOne,
   EventOffersQuery,
@@ -33,6 +37,8 @@ import {
   MyTicketsQuery,
   PayTicketsBody,
   PlacedTickets,
+  ShareTicketBody,
+  TicketParams,
   TicketOrderList,
   TicketOrderOne,
   WaitOne,
@@ -40,11 +46,12 @@ import {
   type EventDetail,
 } from "./contracts.js";
 import desk from "./desk.js";
-import { bookTickets, cancelTickets, endWait, syncEventPayment } from "./orders.js";
+import { bookTickets, cancelTickets, endWait, shareTarget, syncEventPayment, tellShared } from "./orders.js";
 import { cancelUntil, couponShop, eventCard, eventReviewable, eventSettings, hiddenFrom, managesCommunity, MAX_PER_ORDER, ticketOrderView } from "./rules.js";
 import { assertNotPending } from "../payments/track.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
+const MAX_ALERTS = 5;
 const signedInOrNot: Record<string, string[]>[] = [{}, { bearer: [] }, { cookie: [] }];
 
 async function waitView(db: Database, wait: WithId<EventWaitDoc>) {
@@ -62,21 +69,39 @@ async function waitView(db: Database, wait: WithId<EventWaitDoc>) {
   };
 }
 
-/** Orders with their events and tickets, ready to show. */
-export async function ticketOrders(app: FastifyInstance, db: Database, orders: EventOrderDoc[]) {
+/** A day's first moment in India. */
+function startOf(day: string): Date {
+  const at = new Date(`${day}T00:00:00+05:30`);
+  if (Number.isNaN(at.getTime())) throw new AppError("VALIDATION_FAILED", "Pick a real date.", [{ path: "querystring", message: "Not a date" }]);
+  return at;
+}
+
+/** Orders with their events and tickets, ready to show. For `viewer`, someone else's order shows only the tickets shared with them. */
+export async function ticketOrders(app: FastifyInstance, db: Database, orders: EventOrderDoc[], viewer?: ObjectId) {
   const [events, tickets, rules] = await Promise.all([
     db.events.find({ _id: { $in: orders.map((o) => o.eventId) } }).toArray(),
     db.eventTickets.find({ orderId: { $in: orders.map((o) => o._id) } }).sort({ _id: 1 }).toArray(),
     eventSettings(db),
   ]);
   const key = signingKey(app);
+  const theirs = (o: EventOrderDoc) => Boolean(viewer && !o.customerId.equals(viewer));
+  const ids = [...tickets.flatMap((t) => (t.shared ? [t.shared.userId] : [])), ...orders.filter(theirs).map((o) => o.customerId)];
+  const users = ids.length ? await db.users.find({ _id: { $in: ids } }, { projection: { name: 1, username: 1 } }).toArray() : [];
+  const people = new Map(users.map((u) => [u._id.toHexString(), { name: u.name || (u.username ? `@${u.username}` : "Someone"), username: u.username ?? null }]));
   const eventOf = (o: EventOrderDoc) => events.find((e) => e._id.equals(o.eventId)) ?? null;
-  const ticketsOf = (o: EventOrderDoc) => tickets.filter((t) => t.orderId.equals(o._id));
+  const ticketsOf = (o: EventOrderDoc) => tickets.filter((t) => t.orderId.equals(o._id) && (!theirs(o) || t.shared?.userId.equals(viewer!)));
   const reviews = await eligibility(
     db,
     orders.map((o) => eventReviewable(o, eventOf(o), ticketsOf(o).some((t) => t.checkIns.length > 0))),
   );
-  return orders.map((o) => ticketOrderView(o, eventOf(o), ticketsOf(o), { key, rules, review: reviews.get(o._id.toHexString()) }));
+  return orders.map((o) => ticketOrderView(o, eventOf(o), ticketsOf(o), {
+      key,
+      rules,
+      review: reviews.get(o._id.toHexString()),
+      people,
+      ...(theirs(o) ? { sharedBy: people.get(o.customerId.toHexString())?.name ?? "Someone" } : {}),
+    }),
+  );
 }
 
 /**
@@ -129,6 +154,12 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
     return doc;
   }
 
+  /** Orders they bought, or with a ticket shared with them. */
+  async function mineOrShared(userId: ObjectId, where: Filter<EventTicketDoc> = {}): Promise<Filter<EventOrderDoc>> {
+    const shared = await db().eventTickets.find({ ...where, "shared.userId": userId }, { projection: { orderId: 1 } }).sort({ createdAt: -1 }).limit(200).toArray();
+    return shared.length ? { $or: [{ customerId: userId }, { _id: { $in: shared.map((t) => t.orderId) } }] } : { customerId: userId };
+  }
+
   app.get(
     "/rules",
     {
@@ -175,11 +206,16 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
     async (request, reply) => {
       publicCache(request, reply);
       if (!(await isModuleLive(db(), "events"))) return page(request, [], null);
-      const { city, kind, q, cursor } = request.query;
+      const { city, kind, q, cursor, institutionId, from, to, price } = request.query;
       const limit = Math.min(request.query.limit ?? 20, 50);
       const filters: Filter<EventDoc>[] = [{ status: "live", endsAt: { $gt: new Date() }, visibility: { $ne: "members" } }];
       if (city) filters.push({ $or: [{ city: city.trim().toLowerCase() }, { online: { $ne: null } }] });
       if (kind) filters.push({ kind });
+      if (institutionId) filters.push({ "community.institutionId": new ObjectId(institutionId) });
+      if (from) filters.push({ endsAt: { $gte: startOf(from) } });
+      if (to) filters.push({ startsAt: { $lt: new Date(startOf(to).getTime() + 24 * 60 * 60_000) } });
+      if (price === "free") filters.push({ "tiers.price": { $not: { $gt: 0 } } });
+      if (price === "paid") filters.push({ "tiers.price": { $gt: 0 } });
       if (q?.trim()) {
         const words = { $regex: escapeRegex(q.trim()), $options: "i" };
         filters.push({ $or: [{ title: words }, { businessName: words }] });
@@ -194,6 +230,85 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       const last = items.at(-1);
       const next = rows.length > limit && last ? encodeCursor(last.startsAt, last._id) : null;
       return page(request, items.filter((e) => !held.has(e._id.toHexString())).map((e) => eventCard(e)), next);
+    },
+  );
+
+  app.get(
+    "/colleges",
+    {
+      preHandler: signedInIfPossible,
+      schema: {
+        tags: ["events"],
+        summary: "Colleges with public events coming up, for the filter",
+        description: "No sign-in needed.",
+        response: { 200: EventCollegeList, ...Errors },
+        security: signedInOrNot,
+      },
+    },
+    async (request, reply) => {
+      publicCache(request, reply);
+      if (!(await isModuleLive(db(), "events"))) return page(request, [], null);
+      const ids = await db().events.distinct("community.institutionId", { status: "live", endsAt: { $gt: new Date() }, visibility: { $ne: "members" }, "community.institutionId": { $type: "objectId" } });
+      const colleges = await db()
+        .institutions.find({ _id: { $in: ids as ObjectId[] }, status: "verified" }, { projection: { name: 1, city: 1 } })
+        .sort({ name: 1 })
+        .limit(200)
+        .toArray();
+      return page(request, colleges.map((c) => ({ id: c._id.toHexString(), name: c.name, city: c.city })), null);
+    },
+  );
+
+  app.get(
+    "/alerts",
+    {
+      preHandler: requireAuth,
+      schema: { tags: ["events"], summary: "Cities you asked to hear about new events in", response: { 200: EventAlertList, ...Errors }, security },
+    },
+    async (request) => {
+      const docs = await db().eventAlerts.find({ userId: request.auth!.userId }).sort({ createdAt: 1 }).toArray();
+      return page(request, docs.map((d) => ({ id: d._id.toHexString(), city: d.cityName })), null);
+    },
+  );
+
+  app.post(
+    "/alerts",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["events"],
+        summary: "Hear about new events in a city",
+        description: "One notification when an event there goes on sale. Up to 5 cities. Asking again for the same city changes nothing.",
+        body: AlertBody,
+        response: { 201: EventAlertOne, ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const userId = request.auth!.userId;
+      const cityName = request.body.city.trim();
+      const city = cityName.toLowerCase();
+      if (city.length < 2) throw new AppError("VALIDATION_FAILED", "Pick a city.", [{ path: "body/city", message: "Empty" }]);
+      if ((await db().eventAlerts.countDocuments({ userId, city: { $ne: city } })) >= MAX_ALERTS) {
+        throw new AppError("CONFLICT", `You can follow up to ${MAX_ALERTS} cities. Turn one off first.`);
+      }
+      const doc = await db().eventAlerts.findOneAndUpdate(
+        { userId, city },
+        { $setOnInsert: { _id: new ObjectId(), cityName, createdAt: new Date() } },
+        { upsert: true, returnDocument: "after" },
+      );
+      return reply.status(201).send(ok(request, { id: doc!._id.toHexString(), city: doc!.cityName }));
+    },
+  );
+
+  app.delete(
+    "/alerts/:id",
+    {
+      preHandler: requireAuth,
+      schema: { tags: ["events"], summary: "Stop alerts for a city", params: EventParams, response: { 200: Done, ...Errors }, security },
+    },
+    async (request) => {
+      await db().eventAlerts.deleteOne({ _id: new ObjectId(request.params.id), userId: request.auth!.userId });
+      return ok(request, { done: true as const });
     },
   );
 
@@ -224,7 +339,7 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
         event.businessId ? db().businesses.findOne({ _id: event.businessId }, { projection: { suspension: 1, rating: 1, photos: { $slice: 1 } } }) : null,
         eventSettings(db()),
         isModuleLive(db(), "events"),
-        userId ? db().eventOrders.find({ eventId: event._id, customerId: userId }).sort({ createdAt: -1 }).limit(20).toArray() : [],
+        userId ? db().eventOrders.find({ eventId: event._id, ...(await mineOrShared(userId, { eventId: event._id })) }).sort({ createdAt: -1 }).limit(20).toArray() : [],
         userId ? db().eventWaits.find({ eventId: event._id, customerId: userId, open: true }).toArray() : [],
       ]);
       if (business?.suspension && !mine) throw new AppError("NOT_FOUND", "This event isn't on Ruxstar.");
@@ -233,7 +348,10 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
         ? await db().eventTickets.countDocuments({ orderId: { $in: orders.filter((o) => o.status === "confirmed").map((o) => o._id) } })
         : 0;
       const counts = await db()
-        .eventTickets.aggregate<{ _id: ObjectId; n: number }>([{ $match: { orderId: { $in: orders.map((o) => o._id) } } }, { $group: { _id: "$orderId", n: { $sum: 1 } } }])
+        .eventTickets.aggregate<{ _id: ObjectId; n: number }>([
+          { $match: { orderId: { $in: orders.map((o) => o._id) }, $or: [{ customerId: userId }, { "shared.userId": userId }] } },
+          { $group: { _id: "$orderId", n: { $sum: 1 } } },
+        ])
         .toArray();
       const over = event.endsAt.getTime() <= now;
       const whyNot =
@@ -420,21 +538,22 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const userId = request.auth!.userId;
       const now = new Date();
+      const who = await mineOrShared(userId);
       if ((request.query.view ?? "upcoming") === "upcoming") {
         const docs = await db()
-          .eventOrders.find({ customerId: userId, endsAt: { $gt: now }, status: { $in: ["confirmed", "awaiting_payment"] } })
+          .eventOrders.find({ $and: [who], endsAt: { $gt: now }, status: { $in: ["confirmed", "awaiting_payment"] } })
           .sort({ startsAt: 1, _id: 1 })
           .limit(50)
           .toArray();
-        return page(request, await ticketOrders(app, db(), docs), null);
+        return page(request, await ticketOrders(app, db(), docs, userId), null);
       }
       const { items, nextCursor } = await findPage(db().eventOrders, {
-        filter: { customerId: userId, $or: [{ endsAt: { $lte: now } }, { status: "cancelled" }] },
+        filter: { $and: [who], $or: [{ endsAt: { $lte: now } }, { status: "cancelled" }] },
         sortField: "startsAt",
         cursor: request.query.cursor,
         limit: request.query.limit,
       });
-      return page(request, await ticketOrders(app, db(), items), nextCursor);
+      return page(request, await ticketOrders(app, db(), items, userId), nextCursor);
     },
   );
 
@@ -452,10 +571,49 @@ const events: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const order = await syncEventPayment(app, db(), await mine(request.auth!.userId, request.params.id));
-      return ok(request, (await ticketOrders(app, db(), [order]))[0]!);
+      const userId = request.auth!.userId;
+      const shared = await db().eventTickets.findOne({ orderId: new ObjectId(request.params.id), "shared.userId": userId, status: { $ne: "awaiting_payment" } }, { projection: { _id: 1 } });
+      const found = shared ? await db().eventOrders.findOne({ _id: new ObjectId(request.params.id) }) : null;
+      const order = await syncEventPayment(app, db(), found ?? (await mine(userId, request.params.id)));
+      return ok(request, (await ticketOrders(app, db(), [order], userId))[0]!);
     },
   );
+
+  for (const change of ["share", "unshare"] as const) {
+    app.route({
+      method: change === "share" ? "POST" : "DELETE",
+      url: "/orders/:id/tickets/:ticketId/share",
+      preHandler: requireAuth,
+      config: { rateLimit: { max: 60, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["events"],
+        summary: change === "share" ? "Share one of your tickets with someone by their username" : "Stop sharing a ticket",
+        description:
+          change === "share"
+            ? "They're told, and see the ticket and its QR code in their tickets. You see it too, and only you can cancel. Sharing again moves it to the new person."
+            : "It leaves their tickets.",
+        params: TicketParams,
+        ...(change === "share" ? { body: ShareTicketBody } : {}),
+        response: { 200: TicketOrderOne, ...Errors },
+        security,
+      },
+      handler: async (request) => {
+        const userId = request.auth!.userId;
+        const { id, ticketId } = request.params as { id: string; ticketId: string };
+        const order = await mine(userId, id);
+        if (order.status !== "confirmed" || order.endsAt.getTime() <= Date.now()) throw new AppError("CONFLICT", "Only tickets of a booked, upcoming event can be shared.");
+        const ticket = await db().eventTickets.findOne({ _id: new ObjectId(ticketId), orderId: order._id });
+        if (!ticket) throw new AppError("NOT_FOUND", "Ticket not found.");
+        const to = change === "share" ? await shareTarget(db(), userId, (request.body as { username: string }).username, "body/username") : null;
+        const same = to ? ticket.shared?.userId.equals(to) : !ticket.shared;
+        if (!same) {
+          await db().eventTickets.updateOne({ _id: ticket._id }, { $set: { shared: to && { userId: to, at: new Date() }, updatedAt: new Date() } });
+          if (to) await tellShared(app, db(), order, [to]);
+        }
+        return ok(request, (await ticketOrders(app, db(), [order], userId))[0]!);
+      },
+    });
+  }
 
   app.post(
     "/orders/:id/pay",

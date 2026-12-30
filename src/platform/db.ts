@@ -2129,6 +2129,16 @@ export interface EventGateSetup {
   reentry: boolean;
 }
 
+/** Someone asked to hear about new events in a city. One per person and city; deleting it stops the alerts. */
+export interface EventAlertDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  /** Lower case, as events are matched, and as the person wrote it. */
+  city: string;
+  cityName: string;
+  createdAt: Date;
+}
+
 export type EventStaffPermission = "scan.entry" | "scan.exit" | "counts" | "guests" | "sales" | "refunds" | "staff";
 
 /** Someone the organiser added to one event, and what they may do there. Not the business's team, which works at all its events. */
@@ -4407,6 +4417,9 @@ export class Database {
   }
   get eventStaff() {
     return this.db.collection<EventStaffDoc>("event_staff");
+  }
+  get eventAlerts() {
+    return this.db.collection<EventAlertDoc>("event_alerts");
   }
   get eventScans() {
     return this.db.collection<EventScanDoc>("event_scans");

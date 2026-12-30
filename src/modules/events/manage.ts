@@ -23,6 +23,7 @@ import { idempotent } from "../../platform/idempotency.js";
 import { isModuleLive } from "../../platform/module-switch.js";
 import { findPage } from "../../platform/pagination.js";
 import { notifyEvent } from "../notifications/notify.js";
+import { tellCity } from "./alerts.js";
 import { toPostPhoto } from "../social/photos.js";
 import { Done } from "../social/contracts.js";
 import { ownedBy, photoKeys, requireVendor } from "../vendor/businesses.js";
@@ -293,13 +294,17 @@ export async function updateEvent(app: FastifyInstance, db: Database, before: Wi
   if (after.title !== before.title) await db.eventOrders.updateMany({ eventId: after._id }, { $set: { eventTitle: after.title } });
   if (after.status === "live" && (moved || elsewhere)) {
     const orders = await db.eventOrders.find({ eventId: after._id, status: "confirmed" }, { projection: { customerId: 1 } }).toArray();
+    const shared = await db.eventTickets.find({ eventId: after._id, status: "valid", "shared.userId": { $type: "objectId" } }, { projection: { shared: 1, orderId: 1 } }).toArray();
     const where = after.venue ? `${after.venue.name}, ${after.venue.city}` : "online";
     await notifyEvent(db, app.log, {
       actor: actor.actor.id!,
       type: "event.updated",
       title: `Changed: ${after.title}`,
       body: `Now ${when(after.startsAt)}, ${where}. Your tickets still work.`,
-      to: orders.map((o) => ({ userId: o.customerId, link: { screen: "event_order" as const, id: o._id.toHexString() } })),
+      to: [
+        ...orders.map((o) => ({ userId: o.customerId, link: { screen: "event_order" as const, id: o._id.toHexString() } })),
+        ...shared.map((t) => ({ userId: t.shared!.userId, link: { screen: "event_order" as const, id: t.orderId.toHexString() } })),
+      ],
     });
   }
   return after;
@@ -323,7 +328,7 @@ export async function setEventPhoto(app: FastifyInstance, db: Database, event: W
 }
 
 /** Puts a draft on sale once nothing is missing; `fresh` refreshes the organiser's name and details. */
-export async function publishEvent(db: Database, event: WithId<EventDoc>, gaps: string[], fresh: Partial<EventDoc>, actor: By): Promise<WithId<EventDoc>> {
+export async function publishEvent(app: FastifyInstance, db: Database, event: WithId<EventDoc>, gaps: string[], fresh: Partial<EventDoc>, actor: By): Promise<WithId<EventDoc>> {
   if (event.status !== "draft") throw new AppError("CONFLICT", "This event is on sale already.");
   const missing = missingOf(event, gaps);
   if (missing.length) throw new AppError("BUSINESS_INCOMPLETE", missing.join(". "), missing.map((message) => ({ path: "body", message })));
@@ -336,6 +341,7 @@ export async function publishEvent(db: Database, event: WithId<EventDoc>, gaps: 
   );
   if (!after) throw new AppError("CONFLICT");
   await writeAudit(db, { ...actor, scope: auditScope(event), action: "event.publish", target: { type: "event", id: event._id }, diff: { status: { from: "draft", to: "live" } } });
+  void tellCity(app, db, after);
   return after;
 }
 
@@ -526,7 +532,7 @@ const manage: FastifyPluginAsyncTypebox = async (app) => {
       if (event.status !== "draft") throw new AppError("CONFLICT", "This event is on sale already.");
       const shop = await db().businesses.findOne({ _id: event.businessId! });
       const gaps = shop?.status === "live" ? [] : ["Publish your business first"];
-      return ok(request, await view(await publishEvent(db(), event, gaps, { businessName: shop?.name ?? event.businessName }, by(request))));
+      return ok(request, await view(await publishEvent(app, db(), event, gaps, { businessName: shop?.name ?? event.businessName }, by(request))));
     },
   );
 

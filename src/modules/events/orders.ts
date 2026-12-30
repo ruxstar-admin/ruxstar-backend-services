@@ -13,6 +13,7 @@ import { creditOrder, invoiceEventOrder } from "../invoices/issue.js";
 import { notifyEvent } from "../notifications/notify.js";
 import { rupees, signingKey } from "../pod/orders.js";
 import { monthOf } from "../social/institution-shares.js";
+import { blockBetween } from "../social/relations.js";
 import type { CreateTicketsBody } from "./contracts.js";
 import {
   auditScope,
@@ -129,6 +130,7 @@ export async function bookTickets(
     if (unknown) throw invalid(`body/tickets/${i}/answers`, "That question isn't asked any more. Refresh and try again.");
     return { tierId: event.team ? lines[0]!.tierId : t.tierId, name: t.name.trim(), phone: t.phone, answers };
   });
+  const sharedWith = await Promise.all(body.tickets.map((t, i) => (t.username ? shareTarget(db, customer.id, t.username, `body/tickets/${i}/username`) : null)));
 
   let wait: WithId<EventWaitDoc> | null = null;
   if (body.waitlistId) {
@@ -224,6 +226,7 @@ export async function bookTickets(
       status: free ? "valid" : "awaiting_payment",
       checkIns: [],
       clashes: [],
+      ...(sharedWith[i] ? { shared: { userId: sharedWith[i], at: now } } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -278,6 +281,31 @@ export async function bookTickets(
   }
 }
 
+/** The person a ticket is shared with: someone else on Ruxstar, not blocked either way. */
+export async function shareTarget(db: Database, buyer: ObjectId, username: string, path: string): Promise<ObjectId> {
+  const wrong = (message: string) => invalid(path, message);
+  const user = await db.users.findOne({ username: username.trim().replace(/^@/, "").toLowerCase(), status: "active" }, { projection: { _id: 1 } });
+  if (!user) throw wrong(`There's no one with the username ${username.trim()}.`);
+  if (user._id.equals(buyer)) throw wrong("That's you. Your own ticket needs no sharing.");
+  if (await blockBetween(db, buyer, user._id)) throw wrong("You can't share a ticket with this person.");
+  return user._id;
+}
+
+/** Tells people a ticket was shared with them, one notification each. */
+export async function tellShared(app: FastifyInstance, db: Database, order: EventOrderDoc, people: ObjectId[]) {
+  if (!people.length) return;
+  const buyer = await db.users.findOne({ _id: order.customerId }, { projection: { name: 1, username: 1 } });
+  const from = buyer?.name || (buyer?.username ? `@${buyer.username}` : "a friend");
+  await notifyEvent(db, app.log, {
+    actor: order.customerId,
+    type: "event.ticket",
+    title: `You got a ticket for ${order.eventTitle}`,
+    body: `From ${from}, for ${when(order.startsAt)}. Show its QR code at the gate.`,
+    to: distinct(people).map((userId) => ({ userId, link: { screen: "event_order", id: order._id.toHexString() } })),
+  });
+}
+const distinct = (ids: ObjectId[]) => [...new Map(ids.map((id) => [id.toHexString(), id])).values()];
+
 async function tellBooked(app: FastifyInstance, db: Database, order: EventOrderDoc, tickets: number) {
   const share = vendorShare(order);
   await notifyEvent(db, app.log, {
@@ -287,6 +315,8 @@ async function tellBooked(app: FastifyInstance, db: Database, order: EventOrderD
     body: `${count(tickets, "ticket")} for ${when(order.startsAt)}. Show the QR codes at the gate.`,
     to: [{ userId: order.customerId, link: { screen: "event_order", id: order._id.toHexString() } }],
   });
+  const shared = await db.eventTickets.find({ orderId: order._id, "shared.userId": { $type: "objectId" } }, { projection: { shared: 1 } }).toArray();
+  await tellShared(app, db, order, shared.map((t) => t.shared!.userId));
   if (!order.vendorId) return;
   await notifyEvent(db, app.log, {
     actor: order.customerId,
@@ -394,6 +424,16 @@ export async function cancelTickets(
   const result = refund ? await askEventRefund(app, db, after) : after;
   if (!opts.eventCancelled) for (const line of order.lines) await offerSeats(app, db, order.eventId, line.tierId);
 
+  if (order.status === "confirmed") {
+    const shared = await db.eventTickets.find({ orderId: order._id, "shared.userId": { $type: "objectId" } }, { projection: { shared: 1 } }).toArray();
+    await notifyEvent(db, app.log, {
+      actor: order.customerId,
+      type: "event.updated",
+      title: `Ticket cancelled: ${order.eventTitle}`,
+      body: "The ticket shared with you doesn't work any more.",
+      to: distinct(shared.map((t) => t.shared!.userId)).map((userId) => ({ userId, link: { screen: "event", id: order.eventId.toHexString() } })),
+    });
+  }
   if (!opts.quiet) {
     const money = refund ? ` Your ${rupees(refund.amount)} is being refunded.` : "";
     if (by.kind === "customer") {

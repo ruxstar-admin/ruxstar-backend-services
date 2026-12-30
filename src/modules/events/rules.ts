@@ -211,6 +211,7 @@ export function eventCard(event: EventDoc, businessPhoto?: EventCard["photo"]): 
     priceFrom: prices.length ? Math.min(...prices) : 0,
     free: prices.every((p) => p === 0),
     soldOut: event.tiers.every((t) => t.left <= 0),
+    left: event.tiers.reduce((sum, t) => sum + Math.max(0, t.left), 0),
   };
 }
 
@@ -253,7 +254,15 @@ export function ticketOrderView(
   order: EventOrderDoc,
   event: EventDoc | null,
   tickets: EventTicketDoc[],
-  ctx: { key: Uint8Array; rules: Pick<EventRules, "refundHours">; now?: number; review?: { canReview: boolean; reviewUntil: string | null } },
+  ctx: {
+    key: Uint8Array;
+    rules: Pick<EventRules, "refundHours">;
+    now?: number;
+    review?: { canReview: boolean; reviewUntil: string | null };
+    people?: Map<string, { name: string; username: string | null }>;
+    /** The buyer's name, for someone a ticket was shared with. `tickets` are theirs only. */
+    sharedBy?: string;
+  },
 ): TicketOrder {
   const now = ctx.now ?? Date.now();
   const until = event ? cancelUntil(event, ctx.rules) : null;
@@ -299,9 +308,28 @@ export function ticketOrderView(
       qr: t.status === "valid" && !event?.online ? ticketQr(ctx.key, t._id) : null,
       status: t.status,
       checkedInAt: t.checkIns.at(-1)?.at.toISOString() ?? null,
+      sharedWith: (t.shared && ctx.people?.get(t.shared.userId.toHexString())) ?? null,
     })),
+    sharedBy: ctx.sharedBy ?? null,
     invoices: invoiceRefs(order.invoices),
     ...ctx.review,
+    ...(ctx.sharedBy === undefined
+      ? {}
+      : {
+          lines: order.lines.flatMap((l) => {
+            const quantity = tickets.filter((t) => t.tierId === l.tierId).length;
+            return quantity ? [{ ...l, quantity, unitPrice: 0 }] : [];
+          }),
+          price: { items: 0, platformFee: 0, total: 0, discount: 0 },
+          coupon: null,
+          refund: null,
+          reason: null,
+          canCancel: false,
+          cancelUntil: null,
+          invoices: [],
+          canReview: false,
+          reviewUntil: null,
+        }),
     createdAt: order.createdAt.toISOString(),
   };
 }

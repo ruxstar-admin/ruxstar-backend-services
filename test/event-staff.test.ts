@@ -9,7 +9,7 @@ type User = Awaited<ReturnType<typeof signIn>> & { username: string };
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-describe("event staff, gates and single refunds", () => {
+describe("event staff, gates, single refunds, sharing and alerts", () => {
   let stack: Stack;
   let owner: User;
   let biz: string;
@@ -19,7 +19,7 @@ describe("event staff, gates and single refunds", () => {
   });
   afterAll(() => stack?.stop());
   beforeEach(async () => {
-    for (const name of ["businesses", "events", "eventOrders", "eventTickets", "eventStaff", "eventScans", "ledgerEntries", "notifications", "auditLogs"] as const) {
+    for (const name of ["businesses", "events", "eventOrders", "eventTickets", "eventStaff", "eventScans", "eventAlerts", "ledgerEntries", "notifications", "auditLogs"] as const) {
       await (stack.db[name] as unknown as { deleteMany(f: object): Promise<unknown> }).deleteMany({});
     }
     await stack.db.moduleSettings.updateOne({ module: "events" }, { $set: { live: true, signupsOpen: true, commissionBps: 1000, platformFee: 500 } });
@@ -261,5 +261,77 @@ describe("event staff, gates and single refunds", () => {
     expect((await call("GET", `${desk(ev.id)}/bookings?q=${second.order.orderNo}`, g.token)).json().data).toMatchObject([{ id: second.order.id, canRefund: true }]);
     await now(ev.id, -5 * HOUR, -HOUR);
     expect((await refund(second.order.id, owner.token)).statusCode).toBe(409);
+  });
+
+  it("shares tickets by username: they see only theirs, and only the buyer can cancel", async () => {
+    const ev = await event(50_000);
+    const buyer = await person({ name: "Ravi" });
+    const friend = await person({ name: "Meena" });
+    const later = await person({ name: "Sita" });
+    const tickets = [holder(ev.tiers[0]!.id, "Ravi"), { ...holder(ev.tiers[0]!.id, "Meena"), username: `@${friend.username}` }, holder(ev.tiers[0]!.id, "Sita")];
+    const send = (list: object[]) => call("POST", `/events/${ev.id}/tickets`, buyer.token, { tickets: list, returnTo: "https://ruxstar.com/tickets" });
+    expect((await send([{ ...tickets[0], username: "nobody_here_1" }])).json().error.details[0].path).toBe("body/tickets/0/username");
+    expect((await send([{ ...tickets[0], username: buyer.username }])).statusCode).toBeGreaterThanOrEqual(400);
+    const placed = (await send(tickets)).json().data;
+    expect(await stack.db.notifications.countDocuments({ userId: friend.userId })).toBe(0);
+    expect((await call("GET", `/events/orders/${placed.order.id}`, friend.token)).statusCode).toBe(404);
+    const url = new URL(placed.checkoutUrl);
+    await stack.app.inject({ method: "POST", url: `${url.pathname}/test${url.search}` });
+
+    expect(await stack.db.notifications.findOne({ userId: friend.userId })).toMatchObject({ title: "You got a ticket for Sunburn Nights", link: { screen: "event_order" } });
+    const theirs = (await call("GET", "/events/orders", friend.token)).json().data;
+    expect(theirs).toMatchObject([{ id: placed.order.id, sharedBy: "Ravi", canCancel: false, price: { total: 0 }, tickets: [{ name: "Meena" }], lines: [{ quantity: 1 }], invoices: [] }]);
+    expect(theirs[0].tickets).toHaveLength(1);
+    expect(theirs[0].tickets[0].qr).toMatch(/^RX1/);
+    expect((await call("POST", `/events/orders/${placed.order.id}/cancel`, friend.token)).statusCode).toBe(404);
+    expect((await call("GET", `/events/${ev.id}`, friend.token)).json().data.myOrders).toMatchObject([{ id: placed.order.id, tickets: 1 }]);
+
+    const mine = (await call("GET", `/events/orders/${placed.order.id}`, buyer.token)).json().data;
+    expect(mine).toMatchObject({ sharedBy: null, canCancel: true, tickets: [{ sharedWith: null }, { sharedWith: { name: "Meena" } }, { sharedWith: null }] });
+    const path = `/events/orders/${placed.order.id}/tickets/${mine.tickets[2].id}/share`;
+    expect((await call("POST", path, friend.token, { username: later.username })).statusCode).toBe(404);
+    for (let i = 0; i < 2; i++) expect((await call("POST", path, buyer.token, { username: later.username })).statusCode).toBe(200);
+    expect(await stack.db.notifications.countDocuments({ userId: later.userId })).toBe(1);
+    expect((await call("DELETE", path, buyer.token)).json().data.tickets[2].sharedWith).toBeNull();
+    expect((await call("GET", "/events/orders", later.token)).json().data).toEqual([]);
+
+    expect((await call("POST", `/events/orders/${placed.order.id}/cancel`, buyer.token)).statusCode).toBe(200);
+    expect(await stack.db.notifications.findOne({ userId: friend.userId, title: /^Ticket cancelled/ })).toBeTruthy();
+  });
+
+  it("tells people about new events in their city once, until they turn it off", async () => {
+    const fan = await person();
+    const elsewhere = await person();
+    const alert = (await call("POST", "/events/alerts", fan.token, { city: "hyderabad " })).json().data;
+    expect((await call("POST", "/events/alerts", fan.token, { city: "Hyderabad" })).json().data.id).toBe(alert.id);
+    await call("POST", "/events/alerts", elsewhere.token, { city: "Pune" });
+    await event();
+    await expect.poll(() => stack.db.notifications.countDocuments({ userId: fan.userId })).toBe(1);
+    expect(await stack.db.notifications.countDocuments({ userId: elsewhere.userId })).toBe(0);
+    expect((await call("DELETE", `/events/alerts/${alert.id}`, elsewhere.token)).statusCode).toBe(200);
+    expect((await call("GET", "/events/alerts", fan.token)).json().data).toHaveLength(1);
+    await call("DELETE", `/events/alerts/${alert.id}`, fan.token);
+    await event();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await stack.db.notifications.countDocuments({ userId: fan.userId })).toBe(1);
+  });
+
+  it("filters by college, day and price", async () => {
+    const free = await event();
+    const paid = await event(20_000);
+    const college = new ObjectId();
+    await stack.db.institutions.insertOne({ _id: college, name: "Osmania College", city: "Hyderabad", status: "verified", ...stamp() } as never);
+    const club = new ObjectId();
+    await stack.db.communities.insertOne({ _id: club, name: "OU", slug: `ou${n}`, status: "live", ...stamp() } as never);
+    await stack.db.events.updateOne({ _id: new ObjectId(free.id) }, { $set: { community: { id: club, institutionId: college, kind: "college", name: "OU", slug: "ou" } }, $unset: { businessId: "" } });
+    const ids = async (q: string) => (await call("GET", `/events?${q}`, owner.token)).json().data.map((e: { id: string }) => e.id);
+    expect(await ids(`institutionId=${college.toHexString()}`)).toEqual([free.id]);
+    expect(await ids("price=free")).toEqual([free.id]);
+    expect(await ids("price=paid")).toEqual([paid.id]);
+    const day = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + offset * DAY));
+    expect(await ids(`from=${day(3)}&to=${day(3)}`)).toHaveLength(2);
+    expect(await ids(`to=${day(1)}`)).toEqual([]);
+    expect(await ids(`from=${day(6)}`)).toEqual([]);
+    expect((await call("GET", "/events/colleges", owner.token)).json().data).toEqual([{ id: college.toHexString(), name: "Osmania College", city: "Hyderabad" }]);
   });
 });

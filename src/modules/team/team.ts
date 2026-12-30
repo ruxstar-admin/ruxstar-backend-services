@@ -512,6 +512,7 @@ export async function endPlacesFor(db: Database, filter: { userId: ObjectId } | 
     { $set: { status: endedBy === "member" ? "left" : "removed", endedAt: now, endedBy, updatedAt: now }, $unset: { current: "" } },
   );
   if ("userId" in filter) {
+    await db.eventAlerts.deleteMany({ userId: filter.userId });
     await db.eventStaff.updateMany(
       { userId: filter.userId, current: true },
       { $set: { status: "left", endedAt: now, dutySince: null, updatedAt: now }, $unset: { current: "" } },
