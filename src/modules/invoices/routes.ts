@@ -71,6 +71,18 @@ function listFilter(query: { from?: string; to?: string; orderId?: string; modul
   };
 }
 
+/** The event or course each booking's document is for: a business opens the booking from that list. */
+async function listingsOf(db: Database, docs: InvoiceDoc[]): Promise<Map<string, string>> {
+  const idsOf = (type: InvoiceDoc["source"]["type"]) => docs.filter((d) => d.source.type === type).map((d) => d.source.id);
+  const events = idsOf("event_order");
+  const courses = idsOf("coaching_order");
+  const [tickets, places] = await Promise.all([
+    events.length ? db.eventOrders.find({ _id: { $in: events } }, { projection: { eventId: 1 } }).toArray() : [],
+    courses.length ? db.coachingOrders.find({ _id: { $in: courses } }, { projection: { courseId: 1 } }).toArray() : [],
+  ]);
+  return new Map([...tickets.map((o) => [o._id.toHexString(), o.eventId.toHexString()] as const), ...places.map((o) => [o._id.toHexString(), o.courseId.toHexString()] as const)]);
+}
+
 async function findOne(db: Database, filter: Filter<InvoiceDoc>): Promise<InvoiceDoc> {
   const doc = await db.invoices.findOne(filter);
   if (!doc) throw new AppError("NOT_FOUND", "Invoice not found.");
@@ -163,7 +175,13 @@ export const vendorInvoices: FastifyPluginAsyncTypebox = async (app) => {
       };
       const { items, nextCursor } = await findPage(db().invoices, { filter, sortField: "issuedAt", cursor, limit });
       const links = invoicePdfLinks(app, request);
-      return page(request, items.map((d) => invoiceView(d, links, "vendor")), nextCursor);
+      const listings = await listingsOf(db(), items);
+      const views = items.map((d) => {
+        const view = invoiceView(d, links, "vendor");
+        const listingId = listings.get(view.order.id);
+        return listingId ? { ...view, order: { ...view.order, listingId } } : view;
+      });
+      return page(request, views, nextCursor);
     },
   );
 
@@ -174,14 +192,14 @@ export const vendorInvoices: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["vendor"],
         summary: "Your GST documents for a period as a spreadsheet (CSV)",
-        description: "One row per line, for your GST returns. Up to a year and 5,000 documents at a time; amounts in rupees.",
+        description: "One row per line, for your GST returns. Up to a year and 5,000 documents at a time; amounts in rupees. `business`, `kind` and `module` narrow it like the list.",
         querystring: InvoiceExportQuery,
         response: { 200: { description: "CSV", content: { "text/csv": { schema: Type.String() } } }, ...Errors },
         security,
       },
     },
     async (request, reply) => {
-      const { from, to, business } = request.query;
+      const { from, to, business, kind, module } = request.query;
       const start = new Date(`${from}T00:00:00+05:30`);
       const end = new Date(new Date(`${to}T00:00:00+05:30`).getTime() + DAY_MS);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw invalid("querystring/from", "Use dates like 2026-04-01.");
@@ -192,6 +210,8 @@ export const vendorInvoices: FastifyPluginAsyncTypebox = async (app) => {
           vendorId: request.auth!.userId,
           role: "supply",
           ...(business ? { businessId: new ObjectId(business) } : {}),
+          ...(kind ? { kind } : {}),
+          ...(module ? { module } : {}),
           issuedAt: { $gte: start, $lt: end },
         })
         .sort({ issuedAt: 1, _id: 1 })

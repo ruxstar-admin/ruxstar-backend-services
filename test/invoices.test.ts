@@ -420,6 +420,13 @@ describe("GST invoices and credit notes", () => {
     expect((await call("GET", `/vendor/invoices/${sale!._id}/pdf`, owner.token)).headers["content-type"]).toBe("application/pdf");
     expect((await call("GET", "/vendor/invoices", (await vendor()).token)).json().data).toEqual([]);
 
+    expect(theirs[0].order.listingId).toBeUndefined();
+    const booking = { _id: new ObjectId(), eventId: new ObjectId() };
+    await stack.db.eventOrders.insertOne(booking as never);
+    await stack.db.invoices.updateOne({ _id: sale!._id }, { $set: { source: { type: "event_order", id: booking._id, orderNo: 7 } } });
+    expect((await call("GET", "/vendor/invoices", owner.token)).json().data[0].order).toMatchObject({ id: booking._id.toHexString(), listingId: booking.eventId.toHexString() });
+    await stack.db.invoices.updateOne({ _id: sale!._id }, { $set: { source: sale!.source } });
+
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const csv = await call("GET", `/vendor/invoices/export?from=${today}&to=${today}`, owner.token);
     expect(csv.statusCode).toBe(200);
@@ -428,6 +435,14 @@ describe("GST invoices and credit notes", () => {
     expect(rows).toHaveLength(2);
     expect(rows[1]).toContain(`INV/${FY}/00001`);
     expect(rows[1]).toContain("3428.57");
+    const exported = async (query: string) => {
+      const res = await call("GET", `/vendor/invoices/export?from=${today}&to=${today}&${query}`, owner.token);
+      expect(res.statusCode).toBe(200);
+      return res.body.replace(/^\ufeff/, "").trim().split("\r\n").length - 1;
+    };
+    expect(await exported(`module=${sale!.module}&kind=${sale!.kind}&business=${shopId}`)).toBe(1);
+    expect(await exported("module=events")).toBe(0);
+    expect(await exported("kind=credit_note")).toBe(0);
     expect((await call("GET", `/vendor/invoices/export?from=${today}&to=2020-01-01`, owner.token)).statusCode).toBe(400);
   });
 });

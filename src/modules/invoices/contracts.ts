@@ -92,6 +92,7 @@ export const Invoice = Strict({
     ]),
     id: ObjectIdString,
     orderNo: Type.Integer(),
+    listingId: Type.Optional(ObjectIdString),
   }),
   business: Strict({ id: ObjectIdString, name: Type.String() }),
   seller: Party,
@@ -137,7 +138,13 @@ const listFilters = {
 export const MyInvoicesQuery = Strict({ ...PageQuery, ...listFilters });
 export const VendorInvoicesQuery = Strict({ ...PageQuery, business: Type.Optional(ObjectIdString), kind: Type.Optional(InvoiceKind), ...listFilters });
 const Day = Type.String({ format: "date", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", description: "YYYY-MM-DD, India time" });
-export const InvoiceExportQuery = Strict({ from: Day, to: Day, business: Type.Optional(ObjectIdString) });
+export const InvoiceExportQuery = Strict({
+  from: Day,
+  to: Day,
+  business: Type.Optional(ObjectIdString),
+  kind: Type.Optional(InvoiceKind),
+  module: Type.Optional(GstModuleName),
+});
 export const StaffInvoicesQuery = Strict({
   ...PageQuery,
   kind: Type.Optional(InvoiceKind),

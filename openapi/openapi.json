@@ -1751,6 +1751,11 @@
                               },
                               "orderNo": {
                                 "type": "integer"
+                              },
+                              "listingId": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
                               }
                             },
                             "additionalProperties": false
@@ -2599,6 +2604,11 @@
                             },
                             "orderNo": {
                               "type": "integer"
+                            },
+                            "listingId": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
                             }
                           },
                           "additionalProperties": false
@@ -78133,7 +78143,7 @@
         "tags": [
           "social"
         ],
-        "description": "No sign-in needed. `kind` is personal (the default) or business; only vendors have business posts.",
+        "description": "No sign-in needed. `kind` is personal (the default) or business; only vendors have business posts. `business` keeps one business's posts.",
         "parameters": [
           {
             "schema": {
@@ -78175,6 +78185,16 @@
             "in": "query",
             "name": "kind",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "in": "query",
+            "name": "business",
+            "required": false,
+            "description": "MongoDB ObjectId as hex"
           },
           {
             "schema": {
@@ -85545,6 +85565,11 @@
                               },
                               "orderNo": {
                                 "type": "integer"
+                              },
+                              "listingId": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
                               }
                             },
                             "additionalProperties": false
@@ -86093,7 +86118,7 @@
         "tags": [
           "vendor"
         ],
-        "description": "One row per line, for your GST returns. Up to a year and 5,000 documents at a time; amounts in rupees.",
+        "description": "One row per line, for your GST returns. Up to a year and 5,000 documents at a time; amounts in rupees. `business`, `kind` and `module` narrow it like the list.",
         "parameters": [
           {
             "schema": {
@@ -86126,6 +86151,116 @@
             "name": "business",
             "required": false,
             "description": "MongoDB ObjectId as hex"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "tax_invoice"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "bill_of_supply"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "credit_note"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "description": "tax_invoice: a sale with GST. bill_of_supply: a sale without GST, when the seller has no GSTIN. credit_note: money refunded against an invoice."
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pod"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "events"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "coaching"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "stays"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "turf"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "ecommerce"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gigs"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "salon"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "halls"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gym"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "grocery"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "module",
+            "required": false,
+            "description": "ecommerce is local shops; gigs is freelancers; halls is function halls and banquets; gym is gyms and fitness centres; grocery is grocery stores"
           }
         ],
         "security": [
@@ -86476,6 +86611,11 @@
                             },
                             "orderNo": {
                               "type": "integer"
+                            },
+                            "listingId": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
                             }
                           },
                           "additionalProperties": false
@@ -572008,6 +572148,11 @@
                               },
                               "orderNo": {
                                 "type": "integer"
+                              },
+                              "listingId": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{24}$",
+                                "description": "MongoDB ObjectId as hex"
                               }
                             },
                             "additionalProperties": false
@@ -572856,6 +573001,11 @@
                             },
                             "orderNo": {
                               "type": "integer"
+                            },
+                            "listingId": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{24}$",
+                              "description": "MongoDB ObjectId as hex"
                             }
                           },
                           "additionalProperties": false
