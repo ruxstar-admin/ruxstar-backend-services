@@ -144,6 +144,39 @@ export const FeedQuery = Strict({
 
 export const LikeState = Envelope(Strict({ likes: Type.Integer(), likedByMe: Type.Boolean() }));
 export const SaveState = Envelope(Strict({ savedByMe: Type.Boolean() }));
+export const HideState = Envelope(Strict({ notInterested: Type.Boolean() }));
+const Interest = Type.Union([
+  Type.Literal("pod"),
+  Type.Literal("events"),
+  Type.Literal("coaching"),
+  Type.Literal("stays"),
+  Type.Literal("turf"),
+  Type.Literal("shop"),
+  Type.Literal("gigs"),
+  Type.Literal("salon"),
+  Type.Literal("clinic"),
+  Type.Literal("halls"),
+  Type.Literal("gym"),
+  Type.Literal("grocery"),
+]);
+export const INTERESTS: readonly { key: Static<typeof Interest>; label: string }[] = [
+  { key: "events", label: "Events" },
+  { key: "coaching", label: "Classes" },
+  { key: "shop", label: "Shopping" },
+  { key: "grocery", label: "Groceries" },
+  { key: "pod", label: "Printing" },
+  { key: "turf", label: "Sports" },
+  { key: "gym", label: "Fitness" },
+  { key: "salon", label: "Beauty" },
+  { key: "clinic", label: "Health" },
+  { key: "stays", label: "PGs and hostels" },
+  { key: "halls", label: "Function halls" },
+  { key: "gigs", label: "Freelance work" },
+];
+export const Interests = Envelope(
+  Strict({ picked: Type.Array(Interest), options: Type.Array(Strict({ key: Interest, label: Type.String() }), { description: "Everything that can be picked, in order" }) }),
+);
+export const InterestsBody = Strict({ picked: Type.Array(Interest, { maxItems: 12, uniqueItems: true, description: "Replaces the list; empty clears it" }) });
 export const Done = Envelope(Strict({ done: Type.Literal(true) }));
 /** A report's answer: `reference` is what to quote to support. */
 export const Reported = Envelope(Strict({ done: Type.Literal(true), reference: Type.String({ description: "For example RP-1A2B3C4D" }) }));

@@ -54,6 +54,7 @@ import signup from "./signup.js";
 import stock from "./stock.js";
 import todo from "./todo.js";
 import upcoming from "./upcoming.js";
+import demand from "./demand.js";
 import visits from "./visits.js";
 import { vendorInvoices } from "../invoices/routes.js";
 import payments from "./payments.js";
@@ -84,6 +85,7 @@ const vendor: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(search);
   await app.register(customers);
   await app.register(visits);
+  await app.register(demand);
   await app.register(signup);
   await app.register(coupons);
   await app.register(team);

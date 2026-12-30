@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { score } from "../src/modules/social/feed.js";
+import { score, WEIGHTS } from "../src/modules/social/feed.js";
 import { stamp, type UserRoles } from "../src/platform/db.js";
 import { signIn, startStack, web, type Stack } from "./helpers.js";
 import { forgetModuleState } from "../src/platform/module-switch.js";
@@ -136,6 +136,56 @@ describe("feed tabs", () => {
     expect(score(at(1, 0, 5), now, false)).toBeGreaterThan(score(at(1, 5), now, false));
     expect(score(at(1), now, false)).toBeGreaterThan(score(at(24), now, false));
     expect(score(at(1), now, true)).toBe(2 * score(at(1), now, false));
+  });
+
+  it("lifts interests and new creators, lowers what you said no to, and follows the weights", () => {
+    const now = Date.now();
+    const at = (hoursAgo: number, likes = 0) => ({ createdAt: new Date(now - hoursAgo * 3_600_000), counts: { likes, comments: 0 } });
+    const order = (weights?: typeof WEIGHTS) =>
+      [
+        { name: "popular", s: score(at(3, 1), now, false, {}, weights) },
+        { name: "interest", s: score(at(3), now, false, { interest: true }, weights) },
+        { name: "newcomer", s: score(at(3), now, false, { newCreator: true }, weights) },
+        { name: "less", s: score(at(3, 1), now, false, { lessOf: true }, weights) },
+      ]
+        .sort((a, b) => b.s - a.s)
+        .map((p) => p.name);
+    expect(order()).toEqual(["newcomer", "popular", "interest", "less"]);
+    expect(order({ ...WEIGHTS, interest: 5 })).toEqual(["interest", "newcomer", "popular", "less"]);
+    expect(score(at(72), now, false, { newCreator: true })).toBe(score(at(72), now, false));
+  });
+
+  it("puts picked interests first, and drops a post you're not interested in from every page until you undo it", async () => {
+    const reader = await person("Interest Reader");
+    const maker = await person("Interest Maker");
+    const other = await person("Interest Other");
+    const long = new Date(Date.now() - 60 * 86_400_000);
+    await stack.db.users.updateMany({ _id: { $in: [maker.userId, other.userId] } }, { $set: { createdAt: long } });
+    const shop = new ObjectId();
+    await stack.db.businesses.insertOne({ _id: shop, ownerId: maker.userId, module: "gym", name: "Iron House", status: "live", createdAt: long, updatedAt: long } as never);
+    const gym = await makePost(maker, { text: "Leg day" });
+    const plain = await makePost(other, { text: "Just a post" });
+    const at = new Date();
+    await stack.db.posts.updateOne({ _id: new ObjectId(gym.id) }, { $set: { businessId: shop, createdAt: new Date(at.getTime() - 60_000) } });
+    await stack.db.posts.updateOne({ _id: new ObjectId(plain.id) }, { $set: { createdAt: at } });
+    const feed = async (tab = "for_you") => (await call("GET", `/social/feed?limit=50&tab=${tab}`, reader)).json().data.map((p: { id: string }) => p.id) as string[];
+    const before = await feed();
+    expect(before.indexOf(plain.id)).toBeLessThan(before.indexOf(gym.id));
+
+    expect((await call("GET", "/social/interests", reader)).json().data).toMatchObject({ picked: [], options: expect.arrayContaining([{ key: "gym", label: "Fitness" }]) });
+    expect((await call("PUT", "/social/interests", reader, { picked: ["gym"] })).json().data.picked).toEqual(["gym"]);
+    expect((await call("PUT", "/social/interests", reader, { picked: ["cars"] })).statusCode).toBe(400);
+    const after = await feed();
+    expect(after.indexOf(gym.id)).toBeLessThan(after.indexOf(plain.id));
+
+    await call("PUT", `/social/users/${maker.id}/follow`, reader);
+    for (let i = 0; i < 2; i++) expect((await call("PUT", `/social/posts/${gym.id}/not-interested`, reader)).json().data).toEqual({ notInterested: true });
+    expect(await feed()).not.toContain(gym.id);
+    expect(await feed("following")).not.toContain(gym.id);
+    expect((await call("GET", `/social/posts/${gym.id}`, reader)).json().data).toMatchObject({ likedByMe: false, savedByMe: false, counts: { likes: 0 } });
+    expect((await call("PUT", `/social/posts/${gym.id}/not-interested`, maker)).statusCode).toBe(403);
+    expect((await call("DELETE", `/social/posts/${gym.id}/not-interested`, reader)).json().data).toEqual({ notInterested: false });
+    expect(await feed()).toContain(gym.id);
   });
 
   it("shows only followed people and you on Following, and pages For you into older posts", async () => {

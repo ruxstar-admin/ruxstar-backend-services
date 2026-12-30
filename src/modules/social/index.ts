@@ -34,6 +34,10 @@ import {
   PostResult,
   ReportBody,
   SaveState,
+  HideState,
+  INTERESTS,
+  Interests,
+  InterestsBody,
   UploadResult,
   UserParams,
   UserPostsQuery,
@@ -45,7 +49,7 @@ import certificates from "./certificates.js";
 import chats from "./chats.js";
 import { hiddenFrom } from "../events/rules.js";
 import { isModuleLive } from "../../platform/module-switch.js";
-import { forYouPage } from "./feed.js";
+import { dismissed, forYouPage } from "./feed.js";
 import people from "./people.js";
 import { POST_PHOTO_MAX_BYTES, toPostPhoto } from "./photos.js";
 import { assertNotBlocked, blockBetween, blockedAround } from "./relations.js";
@@ -336,9 +340,9 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["social"],
         summary: "The feed: For you, or Following",
         description:
-          "`for_you` (the default) is the last week's posts ranked by likes and comments, newer first, with people you follow boosted; older posts follow, newest first. " +
+          "`for_you` (the default) is the last week's posts ranked by likes and comments, newer first, with people you follow, your interests and new creators boosted; older posts follow, newest first. " +
           "`following` is posts by people you follow, and yours, newest first. Both include the posts of communities you are a member of (`community` names it), " +
-          "and leave out anyone you blocked or who blocked you.",
+          "and leave out anyone you blocked or who blocked you, and posts you said you're not interested in.",
         querystring: FeedQuery,
         response: { 200: PostList, ...Errors },
         security,
@@ -348,22 +352,25 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
       const db = requireDatabase(app.db);
       const userId = request.auth!.userId;
       const { tab = "for_you", cursor, limit } = request.query;
-      const [hidden, communities, follows] = await Promise.all([
+      const [hidden, communities, follows, user, gone] = await Promise.all([
         blockedAround(db, userId),
         myCommunities(db, userId),
         db.follows.find({ followerId: userId }, { projection: { followeeId: 1 } }).toArray(),
+        db.users.findOne({ _id: userId }, { projection: { interests: 1 } }),
+        tab === "following" ? dismissed(db, userId, new Date()) : null,
       ]);
       const followed = follows.map((f) => f.followeeId);
       const { items, nextCursor } =
         tab === "following"
           ? await findPage(db.posts, { filter: {
                 status: "live",
+                ...(gone?.posts.length ? { _id: { $nin: gone.posts } } : {}),
                 $or: [
                   { communityId: null, authorId: { $in: [userId, ...followed] } },
                   ...(communities.length ? [{ communityId: { $in: communities }, authorId: { $nin: hidden } }] : []),
                 ],
               }, sortField: "createdAt", cursor, limit })
-          : await forYouPage(db, { hidden, communities, followed: new Set(followed.map((id) => id.toHexString())), cursor, limit });
+          : await forYouPage(db, { hidden, communities, viewer: userId, interests: user?.interests ?? [], followed: new Set(followed.map((id) => id.toHexString())), cursor, limit });
       return page(request, await present(db, items, userId), nextCursor);
     },
   );
@@ -842,6 +849,62 @@ const social: FastifyPluginAsyncTypebox = async (app) => {
     app.put(`/posts/:id/${kind}`, { preHandler: requireAuth, config: limit(1, 120), schema: schema(kind === "like" ? "Like a post" : "Save a post") }, react(kind, true));
     app.delete(`/posts/:id/${kind}`, { preHandler: requireAuth, config: limit(1, 120), schema: schema(kind === "like" ? "Take back a like" : "Remove from saved") }, react(kind, false));
   }
+
+  // `params` is checked by IdParams in the route schema.
+  const hide = (on: boolean) => async (request: FastifyRequest) => {
+    const db = requireDatabase(app.db);
+    const userId = request.auth!.userId;
+    const id = (request.params as { id: string }).id;
+    const post = on ? await visiblePost(db, id, userId) : await livePost(db, id);
+    if (on && post.authorId.equals(userId)) throw new AppError("FORBIDDEN", "This is your own post.");
+    const what = { postId: post._id, userId, kind: "hide" as const };
+    if (on) await db.postReactions.updateOne(what, { $setOnInsert: { createdAt: new Date() } }, { upsert: true });
+    else await db.postReactions.deleteOne(what);
+    return ok(request, { notInterested: on });
+  };
+  const hideSchema = (summary: string) => ({
+    tags: ["social"],
+    summary,
+    description: "It leaves your feed and you see less from its author. Nobody is told, and it still opens from a link.",
+    params: IdParams,
+    response: { 200: HideState, ...Errors },
+    security,
+  });
+  app.put("/posts/:id/not-interested", { preHandler: requireAuth, config: limit(1, 120), schema: hideSchema("Not interested in a post") }, hide(true));
+  app.delete("/posts/:id/not-interested", { preHandler: requireAuth, config: limit(1, 120), schema: hideSchema("Undo not interested") }, hide(false));
+
+  app.get(
+    "/interests",
+    {
+      preHandler: requireAuth,
+      schema: { tags: ["social"], summary: "What you picked to see more of, and what can be picked", response: { 200: Interests, ...Errors }, security },
+    },
+    async (request) => {
+      const user = await requireDatabase(app.db).users.findOne({ _id: request.auth!.userId }, { projection: { interests: 1 } });
+      return ok(request, { picked: user?.interests ?? [], options: [...INTERESTS] });
+    },
+  );
+
+  app.put(
+    "/interests",
+    {
+      preHandler: requireAuth,
+      config: limit(1, 60),
+      schema: {
+        tags: ["social"],
+        summary: "Pick what you want to see more of",
+        description: "Posts about them come higher in For you. Only you can see your interests.",
+        body: InterestsBody,
+        response: { 200: Interests, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { picked } = request.body;
+      await requireDatabase(app.db).users.updateOne({ _id: request.auth!.userId }, { $set: { interests: picked } });
+      return ok(request, { picked, options: [...INTERESTS] });
+    },
+  );
 
   // `params` is checked by IdParams in the route schema.
   const announce = (on: boolean) => async (request: FastifyRequest) => {

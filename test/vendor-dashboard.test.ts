@@ -367,6 +367,48 @@ describe("vendor dashboard", () => {
     await stack.db.reviews.deleteMany({});
   }, 60_000);
 
+  it("shares demand near a shop only when enough people and owners are behind it, and names nobody", async () => {
+    const owner = await person(true);
+    const mine = await business(owner, "pod", "Print Hub");
+    const tips = async () => (await get("/vendor/demand", owner.token)).data.tips as { title: string; detail: string }[];
+    // The last Saturday, 7 pm in India.
+    const today = new Date(Date.now() + 5.5 * 3_600_000);
+    const back = ((today.getUTCDay() + 1) % 7) + 7;
+    const day = new Date(today.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+    const looked = async (shop: string, n: number, offset: number) =>
+      stack.db.businessVisits.insertMany(
+        Array.from({ length: n }, (_, i) => ({
+          _id: new ObjectId(),
+          businessId: new ObjectId(shop),
+          vendorId: owner.userId,
+          day,
+          device: (offset + i).toString(16).padStart(32, "0"),
+          views: 1,
+          firstAt: new Date(`${day}T19:00:00+05:30`),
+          at: new Date(`${day}T19:00:00+05:30`),
+        })),
+      );
+    expect(await tips()).toEqual([]);
+
+    const rivals = [await person(true), await person(true), await person(true)];
+    const shops = [await business(rivals[0]!, "pod", "Rival One"), await business(rivals[1]!, "pod", "Rival Two")];
+    await looked(shops[0]!, 12, 100);
+    // Two other owners aren't enough to hide who is who.
+    expect(await tips()).toEqual([]);
+    shops.push(await business(rivals[2]!, "pod", "Rival Three"));
+    const area = await tips();
+    expect(area).toHaveLength(1);
+    expect(area[0]!.title).toBe("People in Hyderabad look at print shops most on Saturday evening");
+    expect(JSON.stringify(area)).not.toContain("Rival");
+
+    await looked(mine, 9, 500);
+    expect(await tips()).toHaveLength(1);
+    await looked(mine, 1, 600);
+    expect((await tips())[0]!.title).toBe("Your page is busiest on Saturday evening");
+    expect((await get("/vendor/demand", rivals[0]!.token)).data.tips.map((t: { title: string }) => t.title)).not.toContain("Your page is busiest on Friday evening");
+    await stack.db.businessVisits.deleteMany({});
+  }, 60_000);
+
   it("splits new and returning customers and measures visits, without counting refunds or the owner", async () => {
     const owner = await person(true);
     const [x, y, z] = [await person(), await person(), await person()];

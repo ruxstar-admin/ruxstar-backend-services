@@ -68,6 +68,8 @@ export interface UserDoc extends Stamped {
   hideActivity?: boolean;
   /** Phone alerts turned off, by kind. Missing is on. Orders, bookings and account notices can't be turned off. */
   mutedAlerts?: AlertKind[];
+  /** What they picked to see more of. Missing or empty: nothing picked. */
+  interests?: BusinessModule[];
 }
 
 /** The phone alerts someone can turn off. */
@@ -459,7 +461,8 @@ export interface PostReactionDoc {
   _id?: ObjectId;
   postId: ObjectId;
   userId: ObjectId;
-  kind: "like" | "save";
+  /** `hide`: not interested, so it leaves their feed and its author shows less. */
+  kind: "like" | "save" | "hide";
   createdAt: Date;
 }
 
