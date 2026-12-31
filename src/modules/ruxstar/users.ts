@@ -13,6 +13,7 @@ import { findPage } from "../../platform/pagination.js";
 import { SuspendBody, UserList, UserOne, UserParams, UsersQuery, type UserDetail, type UserRow } from "./contracts.js";
 import { assertCanManage, isPermission } from "./permissions.js";
 import { indiaPeriods } from "./stats.js";
+import { inCity, madeBetween } from "./trends.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -84,6 +85,12 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
     };
   }
 
+  /** Confirmed students of every college whose name starts like this. */
+  async function studentsOf(college: string) {
+    const ids = await db().institutions.distinct("_id", { nameKey: { $regex: `^${escape(college.trim().toLowerCase())}` } });
+    return db().institutionStudents.distinct("userId", { institutionId: { $in: ids }, status: "active" });
+  }
+
   async function target(id: string) {
     const user = await db().users.findOne({ _id: new ObjectId(id) });
     if (!user) throw new AppError("NOT_FOUND", "No account with that id.");
@@ -142,7 +149,9 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { q, status, verified, joined, cursor, limit } = request.query;
+      const { q, status, verified, joined, from: since, to: until, city, college, role, interest, cursor, limit } = request.query;
+      const days = madeBetween(since, until);
+      const students = college ? await studentsOf(college) : null;
       const from = joined ? indiaPeriods(new Date())[joined === "today" ? "today" : "week"] : null;
       const { items, nextCursor } = await findPage(db().users, {
         filter: {
@@ -150,6 +159,13 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
           status: status ?? { $ne: "deleted" },
           ...(verified ? { "kyc.base": "approved" } : {}),
           ...(from ? { createdAt: { $gte: from } } : {}),
+          $and: [
+            days ? { createdAt: days } : {},
+            city ? { "home.city": inCity(city) } : {},
+            students ? { _id: { $in: students } } : {},
+            role === "customer" ? { "roles.vendor": { $ne: true }, "roles.delivery": { $ne: true } } : role ? { [`roles.${role}`]: true } : {},
+            interest ? { interests: interest } : {},
+          ],
         },
         sortField: "createdAt",
         cursor,

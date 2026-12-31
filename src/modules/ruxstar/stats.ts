@@ -13,20 +13,20 @@ import { accessOf, type Permission } from "./permissions.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 const DAY_MS = 24 * 60 * 60_000;
-const IST_MS = 5.5 * 60 * 60_000;
+export const IST_MS = 5.5 * 60 * 60_000;
 /** How long one server keeps a number before counting it again. */
 export const STATS_TTL_MS = 60_000;
 
 const MODULES: readonly StatsModule[] = ["pod", "events", "coaching", "turf", "stays", "shop", "grocery", "gigs", "salon", "clinic", "halls", "gym", "delivery"];
 /** Freelance orders paid and not yet completed or cancelled. */
 export const OPEN_GIG_ORDERS = ["paid", "in_progress", "delivered", "disputed"] as const;
-type BusinessModule = Exclude<StatsModule, "delivery">;
+export type BusinessModule = Exclude<StatsModule, "delivery">;
 type ModuleBlock = StatsData["modules"][number];
 type Money = NonNullable<ModuleBlock["money"]>;
 type Flows = Omit<Money, "held">;
 type PayoutTotals = NonNullable<StatsData["money"]>["payouts"];
 
-const SOURCE_MODULE: Record<LedgerEntryDoc["source"]["type"], BusinessModule | null> = {
+export const SOURCE_MODULE: Record<LedgerEntryDoc["source"]["type"], BusinessModule | null> = {
   pod_order: "pod",
   event_order: "events",
   coaching_order: "coaching",
@@ -191,36 +191,41 @@ async function openCount(d: Database, module: StatsModule, now: Date): Promise<n
   }
 }
 
+/** Where a module keeps its orders, which of them count (paid, or free), and where each names its business. */
+export function ordersOf(d: Database, module: StatsModule): { orders: Collection<Document>; filter: Document; business: "businessId" | "shopId" } {
+  const of = (collection: unknown, filter: Document = PAID_OR_FREE, business: "businessId" | "shopId" = "businessId") => ({ orders: collection as Collection<Document>, filter, business });
+  const paid = { "payment.paidAt": { $type: "date" } };
+  switch (module) {
+    case "pod":
+      return of(d.podOrders, PAID_OR_FREE, "shopId");
+    case "events":
+      return of(d.eventOrders);
+    case "coaching":
+      return of(d.coachingOrders);
+    case "turf":
+      return of(d.turfBookings);
+    case "stays":
+      return of(d.staysReservations);
+    case "shop":
+    case "grocery":
+      return of(d.shopOrders, { ...PAID_OR_FREE, ...ofModule(module) });
+    case "gigs":
+      return of(d.gigOrders, paid);
+    case "salon":
+    case "clinic":
+      return of(d.apptBookings, { module, ...paid });
+    case "halls":
+      return of(d.hallBookings, { "payments.0.paidAt": { $type: "date" } });
+    case "gym":
+      return of(d.gymMemberships);
+    case "delivery":
+      return of(d.deliveryJobs, {}, "shopId");
+  }
+}
+
 async function orders(d: Database, module: StatsModule, p: Periods, now: Date): Promise<NonNullable<ModuleBlock["orders"]>> {
-  const counts = () => {
-    switch (module) {
-      case "pod":
-        return placed(d.podOrders, p);
-      case "events":
-        return placed(d.eventOrders, p);
-      case "coaching":
-        return placed(d.coachingOrders, p);
-      case "turf":
-        return placed(d.turfBookings, p);
-      case "stays":
-        return placed(d.staysReservations, p);
-      case "shop":
-      case "grocery":
-        return placed(d.shopOrders, p, { ...PAID_OR_FREE, ...ofModule(module) });
-      case "gigs":
-        return placed(d.gigOrders, p, { "payment.paidAt": { $type: "date" } });
-      case "salon":
-      case "clinic":
-        return placed(d.apptBookings, p, { module, "payment.paidAt": { $type: "date" } });
-      case "halls":
-        return placed(d.hallBookings, p, { "payments.0.paidAt": { $type: "date" } });
-      case "gym":
-        return placed(d.gymMemberships, p);
-      case "delivery":
-        return placed(d.deliveryJobs, p, {});
-    }
-  };
-  const [{ today, thisWeek }, open] = await Promise.all([counts(), openCount(d, module, now)]);
+  const from = ordersOf(d, module);
+  const [{ today, thisWeek }, open] = await Promise.all([placed(from.orders, p, from.filter), openCount(d, module, now)]);
   return { today, thisWeek, open };
 }
 

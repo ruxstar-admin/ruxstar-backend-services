@@ -15,6 +15,7 @@ import { findPage } from "../../platform/pagination.js";
 import { notifyBusinessChanged, notifyBusinessHold } from "../notifications/notify.js";
 import { businessView, gstinModules, liveModules, payoutMethodView, toLocation } from "../vendor/businesses.js";
 import { editDetails, editPod } from "../vendor/shop-edits.js";
+import { inCity, madeBetween, segmentFilter } from "./trends.js";
 import { askSecondPerson, byOf, secondPerson, type By } from "./approvals.js";
 import { BusinessParams } from "../vendor/contracts.js";
 import { BusinessChange, BusinessChangeBody, BusinessCaseOne, BusinessesQuery, BusinessRows, SuspendBody, type BusinessCase, type BusinessRow } from "./contracts.js";
@@ -226,9 +227,19 @@ const businesses: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { q, module, state, cursor, limit } = request.query;
+      const { q, module, state, city, from, to, segment, cursor, limit } = request.query;
+      const added = madeBetween(from, to);
+      const kind = segment ? await segmentFilter(db(), segment, module) : {};
+      const mine = await onlyMine(request, "_id");
       const { items, nextCursor } = await findPage(db().businesses, {
-        filter: { ...matching(q), ...(module ? { module } : {}), ...stateFilter(state), ...(await onlyMine(request, "_id")) },
+        filter: {
+          ...matching(q),
+          ...(module ? { module } : {}),
+          ...stateFilter(state),
+          ...(city ? { "location.city": inCity(city) } : {}),
+          ...(added ? { createdAt: added } : {}),
+          $and: [mine, kind],
+        },
         sortField: "updatedAt",
         cursor,
         limit,

@@ -536291,6 +536291,358 @@
         }
       }
     },
+    "/v1/ruxstar/trends": {
+      "get": {
+        "summary": "People, businesses, orders and money for each day of a range",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "For admins and active Ruxstar staff. Each part needs its view permission and is null without it. Staff limited to modules or cities get only their own.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "description": "First day, in India"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "description": "Last day, in India, included. At most 366 days from the first."
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pod"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "events"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "coaching"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "stays"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "turf"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "shop"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "grocery"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gigs"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "salon"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "halls"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gym"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "module",
+            "required": false,
+            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "description": "People living there, and businesses there with their orders and money"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "days",
+                        "people",
+                        "businesses",
+                        "orders",
+                        "collected",
+                        "refunded",
+                        "cities"
+                      ],
+                      "properties": {
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Every day from `from` to `to`, YYYY-MM-DD"
+                        },
+                        "people": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "total",
+                                "days"
+                              ],
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "days": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "description": "One for each of `days`"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Accounts made and not deleted. Needs users.view; null for staff limited to cities, and with `module`."
+                        },
+                        "businesses": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "total",
+                                "days"
+                              ],
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "days": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "description": "One for each of `days`"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Businesses added, drafts included. Needs businesses.view."
+                        },
+                        "orders": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "total",
+                                "days"
+                              ],
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "days": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "description": "One for each of `days`"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Orders and bookings placed and paid, or free, as on the dashboard. Needs orders.view."
+                        },
+                        "collected": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "total",
+                                "days"
+                              ],
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "days": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "description": "One for each of `days`"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Paise customers paid. Needs payouts.view and no limits."
+                        },
+                        "refunded": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "total",
+                                "days"
+                              ],
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "days": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "description": "One for each of `days`"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Paise sent back to customers. Needs payouts.view and no limits."
+                        },
+                        "cities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Cities with a business in them, lower case, to choose from"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ruxstar/kyc": {
       "get": {
         "summary": "Verification cases, waiting for review first by default",
@@ -573696,6 +574048,158 @@
             "name": "joined",
             "required": false,
             "description": "Joined since midnight, or since Monday, in India time. Same windows as the dashboard."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "Joined on or after this day, in India"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "Joined on or before this day, in India"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "description": "The city on their profile"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 80
+            },
+            "in": "query",
+            "name": "college",
+            "required": false,
+            "description": "The start of a college's name: its confirmed students"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "customer"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "vendor"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "delivery"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "description": "`customer` is everyone who is neither a vendor nor a delivery partner"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pod"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "events"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "coaching"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "stays"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "turf"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "shop"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "grocery"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gigs"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "salon"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "halls"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gym"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "interest",
+            "required": false,
+            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
           }
         ],
         "security": [
@@ -579756,6 +580260,65 @@
             "in": "query",
             "name": "state",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "description": "Where the business is"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "Added on or after this day, in India"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "Added on or before this day, in India"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "new"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "active"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "quiet"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "description": "Live businesses only. `new`: published in the last 30 days. `active`: a paid order in the last 30 days. `quiet`: published before that, with no paid order since."
           }
         ],
         "security": [

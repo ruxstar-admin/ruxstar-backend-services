@@ -624,6 +624,32 @@ export const StatsResult = Envelope(
 );
 export type StatsData = Static<typeof StatsResult>["data"];
 
+const Day = (description: string) => Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description });
+const City = (description: string) => Type.String({ minLength: 2, maxLength: 60, description });
+
+export const TrendsQuery = Strict({
+  from: Day("First day, in India"),
+  to: Day("Last day, in India, included. At most 366 days from the first."),
+  module: Type.Optional(BusinessModule),
+  city: Type.Optional(City("People living there, and businesses there with their orders and money")),
+});
+
+const Trend = Strict({ total: Type.Integer(), days: Type.Array(Type.Integer(), { description: "One for each of `days`" }) });
+const trend = (description: string) => Type.Union([Trend, Type.Null()], { description });
+
+export const TrendsResult = Envelope(
+  Strict({
+    days: Type.Array(Type.String(), { description: "Every day from `from` to `to`, YYYY-MM-DD" }),
+    people: trend("Accounts made and not deleted. Needs users.view; null for staff limited to cities, and with `module`."),
+    businesses: trend("Businesses added, drafts included. Needs businesses.view."),
+    orders: trend("Orders and bookings placed and paid, or free, as on the dashboard. Needs orders.view."),
+    collected: trend("Paise customers paid. Needs payouts.view and no limits."),
+    refunded: trend("Paise sent back to customers. Needs payouts.view and no limits."),
+    cities: Type.Array(Type.String(), { description: "Cities with a business in them, lower case, to choose from" }),
+  }),
+);
+export type TrendsData = Static<typeof TrendsResult>["data"];
+
 // Reported posts.
 
 const ReportStatus = Type.Union([Type.Literal("open"), Type.Literal("closed")]);
@@ -702,6 +728,12 @@ export const UsersQuery = Strict({
   status: Type.Optional(UserStatus),
   verified: Type.Optional(Type.Boolean({ description: "Only accounts whose base verification is approved. Deleted accounts stay out unless `status` is `deleted`." })),
   joined: Type.Optional(Type.Union([Type.Literal("today"), Type.Literal("week")], { description: "Joined since midnight, or since Monday, in India time. Same windows as the dashboard." })),
+  from: Type.Optional(Day("Joined on or after this day, in India")),
+  to: Type.Optional(Day("Joined on or before this day, in India")),
+  city: Type.Optional(City("The city on their profile")),
+  college: Type.Optional(Type.String({ minLength: 2, maxLength: 80, description: "The start of a college's name: its confirmed students" })),
+  role: Type.Optional(Type.Union([Type.Literal("customer"), Type.Literal("vendor"), Type.Literal("delivery")], { description: "`customer` is everyone who is neither a vendor nor a delivery partner" })),
+  interest: Type.Optional(BusinessModule),
 });
 
 const Roles = Strict({ vendor: Type.Boolean(), delivery: Type.Boolean(), ruxstarStaff: Type.Boolean(), admin: Type.Boolean() });
@@ -774,6 +806,14 @@ export const BusinessesQuery = Strict({
   q: Type.Optional(Type.String({ maxLength: 80, description: "The start of a business name word, or an id" })),
   module: Type.Optional(BusinessModule),
   state: Type.Optional(Type.Union([Type.Literal("draft"), Type.Literal("live"), Type.Literal("suspended")])),
+  city: Type.Optional(City("Where the business is")),
+  from: Type.Optional(Day("Added on or after this day, in India")),
+  to: Type.Optional(Day("Added on or before this day, in India")),
+  segment: Type.Optional(
+    Type.Union([Type.Literal("new"), Type.Literal("active"), Type.Literal("quiet")], {
+      description: "Live businesses only. `new`: published in the last 30 days. `active`: a paid order in the last 30 days. `quiet`: published before that, with no paid order since.",
+    }),
+  ),
 });
 
 const BusinessOwner = Strict({
