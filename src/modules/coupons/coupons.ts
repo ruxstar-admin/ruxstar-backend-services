@@ -53,6 +53,7 @@ export function stateOf(coupon: CouponDoc, now = new Date()): Coupon["state"] {
   if (coupon.startsAt && coupon.startsAt > now) return "scheduled";
   if (coupon.endsAt && coupon.endsAt <= now) return "ended";
   if (coupon.limit !== null && coupon.used >= coupon.limit) return "used_up";
+  if (coupon.budget != null && (coupon.spent ?? 0) >= coupon.budget) return "used_up";
   return "active";
 }
 
@@ -66,7 +67,7 @@ export interface CouponContext {
   items: number;
 }
 
-type Reason = "off" | "scheduled" | "ended" | "used_up" | "module" | "shop" | "min_order" | "used" | "first_order";
+type Reason = "off" | "scheduled" | "ended" | "used_up" | "module" | "shop" | "city" | "min_order" | "used" | "first_order";
 interface Problem {
   reason: Reason;
   text: string;
@@ -128,7 +129,14 @@ const WHERE: Partial<Record<SwitchableModule, string>> = {
   gym: "gym memberships",
 };
 
-function problemOf(coupon: CouponDoc, ctx: CouponContext, history: History, now: Date): Problem | null {
+/** The business's city, looked up only when one of these coupons is limited to cities. */
+async function cityFor(db: Database, coupons: CouponDoc[], businessId: ObjectId): Promise<string | null> {
+  if (!coupons.some((c) => c.cities?.length)) return null;
+  const business = await db.businesses.findOne({ _id: businessId }, { projection: { location: 1 } });
+  return business?.location?.city.trim().toLowerCase() ?? null;
+}
+
+function problemOf(coupon: CouponDoc, ctx: CouponContext, history: History, city: string | null, now: Date): Problem | null {
   const state = stateOf(coupon, now);
   if (state === "off") return { reason: "off", text: "This coupon is switched off." };
   if (state === "scheduled") return { reason: "scheduled", text: `This coupon starts on ${shortDate(coupon.startsAt!)}.` };
@@ -138,8 +146,10 @@ function problemOf(coupon: CouponDoc, ctx: CouponContext, history: History, now:
   if (coupon.fundedBy === "vendor" && !coupon.businessIds.some((id) => id.equals(ctx.shop.id))) {
     return { reason: "shop", text: `This coupon doesn't work at ${ctx.shop.name}.` };
   }
+  if (coupon.cities?.length && (!city || !coupon.cities.includes(city))) return { reason: "city", text: "This coupon doesn't work in this city." };
   if (ctx.items < coupon.minOrder) return { reason: "min_order", text: `Add ${rupees(coupon.minOrder - ctx.items)} more to use this.` };
   if (discountOf(coupon, ctx.items) <= 0) return { reason: "min_order", text: "This order is too small for this coupon." };
+  if (coupon.budget != null && (coupon.spent ?? 0) + discountOf(coupon, ctx.items) > coupon.budget) return { reason: "used_up", text: "This coupon has been used up." };
   if (coupon.perCustomer !== null && history.uses(coupon._id) >= coupon.perCustomer) {
     return { reason: "used", text: coupon.perCustomer === 1 ? "You've already used this coupon." : `You've used this coupon ${coupon.perCustomer} times, the most allowed.` };
   }
@@ -158,7 +168,7 @@ export async function checkCode(
 ): Promise<{ coupon: WithId<CouponDoc>; discount: number; problem: null } | { coupon: null; discount: 0; problem: string }> {
   const coupon = await db.coupons.findOne({ code: normalCode(code) });
   if (!coupon) return { coupon: null, discount: 0, problem: "There's no coupon with this code." };
-  const problem = problemOf(coupon, ctx, await historyOf(db, ctx.customerId, [coupon._id]), new Date());
+  const problem = problemOf(coupon, ctx, await historyOf(db, ctx.customerId, [coupon._id]), await cityFor(db, [coupon], ctx.shop.id), new Date());
   if (problem) return { coupon: null, discount: 0, problem: problem.text };
   return { coupon, discount: discountOf(coupon, ctx.items), problem: null };
 }
@@ -188,8 +198,9 @@ export async function offersFor(db: Database, ctx: CouponContext): Promise<Offer
     ctx.customerId,
     docs.map((d) => d._id),
   );
+  const city = await cityFor(db, docs, ctx.shop.id);
   return docs
-    .map((coupon) => ({ coupon, problem: problemOf(coupon, ctx, history, now) }))
+    .map((coupon) => ({ coupon, problem: problemOf(coupon, ctx, history, city, now) }))
     .filter(({ problem }) => !problem || problem.reason === "min_order")
     .map(({ coupon, problem }) => ({
       code: coupon.code,
@@ -239,22 +250,33 @@ export async function redeem(db: Database, order: CouponOrder, session: ClientSe
     if (err instanceof MongoServerError && err.code === 11000) return;
     throw err;
   }
-  await db.coupons.updateOne({ _id: coupon.id }, { $inc: { used: 1 } }, { session });
+  await db.coupons.updateOne({ _id: coupon.id }, { $inc: { used: 1, spent: order.price.discount ?? 0 } }, { session });
 }
 
 export async function giveBack(db: Database, order: CouponOrder, session: ClientSession): Promise<void> {
   const coupon = order.price.coupon;
   if (!coupon) return;
-  const removed = await db.couponRedemptions.deleteOne({ orderId: order._id }, { session });
-  if (removed.deletedCount) await db.coupons.updateOne({ _id: coupon.id, used: { $gt: 0 } }, { $inc: { used: -1 } }, { session });
+  const removed = await db.couponRedemptions.findOneAndDelete({ orderId: order._id }, { session });
+  if (removed) await db.coupons.updateOne({ _id: coupon.id, used: { $gt: 0 } }, { $inc: { used: -1, spent: -removed.discount } }, { session });
 }
 
 // Making and changing coupons, for the console and for vendors.
 
 const date = (iso: string | null | undefined) => (iso === undefined ? undefined : iso === null ? null : new Date(iso));
 
+export const cleanCities = (cities: string[]) => [...new Set(cities.map((c) => c.trim().toLowerCase()).filter(Boolean))];
+
+/** What a coupon has taken off so far, from the orders themselves. */
+async function spentOf(db: Database, ids: ObjectId[], session?: ClientSession): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const rows = await db.couponRedemptions
+    .aggregate<{ _id: ObjectId; spent: number }>([{ $match: { couponId: { $in: ids } } }, { $group: { _id: "$couponId", spent: { $sum: "$discount" } } }], { session })
+    .toArray();
+  return new Map(rows.map((r) => [r._id.toHexString(), r.spent]));
+}
+
 /** Checks the discount and the dates together, as they will be after the change. */
-function checkTerms(next: Pick<CouponDoc, "kind" | "value" | "cap" | "startsAt" | "endsAt">) {
+export function checkTerms(next: Pick<CouponDoc, "kind" | "value" | "cap" | "startsAt" | "endsAt">) {
   if (next.kind === "percent" && next.value > 100) throw invalid("body/value", "A percent coupon takes 1 to 100 percent off.");
   if (next.kind === "flat" && next.value < 100) throw invalid("body/value", "A flat coupon takes at least ₹1 off.");
   if (next.kind === "flat" && next.cap !== null) throw invalid("body/cap", "Only a percent coupon has a most-off amount.");
@@ -295,6 +317,9 @@ export async function createCoupon(
     listed: body.listed ?? true,
     active: true,
     used: 0,
+    spent: 0,
+    ...(input.fundedBy === "ruxstar" && body.budget != null ? { budget: body.budget } : {}),
+    ...(input.fundedBy === "ruxstar" && body.cities?.length ? { cities: cleanCities(body.cities) } : {}),
     createdBy: input.actor.id!,
     ...stamp(now),
   };
@@ -347,6 +372,8 @@ export async function updateCoupon(
   if (body.firstOrderOnly !== undefined) set.firstOrderOnly = body.firstOrderOnly;
   if (body.listed !== undefined) set.listed = body.listed;
   if (body.active !== undefined) set.active = body.active;
+  if (body.budget !== undefined) set.budget = body.budget;
+  if (body.cities !== undefined) set.cities = cleanCities(body.cities);
   if (input.businessIds) {
     set.businessIds = input.businessIds;
     if (coupon.fundedBy === "vendor") set.modules = await modulesOf(db, input.businessIds);
@@ -355,11 +382,13 @@ export async function updateCoupon(
 
   const diff: Record<string, { from: unknown; to: unknown }> = {};
   for (const key of Object.keys(set) as (keyof CouponDoc)[]) {
-    if (JSON.stringify(coupon[key]) !== JSON.stringify(set[key])) diff[key] = { from: coupon[key], to: set[key] };
+    if (JSON.stringify(coupon[key] ?? (key === "cities" ? [] : null)) !== JSON.stringify(set[key])) diff[key] = { from: coupon[key], to: set[key] };
   }
   if (!Object.keys(diff).length) return coupon;
   const now = new Date();
   const after = await db.transaction(async (session) => {
+    // Coupons from before budgets never counted what they took off.
+    if (diff.budget) set.spent = (await spentOf(db, [coupon._id], session)).get(coupon._id.toHexString()) ?? 0;
     const done = await db.coupons.findOneAndUpdate(
       { _id: coupon._id, updatedAt: coupon.updatedAt },
       { $set: { ...set, updatedAt: now } },
@@ -401,9 +430,10 @@ export async function vendorShops(db: Database, vendorId: ObjectId, ids: string[
 export async function couponViews(db: Database, docs: WithId<CouponDoc>[]): Promise<Coupon[]> {
   const vendorIds = docs.flatMap((d) => (d.vendorId ? [d.vendorId] : []));
   const businessIds = docs.flatMap((d) => d.businessIds);
-  const [users, shops] = await Promise.all([
+  const [users, shops, spent] = await Promise.all([
     vendorIds.length ? db.users.find({ _id: { $in: vendorIds } }, { projection: { name: 1 } }).toArray() : [],
     businessIds.length ? db.businesses.find({ _id: { $in: businessIds } }, { projection: { name: 1 } }).toArray() : [],
+    spentOf(db, docs.map((d) => d._id)),
   ]);
   const now = new Date();
   return docs.map((doc) => ({
@@ -429,6 +459,9 @@ export async function couponViews(db: Database, docs: WithId<CouponDoc>[]): Prom
     active: doc.active,
     stoppedByRuxstar: doc.stoppedByRuxstar ?? false,
     used: doc.used,
+    budget: doc.budget ?? null,
+    spent: spent.get(doc._id.toHexString()) ?? 0,
+    cities: doc.cities ?? [],
     state: stateOf(doc, now),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),

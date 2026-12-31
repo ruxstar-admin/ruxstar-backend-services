@@ -40,6 +40,9 @@ export const Coupon = Strict({
   active: Type.Boolean(),
   stoppedByRuxstar: Type.Boolean({ description: "Ruxstar switched this vendor coupon off; only Ruxstar can switch it back on" }),
   used: Type.Integer({ description: "Paid orders that used it, less ones refunded in full" }),
+  budget: Nullable(Paise, { description: "The most Ruxstar pays for it in all; null for no limit" }),
+  spent: Type.Integer({ description: "Paise it has taken off so far, less orders refunded in full" }),
+  cities: Type.Array(Type.String(), { description: "Works at businesses in these cities only; empty for everywhere" }),
   state: State,
   createdAt: DateTime,
   updatedAt: DateTime,
@@ -59,6 +62,14 @@ const Terms = {
   listed: Type.Optional(Type.Boolean({ description: "Show it in the offers at checkout (the default)" })),
 };
 
+/** Only for coupons Ruxstar pays for. */
+const StaffTerms = {
+  budget: Type.Optional(
+    Nullable(Type.Integer({ minimum: 100, maximum: 100_00_00_000_00, description: "The most it takes off in all, in paise; null for no limit. Orders already at payment when it runs out still get it" })),
+  ),
+  cities: Type.Optional(Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: 50, description: "Only at businesses in these cities; empty for everywhere" })),
+};
+
 const Discount = {
   code: Type.String({ pattern: "^[A-Za-z0-9]{4,16}$", description: "4 to 16 letters and digits; stored in capitals" }),
   kind: Kind,
@@ -69,6 +80,7 @@ const Discount = {
 export const StaffCreateCouponBody = Strict({
   ...Discount,
   ...Terms,
+  ...StaffTerms,
   modules: Type.Optional(
     Type.Array(
       Type.Union([
@@ -106,7 +118,7 @@ export const VendorCreateCouponBody = Strict({
 });
 export type CreateCouponBody = Static<typeof StaffCreateCouponBody> & { businessIds?: string[] };
 
-export const StaffUpdateCouponBody = Strict({ ...Terms, active: Type.Optional(Type.Boolean()) });
+export const StaffUpdateCouponBody = Strict({ ...Terms, ...StaffTerms, active: Type.Optional(Type.Boolean()) });
 export const VendorUpdateCouponBody = Strict({
   ...Terms,
   active: Type.Optional(Type.Boolean()),

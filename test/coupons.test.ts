@@ -121,12 +121,16 @@ describe("coupons", () => {
   it("lets the Ruxstar team make coupons, change only their dates and limits, and switch a vendor's off", async () => {
     const viewer = await staff(["coupons.view"]);
     const manager = await staff(["coupons.view", "coupons.manage"]);
+    const admin = await signIn(stack, { admin: true });
     const someone = await signIn(stack);
     const welcome = { code: "welcome20", kind: "percent", value: 20, cap: 50_000 };
 
     expect((await call("POST", "/ruxstar/coupons", someone.token, welcome)).statusCode).toBe(403);
     expect((await call("POST", "/ruxstar/coupons", viewer.token, welcome)).statusCode).toBe(403);
-    const made = await call("POST", "/ruxstar/coupons", manager.token, welcome);
+    // Ruxstar pays for it, so staff need a second person.
+    expect((await call("POST", "/ruxstar/coupons", manager.token, welcome)).json().error.code).toBe("APPROVAL_NEEDED");
+    expect(await stack.db.coupons.countDocuments({})).toBe(0);
+    const made = await call("POST", "/ruxstar/coupons", admin.token, welcome);
     expect(made.statusCode).toBe(201);
     const coupon = made.json().data;
     expect(coupon).toMatchObject({
@@ -146,14 +150,14 @@ describe("coupons", () => {
       state: "active",
     });
 
-    const taken = await call("POST", "/ruxstar/coupons", manager.token, { ...welcome, code: "Welcome20" });
+    const taken = await call("POST", "/ruxstar/coupons", admin.token, { ...welcome, code: "Welcome20" });
     expect(taken.json().error).toMatchObject({ code: "CONFLICT", details: [{ path: "body/code" }] });
-    expect((await call("POST", "/ruxstar/coupons", manager.token, { code: "HALFOFF", kind: "percent", value: 150 })).statusCode).toBe(400);
-    expect((await call("POST", "/ruxstar/coupons", manager.token, { code: "FLAT50", kind: "flat", value: 5_000, cap: 1_000 })).statusCode).toBe(400);
-    const past = await call("POST", "/ruxstar/coupons", manager.token, { code: "OLDONE", kind: "flat", value: 5_000, endsAt: new Date(Date.now() - DAY).toISOString() });
+    expect((await call("POST", "/ruxstar/coupons", admin.token, { code: "HALFOFF", kind: "percent", value: 150 })).statusCode).toBe(400);
+    expect((await call("POST", "/ruxstar/coupons", admin.token, { code: "FLAT50", kind: "flat", value: 5_000, cap: 1_000 })).statusCode).toBe(400);
+    const past = await call("POST", "/ruxstar/coupons", admin.token, { code: "OLDONE", kind: "flat", value: 5_000, endsAt: new Date(Date.now() - DAY).toISOString() });
     expect(past.json().error.details[0].path).toBe("body/endsAt");
 
-    const changed = await call("PATCH", `/ruxstar/coupons/${coupon.id}`, manager.token, { limit: 100, perCustomer: 2, listed: false });
+    const changed = await call("PATCH", `/ruxstar/coupons/${coupon.id}`, admin.token, { limit: 100, perCustomer: 2, listed: false });
     expect(changed.json().data).toMatchObject({ limit: 100, perCustomer: 2, listed: false, value: 20 });
     expect((await call("PATCH", `/ruxstar/coupons/${coupon.id}`, manager.token, { value: 90 })).statusCode).toBe(400);
     expect((await call("PATCH", `/ruxstar/coupons/${coupon.id}`, viewer.token, { active: false })).statusCode).toBe(403);
@@ -182,6 +186,72 @@ describe("coupons", () => {
 
     expect((await call("PATCH", `/vendor/coupons/${vendorCoupon.id}`, owner.token, { active: false })).json().data).toMatchObject({ active: false, stoppedByRuxstar: false });
     expect((await call("PATCH", `/ruxstar/coupons/${vendorCoupon.id}`, manager.token, { active: true })).json().error.code).toBe("FORBIDDEN");
+  });
+
+  it("has a second person approve what staff do to a Ruxstar coupon, once", async () => {
+    const [asker, second] = [await staff(["coupons.view", "coupons.manage"]), await staff(["coupons.manage", "approvals.decide"])];
+    const ask = (target: string, change: object) => call("POST", "/ruxstar/approvals", asker.token, { kind: "coupon", target, change, reason: "Festival offer" });
+    const decide = (id: string, user = second) => call("POST", `/ruxstar/approvals/${id}/decide`, user.token, { approve: true });
+    const offer = { code: "FEST50", kind: "flat", value: 5_000, budget: 1_000_000, cities: [" Hyderabad "] };
+
+    expect((await ask("OTHER", offer)).statusCode).toBe(400);
+    const asked = await ask("FEST50", offer);
+    expect(asked.statusCode, asked.body).toBe(200);
+    expect(asked.json().data.label).toBe("New coupon FEST50: ₹50 off");
+    expect(await stack.db.coupons.countDocuments({})).toBe(0);
+    const id = asked.json().data.id as string;
+    expect((await decide(id, asker)).statusCode).toBe(403);
+    expect((await Promise.all([decide(id), decide(id)])).map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    const made = (await stack.db.coupons.find({}).toArray())[0]!;
+    expect(made).toMatchObject({ code: "FEST50", fundedBy: "ruxstar", active: true, budget: 1_000_000, cities: ["hyderabad"], used: 0, spent: 0 });
+    expect((await ask("FEST50", offer)).statusCode).toBe(409);
+
+    const url = `/ruxstar/coupons/${made._id.toHexString()}`;
+    expect((await call("PATCH", url, asker.token, { budget: 2_000_000 })).json().error.code).toBe("APPROVAL_NEEDED");
+    const more = await ask(made._id.toHexString(), { budget: 2_000_000 });
+    expect(more.json().data.changes).toEqual([{ field: "budget", from: 1_000_000, to: 2_000_000 }]);
+    expect((await decide(more.json().data.id)).statusCode).toBe(200);
+    expect((await stack.db.coupons.findOne({ _id: made._id }))?.budget).toBe(2_000_000);
+
+    // Switching one off can't wait; switching it on again can.
+    expect((await call("PATCH", url, asker.token, { active: false })).statusCode).toBe(200);
+    expect((await call("PATCH", url, asker.token, { active: true })).json().error.code).toBe("APPROVAL_NEEDED");
+  });
+
+  it("stops a Ruxstar coupon at its total budget and outside its cities, and gives the budget back once on a refund", async () => {
+    const admin = await signIn(stack, { admin: true });
+    const owner = await vendor();
+    const shopId = await teeShop(owner);
+    const [first, second] = [await signIn(stack), await signIn(stack)];
+    const make = async (body: object) => (await call("POST", "/ruxstar/coupons", admin.token, { kind: "flat", value: 5_000, ...body })).json().data;
+    const one = async (code: string) => (await call("GET", `/ruxstar/coupons?code=${code}`, admin.token)).json().data[0];
+
+    await make({ code: "PUNEONLY", cities: ["Pune"] });
+    const far = await quote(first, shopId, "PUNEONLY");
+    expect(far).toMatchObject({ discount: 0, couponProblem: "This coupon doesn't work in this city." });
+    expect(far.offers).toEqual([]);
+    await make({ code: "HYDONLY", cities: ["hyderabad"], listed: false });
+    expect((await quote(first, shopId, "HYDONLY")).discount).toBe(5_000);
+
+    // Room for one use and a half: the second would go past it.
+    const capped = await make({ code: "BUDGET75", budget: 7_500 });
+    expect(capped).toMatchObject({ budget: 7_500, spent: 0 });
+    const placed = await paid(first, shopId, "BUDGET75");
+    expect(await one("BUDGET75")).toMatchObject({ used: 1, spent: 5_000 });
+    expect((await quote(second, shopId, "BUDGET75")).couponProblem).toBe("This coupon has been used up.");
+    expect((await order(second, shopId, "BUDGET75")).json().error.code).toBe("COUPON_INVALID");
+
+    await call("POST", `/pod/orders/${placed.id}/cancel`, first.token);
+    await call("POST", `/pod/orders/${placed.id}/cancel`, first.token);
+    expect(await one("BUDGET75")).toMatchObject({ used: 0, spent: 0 });
+    expect((await stack.db.coupons.findOne({ code: "BUDGET75" }))?.spent).toBe(0);
+    expect((await quote(second, shopId, "BUDGET75")).couponProblem).toBeNull();
+
+    // A coupon from before budgets: setting one counts what it already took off.
+    const old = await make({ code: "OLDCODE" });
+    await paid(second, shopId, "OLDCODE");
+    await stack.db.coupons.updateOne({ code: "OLDCODE" }, { $unset: { spent: "" } });
+    expect((await call("PATCH", `/ruxstar/coupons/${old.id}`, admin.token, { budget: 5_000 })).json().data).toMatchObject({ budget: 5_000, spent: 5_000, state: "used_up" });
   });
 
   it("takes a Ruxstar coupon off the items and Ruxstar pays for it, so the shop's share doesn't change", async () => {
