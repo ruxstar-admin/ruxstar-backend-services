@@ -1,7 +1,8 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { DateTime, Envelope, ListEnvelope, ModuleName, ObjectIdString, PageQuery, Strict } from "../../contracts/common.js";
 import { FILE_EXTENSIONS, LIMIT_CAPS } from "../gigs/rules.js";
-import { Business, BusinessModule, PayoutMethod } from "../vendor/contracts.js";
+import { MAX_POD_CITIES } from "../vendor/catalog.js";
+import { Business, BusinessModule, Location, PayoutMethod, Phone } from "../vendor/contracts.js";
 
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
 const Count = Type.Integer({ minimum: 0 });
@@ -626,7 +627,19 @@ export type StatsData = Static<typeof StatsResult>["data"];
 // Reported posts.
 
 const ReportStatus = Type.Union([Type.Literal("open"), Type.Literal("closed")]);
-export const ReportsQuery = Strict({ ...PageQuery, status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("closed")], { default: "open" })) });
+/** What the Ruxstar team can correct on a vendor's business. Prices stay with the vendor. */
+export const BusinessChange = Strict(
+  {
+    phone: Type.Optional(Phone),
+    location: Type.Optional(Location),
+    serveAll: Type.Optional(Type.Boolean({ description: "Print shops: serves every city" })),
+    cities: Type.Optional(Type.Array(Type.String({ minLength: 2, maxLength: 60 }), { maxItems: MAX_POD_CITIES, description: "Print shops: the cities it serves" })),
+  },
+  { minProperties: 1 },
+);
+export const BusinessChangeBody = Strict({ change: BusinessChange, reason: Reason });
+
+export const ReportsQuery = Strict({ ...PageQuery, status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("closed")], { default: "open" })), assignee: Type.Optional(Type.Literal("me", { description: "Only cases given to you" })) });
 
 const UserStatus = Type.Union([Type.Literal("active"), Type.Literal("locked"), Type.Literal("deleted")]);
 

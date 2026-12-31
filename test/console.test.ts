@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stamp } from "../src/platform/db.js";
-import { signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 
@@ -133,7 +133,8 @@ describe("ruxstar console", () => {
       const user = await stack.db.users.findOne({ _id: author.userId });
       expect(user?.social).toEqual({ posts: 0, engagements: 0 });
       const note = await stack.db.notifications.findOne({ userId: author.userId, type: "post.removed" });
-      expect(note?.link).toEqual({ screen: "post", id: postId });
+      expect(note?.link).toEqual({ screen: "appeal", id: postId });
+      expect(note?.body).toBe("Selling fake followers is not allowed. Tap to appeal.");
       const thanked = await stack.db.notifications.findOne({ userId: reporter.userId, type: "report.resolved" });
       expect(thanked).toMatchObject({ title: "Thanks for your report", body: "We reviewed the post you reported and took it down." });
       expect((await call("POST", `/ruxstar/reports/${postId}/remove`, admin.token, { reason: "Again, again" })).statusCode).toBe(409);
@@ -357,6 +358,85 @@ describe("ruxstar console", () => {
       expect((await decide(second, gone, { approve: true })).statusCode).toBe(409);
       await decide(second, gone, { approve: false, note: "They left" });
       await patch(admin, { commissionBps: start });
+    });
+
+    it("has a second person approve staff corrections to a business, and tells the vendor", async () => {
+      const vendor = await person("Moved Vendor", { vendor: true });
+      const home = { state: "Telangana", city: "Hyderabad", doorNo: null, building: null, street: "Old Road", area: null, pincode: "500081", point: { lat: 17.4, lng: 78.4 } };
+      const pod = { products: [], serveAll: false, cities: ["hyderabad"], turnaroundDays: 2, minOrder: 0, notes: null, prices: [] };
+      const _id = new ObjectId();
+      await stack.db.businesses.insertOne({ _id, ownerId: vendor.userId, module: "pod", type: "print_shop", name: "Moved Prints", description: null, phone: "9876543210", pod, gstin: null, photos: [], location: home, status: "draft", open: false, publishedAt: null, ...stamp() } as never);
+      const id = _id.toHexString();
+      const [asker, second] = [await staffWith("businesses.view", "businesses.manage"), await staffWith("businesses.manage", "approvals.decide")];
+      const patch = (user: User, change: object) =>
+        stack.app.inject({ method: "PATCH", url: `/v1/ruxstar/businesses/${id}`, headers: web(user.token, { "idempotency-key": randomUUID() }), payload: { change, reason: "The vendor called us" } });
+      const ask = (user: User, change: object) => call("POST", "/ruxstar/approvals", user.token, { kind: "business", target: id, change, reason: "The vendor called us" });
+      const now = async () => (await stack.db.businesses.findOne({ _id }))!;
+      const told = () => stack.db.notifications.find({ userId: vendor.userId, type: "business.updated" }).toArray();
+
+      expect((await patch(asker, { phone: "9876500000" })).json().error.code).toBe("APPROVAL_NEEDED");
+      expect((await patch(asker, { prices: [] })).statusCode).toBe(400);
+      expect((await ask(asker, { phone: "9876543210" })).statusCode).toBe(400);
+      const asked = await ask(asker, { phone: "9876500000", cities: ["Hyderabad", "Warangal"], location: { state: "Telangana", city: "Warangal", street: "New Road", pincode: "506002" } });
+      expect(asked.statusCode, asked.body).toBe(200);
+      expect(asked.json().data.changes.map((c: { field: string }) => c.field).sort()).toEqual(["cities", "location", "phone"]);
+      expect((await now()).phone).toBe("9876543210");
+      expect(await told()).toHaveLength(0);
+
+      const yes = await call("POST", `/ruxstar/approvals/${asked.json().data.id}/decide`, second.token, { approve: true });
+      expect(yes.statusCode, yes.body).toBe(200);
+      const after = await now();
+      expect(after).toMatchObject({ phone: "9876500000", location: { city: "Warangal", street: "New Road", pincode: "506002" }, pod: { cities: ["hyderabad", "warangal"] } });
+      // The old map point belongs to the old address.
+      expect(after.location!.point).toBeNull();
+      const notes = await told();
+      expect(notes.map((n) => [n.title, n.link])).toEqual([["Ruxstar updated Moved Prints", { screen: "business", id }]]);
+      expect(notes[0]!.body).toBe("Phone, service area and address changed. The vendor called us");
+
+      // An admin's goes straight through; staff limited to another city can't even ask.
+      expect((await patch(admin, { phone: "9876511111" })).statusCode).toBe(200);
+      expect((await now()).phone).toBe("9876511111");
+      await stack.db.ruxstarStaff.updateOne({ userId: asker.userId }, { $set: { onlyCities: ["pune"] } });
+      expect((await ask(asker, { phone: "9876522222" })).statusCode).toBe(403);
+      await stack.db.businesses.deleteOne({ _id });
+    });
+
+    it("gives waiting cases to a reviewer and tells a senior person once when they are late", async () => {
+      const author = await person("Late Author");
+      const postId = await livePost(author, "Something reported");
+      const reporter = await person("Late Reporter");
+      await call("POST", `/social/posts/${postId}/report`, reporter.token, { reason: "abuse" });
+      const [boss, reviewer, viewer] = [await staffWith("reports.view", "reports.act"), await staffWith("reports.view", "reports.act"), await staffWith("reports.view")];
+      await stack.db.ruxstarStaff.updateOne({ userId: reviewer.userId }, { $set: { managerId: boss.userId } });
+      const url = `/ruxstar/cases/post/${postId}`;
+      const give = (user: User, to: ObjectId | null) => call("PUT", `${url}/assignee`, user.token, { assigneeId: to?.toHexString() ?? null });
+      const work = async () => (await call("GET", `/ruxstar/cases/post?ids=${postId}`, viewer.token)).json().data[0];
+
+      expect(await work()).toMatchObject({ assignee: null, severity: "high", late: false });
+      expect((await give(viewer, reviewer.userId)).statusCode).toBe(403);
+      expect((await give(boss, viewer.userId)).statusCode).toBe(400);
+      const people = (await call("GET", `${url}/reviewers`, boss.token)).json().data.map((p: { id: string }) => p.id);
+      expect(people).toEqual(expect.arrayContaining([admin.userId.toHexString(), boss.userId.toHexString(), reviewer.userId.toHexString()]));
+      expect(people).not.toContain(viewer.userId.toHexString());
+      expect((await give(boss, reviewer.userId)).json().data.assignee.id).toBe(reviewer.userId.toHexString());
+      await give(boss, reviewer.userId);
+      expect(await stack.db.auditLogs.countDocuments({ action: "case.assign", "target.id": new ObjectId(postId) })).toBe(1);
+      const mine = async (user: User) => (await call("GET", "/ruxstar/reports?assignee=me", user.token)).json().data.map((r: { postId: string }) => r.postId);
+      expect(await mine(reviewer)).toEqual([postId]);
+      expect(await mine(boss)).toEqual([]);
+
+      const sweep = () => stack.app.inject({ method: "POST", url: "/jobs/orders", headers: { authorization: `Bearer ${JOB_TOKEN}` } });
+      const alerts = (user: User) => stack.db.notifications.countDocuments({ userId: user.userId, type: "console.late", "link.id": "post" });
+      await sweep();
+      expect(await alerts(boss)).toBe(0);
+      await stack.db.reports.updateMany({ "target.id": new ObjectId(postId) }, { $set: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+      expect((await work()).late).toBe(true);
+      await Promise.all([sweep(), sweep()]);
+      await sweep();
+      expect([await alerts(boss), await alerts(reviewer), await alerts(admin)]).toEqual([1, 1, 0]);
+
+      await call("POST", `/ruxstar/reports/${postId}/keep`, admin.token);
+      expect((await give(boss, null)).statusCode).toBe(409);
     });
 
     it("downloads the audit log with its filters, and records the download", async () => {

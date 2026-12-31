@@ -11,7 +11,8 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
-import { ModuleSettingsPatch, StaffBody } from "./contracts.js";
+import { StaffCreateCouponBody, StaffUpdateCouponBody } from "../coupons/contracts.js";
+import { BusinessChange, ModuleSettingsPatch, StaffBody } from "./contracts.js";
 import { accessOf, type Access, type Permission } from "./permissions.js";
 
 /** Who a change is made by. */
@@ -48,12 +49,19 @@ const AskBody = Type.Union([
   Strict({ kind: Type.Literal("module"), target: Type.String({ minLength: 2, maxLength: 20 }), change: ModuleSettingsPatch, reason: Reason }),
   Strict({ kind: Type.Literal("staff"), target: ObjectIdString, change: StaffBody, reason: Reason }),
   Strict({ kind: Type.Literal("release"), target: ObjectIdString, reason: Reason }),
+  Strict({
+    kind: Type.Literal("coupon"),
+    target: Type.String({ pattern: "^([0-9a-f]{24}|[A-Z0-9]{4,16})$", description: "A Ruxstar coupon's id, or the code of a new one" }),
+    change: Type.Union([StaffCreateCouponBody, StaffUpdateCouponBody]),
+    reason: Reason,
+  }),
+  Strict({ kind: Type.Literal("business"), target: ObjectIdString, change: BusinessChange, reason: Reason }),
 ]);
 const Status = Type.Union([Type.Literal("pending"), Type.Literal("approved"), Type.Literal("rejected")]);
 const Person = Strict({ id: ObjectIdString, name: Type.String() });
 const Approval = Strict({
   id: ObjectIdString,
-  kind: Type.Union([Type.Literal("module"), Type.Literal("staff"), Type.Literal("release")]),
+  kind: Type.Union([Type.Literal("module"), Type.Literal("staff"), Type.Literal("release"), Type.Literal("coupon"), Type.Literal("business")]),
   label: Type.String({ description: "What it changes, in words" }),
   module: Type.String(),
   changes: Type.Array(Strict({ field: Type.String(), from: Type.Unknown(), to: Type.Unknown() })),
@@ -173,7 +181,10 @@ export function approvalsConsole(kinds: Record<ChangeApprovalDoc["kind"], Second
         const allowed =
           body.kind === "staff"
             ? access.leads
-            : access.permissions.includes(kind.permission!) && !access.onlyCities.length && (!limited || (body.kind === "module" && access.onlyModules.includes(body.target)));
+            : body.kind === "business"
+              ? // `prepare` checks the business is within their limits.
+                access.permissions.includes(kind.permission!)
+              : access.permissions.includes(kind.permission!) && !access.onlyCities.length && (!limited || (body.kind === "module" && access.onlyModules.includes(body.target)));
         if (!allowed) throw new AppError("FORBIDDEN");
         const ready = await kind.prepare(request, body.target, ("change" in body ? body.change : {}) as Values);
         const before = await kind.before(body.target, ready.change);

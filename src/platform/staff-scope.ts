@@ -43,7 +43,7 @@ export type Reach = "list" | "people" | { in: Kind | "delivery" | "institutions"
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const closed = () => new AppError("FORBIDDEN", "This isn't part of your access.");
 
-const businessFilter = (limits: StaffLimits) => ({
+export const businessFilter = (limits: StaffLimits) => ({
   ...(limits.modules.length ? { module: { $in: limits.modules } } : {}),
   ...(limits.cities.length ? { "location.city": { $in: limits.cities.map((c) => new RegExp(`^\\s*${escape(c)}\\s*$`, "i")) } } : {}),
 });

@@ -42,7 +42,7 @@ export const BusinessModule = Type.Union(
 export const BusinessTypeId = Type.Enum(BUSINESS_TYPES, { description: "Belongs to one module; GET /v1/vendor/catalog lists them" });
 export const PodProductId = Type.Enum(POD_PRODUCTS);
 
-const Phone = Type.String({ pattern: "^[6-9][0-9]{9}$", description: "10-digit mobile number" });
+export const Phone = Type.String({ pattern: "^[6-9][0-9]{9}$", description: "10-digit mobile number" });
 const Part = (max: number) => Type.Optional(Nullable(Type.String({ maxLength: max })));
 export const Point = Strict({ lat: Type.Number({ minimum: -90, maximum: 90 }), lng: Type.Number({ minimum: -180, maximum: 180 }) });
 
