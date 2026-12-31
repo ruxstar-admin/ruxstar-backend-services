@@ -11,6 +11,7 @@ import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
+import { addDays, atTime, dayOf } from "../coaching/rules.js";
 import { escapeRegex } from "../pod/shops.js";
 import {
   ConsoleGroundList,
@@ -19,6 +20,8 @@ import {
   ConsoleSportOne,
   CreateSportBody,
   IdParams,
+  Occupancy,
+  OccupancyQuery,
   SportParams,
   TakeDownBody,
   TakeDownResult,
@@ -26,6 +29,7 @@ import {
 } from "../turf/contracts.js";
 import { takeDownGround } from "../turf/orders.js";
 import { turfSettings } from "../turf/rules.js";
+import { slotsForDay, standing } from "../turf/slots.js";
 import { groundCards, loadSports, vendorGroundView } from "../turf/views.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -87,6 +91,54 @@ const turf: FastifyPluginAsyncTypebox = async (app) => {
         db().turfBookings.countDocuments({ groundId: ground._id, status: "cancelled" }),
       ]);
       return ok(request, { ground: view, bookings: { upcoming, total, cancelled } });
+    },
+  );
+
+  app.get(
+    "/turf/grounds/:id/occupancy",
+    {
+      preHandler: requireRuxstar("businesses.view", { in: "turfGrounds" }),
+      schema: {
+        tags: ["ruxstar"],
+        summary: "How full a ground is on each of seven days, and who came",
+        description: "Counts only; from today in India when `from` is left out.",
+        params: IdParams,
+        querystring: OccupancyQuery,
+        response: { 200: Occupancy, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const ground = await db().turfGrounds.findOne({ _id: new ObjectId(request.params.id) }, { projection: { _id: 1 } });
+      if (!ground) throw new AppError("NOT_FOUND", "Ground not found.");
+      const now = new Date();
+      const from = request.query.from ?? dayOf(now);
+      const [courts, docs] = await Promise.all([
+        db().turfCourts.find({ groundId: ground._id, status: "live" }).toArray(),
+        db().turfSlots.find({ groundId: ground._id, startAt: { $gte: atTime(from, "00:00"), $lt: atTime(addDays(from, 7), "00:00") } }).toArray(),
+      ]);
+      const taken = docs.filter((d) => d.status !== "held" && standing(d, now));
+      const bookingIds = [...new Set(taken.flatMap((d) => (d.bookingId ? [d.bookingId.toHexString()] : [])))].map((id) => new ObjectId(id));
+      const played = (await db().turfBookings.find({ _id: { $in: bookingIds } }, { projection: { occurrences: 1 } }).toArray()).flatMap((b) => b.occurrences.filter((o) => o.status === "booked"));
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const date = addDays(from, i);
+        const mine = taken.filter((d) => dayOf(d.startAt) === date);
+        // Hours can change after a slot was booked, so slots already taken count even when today's hours no longer have them.
+        const all = new Set([
+          ...courts.flatMap((c) => slotsForDay(c, date).map((s) => `${c._id.toHexString()}:${s.startAt.getTime()}`)),
+          ...mine.map((d) => `${d.courtId.toHexString()}:${d.startAt.getTime()}`),
+        ]);
+        const came = played.filter((o) => dayOf(o.startAt) === date);
+        return {
+          date,
+          slots: all.size,
+          booked: mine.filter((d) => d.status === "booked").length,
+          blocked: mine.filter((d) => d.status === "blocked").length,
+          arrived: came.filter((o) => o.arrival?.status === "arrived").length,
+          noShow: came.filter((o) => o.arrival?.status === "no_show").length,
+        };
+      });
+      return ok(request, { from, days });
     },
   );
 

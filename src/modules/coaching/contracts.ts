@@ -533,3 +533,16 @@ export const FileMaterialQuery = Strict({
   wholeCourse: Type.Optional(Type.Boolean({ description: "Owner only: for every batch of the course" })),
 });
 export const ClassParams = Strict({ id: ObjectIdString });
+
+/** A class that has started, for the console. */
+export const ConsoleClass = Strict({
+  id: ObjectIdString,
+  batch: Strict({ id: ObjectIdString, name: Type.String() }),
+  startsAt: DateTime,
+  endsAt: DateTime,
+  status: Type.Union([Type.Literal("held"), Type.Literal("cancelled")]),
+  marked: Type.Boolean({ description: "Whether anyone marked attendance" }),
+  present: Type.Integer(),
+  students: Type.Integer({ description: "Enrolled in the batch now" }),
+});
+export const ConsoleClassList = ListEnvelope(ConsoleClass);

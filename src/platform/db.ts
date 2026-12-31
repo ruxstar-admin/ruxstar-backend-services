@@ -3719,6 +3719,24 @@ export interface StayPickDoc {
   items: number;
 }
 
+export type StayComplaintTopic = "water" | "electricity" | "cleaning" | "food" | "internet" | "repairs" | "safety" | "other";
+
+/** Something a tenant says is wrong where they live. The property answers it; the Ruxstar team only watches. */
+export interface StayComplaintDoc extends Stamped {
+  _id: ObjectId;
+  reservationId: ObjectId;
+  propertyId: ObjectId;
+  businessId: ObjectId;
+  customerId: ObjectId;
+  topic: StayComplaintTopic;
+  text: string;
+  status: "open" | "resolved";
+  /** What the property did about it, once resolved. */
+  reply: string | null;
+  resolvedBy: ObjectId | null;
+  resolvedAt: Date | null;
+}
+
 export interface StayReservationDoc extends Stamped {
   _id: ObjectId;
   orderNo: number;
@@ -4920,6 +4938,9 @@ export class Database {
   }
   get staysBeds() {
     return this.db.collection<StayBedDoc>("stays_beds");
+  }
+  get staysComplaints() {
+    return this.db.collection<StayComplaintDoc>("stays_complaints");
   }
   get staysReservations() {
     return this.db.collection<StayReservationDoc>("stays_reservations");

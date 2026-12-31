@@ -25,6 +25,10 @@ import {
   BedParams,
   CancelBody,
   CheckoutLinkOne,
+  ComplaintBody,
+  ComplaintList,
+  ComplaintOne,
+  ComplaintsQuery,
   FacilityList,
   IdParams,
   MyStaysQuery,
@@ -47,6 +51,7 @@ import {
   StayReservationOne,
   StaysRulesOne,
 } from "./contracts.js";
+import { complaintViews, raiseComplaint } from "./complaints.js";
 import desk from "./desk.js";
 import {
   cancelStay,
@@ -374,6 +379,51 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
     async (request) => {
       const r = await mine(request.auth!.userId, request.params.id);
       return ok(request, await one(await withdrawObjection(db(), r, byOf(request))));
+    },
+  );
+
+  app.get(
+    "/orders/:id/complaints",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["stays"],
+        summary: "The problems you reported on this stay, newest first, with the property's answers",
+        params: IdParams,
+        querystring: ComplaintsQuery,
+        response: { 200: ComplaintList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const r = await mine(request.auth!.userId, request.params.id);
+      const { status, cursor, limit } = request.query;
+      const { items, nextCursor } = await findPage(db().staysComplaints, { filter: { reservationId: r._id, ...(status ? { status } : {}) }, sortField: "createdAt", cursor, limit });
+      return page(request, await complaintViews(db(), items), nextCursor);
+    },
+  );
+
+  app.post(
+    "/orders/:id/complaints",
+    {
+      preHandler: [requireAuth, idempotent],
+      config: { rateLimit: { max: 10, timeWindow: 60 * 60_000 } },
+      schema: {
+        tags: ["stays"],
+        summary: "Report a problem where you live, such as no water",
+        description: "While you're moved in, up to 5 waiting at once. The property is told and answers; no money moves. For a problem at move-in, use the objection instead.",
+        params: IdParams,
+        body: ComplaintBody,
+        response: { 201: ComplaintOne, ...Errors },
+        security,
+      },
+    },
+    async (request, reply) => {
+      const r = await mine(request.auth!.userId, request.params.id);
+      const text = request.body.text.trim();
+      if (text.length < 5) throw new AppError("VALIDATION_FAILED", "Say what's wrong.", [{ path: "body/text", message: "Too short" }]);
+      const doc = await raiseComplaint(app, db(), r, byOf(request), request.body.topic, text);
+      return reply.code(201).send(ok(request, (await complaintViews(db(), [doc]))[0]!));
     },
   );
 

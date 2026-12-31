@@ -579,6 +579,17 @@ describe("turf", () => {
     expect((await call("POST", `/turf/desk/orders/${booking.id}/arrival`, owner.token, { n: 1, status: "no_show" })).json().data.occurrences[0].arrival).toBe("no_show");
     expect((await call("POST", `/turf/desk/orders/${booking.id}/arrival`, owner.token, { n: 2, status: "arrived" })).json().error.details[0].path).toBe("body/n");
     expect((await call("GET", `/turf/orders/${booking.id}`, customer.token)).json().data.occurrences[0].arrival).toBe("no_show");
+    const viewer = await staff(["businesses.view"]);
+    const started = (await stack.db.turfBookings.findOne({ _id: new ObjectId(booking.id) }))!.occurrences[0]!.startAt;
+    const slot = (await stack.db.turfSlots.findOne({ bookingId: new ObjectId(booking.id) }))!;
+    const occupancy = async (from: string) => (await call("GET", `/ruxstar/turf/grounds/${slot.groundId.toHexString()}/occupancy?from=${from}`, viewer.token)).json().data.days;
+    const [first, ...rest] = await occupancy(dayOf(slot.startAt));
+    expect(first).toMatchObject({ date: dayOf(slot.startAt), booked: 1, blocked: 0, slots: expect.any(Number) });
+    expect(first.slots).toBeGreaterThan(1);
+    expect(rest).toHaveLength(6);
+    expect(rest.every((d: { booked: number }) => d.booked === 0)).toBe(true);
+    if (dayOf(started) === dayOf(slot.startAt)) expect(first).toMatchObject({ arrived: 0, noShow: 1 });
+    expect((await call("GET", `/ruxstar/turf/grounds/${slot.groundId.toHexString()}/occupancy`, customer.token)).statusCode).toBe(403);
     await startsIn(booking.id, -26 * HOUR);
     expect((await call("POST", `/turf/desk/orders/${booking.id}/arrival`, owner.token, { n: 1, status: "arrived" })).json().error.message).toBe(
       "Arrivals can be marked until a day after the slot.",

@@ -313,6 +313,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.coachingBatches.createIndex({ status: 1, "cancellation.at": 1 }),
     db.coachingSessions.createIndex({ batchId: 1, startsAt: 1 }),
     db.coachingSessions.createIndex({ courseId: 1 }),
+    db.coachingSessions.createIndex({ courseId: 1, startsAt: -1, _id: -1 }),
     db.coachingSessions.createIndex({ businessId: 1, startsAt: 1 }),
     db.coachingSessions.createIndex({ startsAt: 1 }),
     // Places: one open place per student and batch, and one demo per student and course; the payment and timers; the
@@ -580,6 +581,9 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.turfBookings.createIndex({ createdAt: -1, _id: -1 }),
     db.turfBookings.createIndex({ status: 1, lastEndsAt: 1 }),
     db.staysReservations.createIndex({ createdAt: -1, _id: -1 }),
+    db.staysComplaints.createIndex({ reservationId: 1, createdAt: -1, _id: -1 }),
+    db.staysComplaints.createIndex({ propertyId: 1, status: 1, createdAt: -1, _id: -1 }),
+    db.staysComplaints.createIndex({ status: 1, createdAt: -1, _id: -1 }),
     db.apptBookings.createIndex({ module: 1, createdAt: -1 }),
     db.apptBookings.createIndex({ module: 1, status: 1, endAt: 1 }),
     db.gymMemberships.createIndex({ createdAt: -1 }),

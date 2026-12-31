@@ -12,11 +12,15 @@ import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { addDays } from "../coaching/rules.js";
 import { teamAccess } from "../team/team.js";
+import { complaintViews, resolveComplaint } from "./complaints.js";
 import {
   BedOne,
   BedStatusBody,
   Board,
   BoardQuery,
+  ComplaintList,
+  ComplaintOne,
+  ComplaintsQuery,
   DeskPropertyList,
   DeskReservationList,
   DeskReservationOne,
@@ -26,6 +30,7 @@ import {
   OwnerCancelBody,
   RentNoteBody,
   RentReceivedBody,
+  ResolveComplaintBody,
   RoomPricesBody,
   RoomStatusBody,
   UpdatePropertyBody,
@@ -236,6 +241,52 @@ const desk: FastifyPluginAsyncTypebox = async (app) => {
           : { propertyId: property._id };
       const { items, nextCursor } = await findPage(db().staysReservations, { filter, sortField: "createdAt", cursor: request.query.cursor, limit: request.query.limit });
       return page(request, await deskReservationViews(db(), await freshStays(app, db(), items)), nextCursor);
+    },
+  );
+
+  app.get(
+    "/properties/:id/complaints",
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ["stays"],
+        summary: "Problems tenants reported at the property, newest first",
+        description: "Team members need stays.reservations.",
+        params: IdParams,
+        querystring: ComplaintsQuery,
+        response: { 200: ComplaintList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { property } = await access(request, new ObjectId(request.params.id), "stays.reservations");
+      const { status, cursor, limit } = request.query;
+      const { items, nextCursor } = await findPage(db().staysComplaints, { filter: { propertyId: property._id, ...(status ? { status } : {}) }, sortField: "createdAt", cursor, limit });
+      return page(request, await complaintViews(db(), items), nextCursor);
+    },
+  );
+
+  app.post(
+    "/complaints/:id/resolve",
+    {
+      preHandler: [requireAuth, idempotent],
+      schema: {
+        tags: ["stays"],
+        summary: "Answer a tenant's problem and close it",
+        description: "The tenant is told what was done. Team members need stays.reservations. Audited.",
+        params: IdParams,
+        body: ResolveComplaintBody,
+        response: { 200: ComplaintOne, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const doc = await db().staysComplaints.findOne({ _id: new ObjectId(request.params.id) });
+      if (!doc) throw new AppError("NOT_FOUND", "Problem not found.");
+      await access(request, doc.propertyId, "stays.reservations");
+      const reply = request.body.reply.trim();
+      if (reply.length < 5) throw new AppError("VALIDATION_FAILED", "Say what was done.", [{ path: "body/reply", message: "Too short" }]);
+      return ok(request, (await complaintViews(db(), [await resolveComplaint(app, db(), doc, byOf(request), reply)]))[0]!);
     },
   );
 

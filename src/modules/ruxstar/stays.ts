@@ -6,13 +6,16 @@ import { actorOf, diffOf, writeAudit } from "../../platform/audit.js";
 import { requireRuxstar } from "../../platform/auth.js";
 import { onlyMine } from "../../platform/staff-scope.js";
 import { requireDatabase } from "../../platform/context.js";
-import { stamp, type StayFacilityDoc, type StayPropertyDoc, type StayReservationDoc } from "../../platform/db.js";
+import { stamp, type StayComplaintDoc, type StayFacilityDoc, type StayPropertyDoc, type StayReservationDoc } from "../../platform/db.js";
 import { ok, page } from "../../platform/envelope.js";
 import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { escapeRegex } from "../pod/shops.js";
+import { complaintViews } from "../stays/complaints.js";
 import {
+  ComplaintList,
+  ConsoleComplaintsQuery,
   ConsoleFacilityList,
   ConsoleFacilityOne,
   ConsolePropertiesQuery,
@@ -123,6 +126,27 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
       const refunded = await takeDownProperty(app, db(), property, { kind: "staff", actor: actorOf(request), ip: request.ip }, request.body.reason.trim());
       const after = (await db().staysProperties.findOne({ _id: property._id }))!;
       return ok(request, { property: await vendorPropertyView(db(), after, await staysSettings(db())), refunded });
+    },
+  );
+
+  app.get(
+    "/stays/complaints",
+    {
+      preHandler: requireRuxstar("orders.view", "list"),
+      schema: {
+        tags: ["ruxstar"],
+        summary: "Problems tenants reported while living at a property, newest first",
+        description: "The property answers them; staff watch how fast and how often.",
+        querystring: ConsoleComplaintsQuery,
+        response: { 200: ComplaintList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const { status, propertyId, cursor, limit } = request.query;
+      const filter: Filter<StayComplaintDoc> = { ...(status ? { status } : {}), ...(propertyId ? { propertyId: new ObjectId(propertyId) } : {}), ...(await onlyMine(request)) };
+      const { items, nextCursor } = await findPage(db().staysComplaints, { filter, sortField: "createdAt", cursor, limit });
+      return page(request, await complaintViews(db(), items), nextCursor);
     },
   );
 

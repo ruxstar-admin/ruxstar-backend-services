@@ -61,7 +61,7 @@ export const inRoom = (roomId: ObjectId): Filter<StayReservationDoc> => ({ $and:
 const HOLDING: StayReservationDoc["status"][] = ["awaiting_payment", "confirmed", "moved_in", "moved_out"];
 
 /** The owner, and team members who see reservations: who hears about the property's reservations. */
-async function propertyPeople(db: Database, r: Pick<StayReservationDoc, "businessId" | "vendorId" | "propertyId">) {
+export async function propertyPeople(db: Database, r: Pick<StayReservationDoc, "businessId" | "vendorId" | "propertyId">) {
   const team = await db.employments
     .find({ businessId: r.businessId, status: "active", current: true, permissions: "stays.reservations" }, { projection: { userId: 1 } })
     .toArray();

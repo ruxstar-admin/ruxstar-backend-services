@@ -91,6 +91,7 @@ describe("stays", () => {
       stack.db.staysRooms.deleteMany({}),
       stack.db.staysBeds.deleteMany({}),
       stack.db.staysReservations.deleteMany({}),
+      stack.db.staysComplaints.deleteMany({}),
       stack.db.staysFacilities.deleteMany({}),
       stack.db.coupons.deleteMany({}),
       stack.db.couponRedemptions.deleteMany({}),
@@ -908,6 +909,45 @@ describe("stays", () => {
     const moved = await call("POST", `/stays/desk/orders/${night.id}/moved-in`, host.token);
     expect(moved.json().data.rent).toBeNull();
     expect((await send(night.id, host.token)).json().error.code).toBe("ORDER_STATE");
+  });
+
+  it("lets a tenant report a problem, the property answer it once, and staff watch only within their limits", async () => {
+    const owner = await vendor();
+    const { bizId, propertyId, rooms } = await setup(owner);
+    const room = rooms[0]!;
+    const [tenant, stranger, coming] = await Promise.all([person(), person(), person()]);
+    const stay = await movedIn(owner, tenant, room.id, room.bedList[0]!.id);
+    const later = await reservePaid(coming, room.id, { bedId: room.bedList[1]!.id, moveIn: day(5) });
+    const report = (who: User, id: string, text = "No water since morning.") => call("POST", `/stays/orders/${id}/complaints`, who.token, { topic: "water", text });
+
+    expect((await report(coming, later.id)).json().error.code).toBe("ORDER_STATE");
+    expect((await report(stranger, stay.id)).statusCode).toBe(404);
+    const made = await report(tenant, stay.id);
+    expect(made.statusCode).toBe(201);
+    expect(made.json().data).toMatchObject({ orderNo: stay.orderNo, topic: "water", status: "open", reply: null, property: { id: propertyId }, room: "Room 101, bed A" });
+    expect((await notesFor(owner.userId)).at(-1)!.title).toContain("reported a problem");
+    for (let i = 0; i < 4; i++) expect((await report(tenant, stay.id)).statusCode).toBe(201);
+    expect((await report(tenant, stay.id)).statusCode).toBe(409);
+
+    const id = made.json().data.id as string;
+    const answer = (who: User) => call("POST", `/stays/desk/complaints/${id}/resolve`, who.token, { reply: "The motor is repaired." });
+    const beds = await teamMember(owner, bizId, ["stays.beds"]);
+    await stack.db.employments.updateOne({ userId: beds.userId }, { $set: { permissions: ["stays.beds"] } });
+    const other = await vendor();
+    for (const who of [tenant, stranger, beds, other]) expect([403, 404]).toContain((await answer(who)).statusCode);
+    expect((await call("GET", `/stays/desk/properties/${propertyId}/complaints`, stranger.token)).statusCode).toBe(404);
+    const both = await Promise.all([answer(owner), answer(await teamMember(owner, bizId, ["stays.reservations"]))]);
+    expect(both.filter((r) => r.statusCode === 200)).toHaveLength(1);
+    expect((await notesFor(tenant.userId)).filter((n) => n.title.includes("answered your problem"))).toHaveLength(1);
+    expect((await call("GET", `/stays/desk/properties/${propertyId}/complaints?status=open`, owner.token)).json().data).toHaveLength(4);
+    expect((await call("GET", `/stays/orders/${stay.id}/complaints?status=resolved`, tenant.token)).json().data).toMatchObject([{ id, reply: "The motor is repaired." }]);
+    expect((await call("GET", `/stays/orders/${stay.id}/complaints`, stranger.token)).statusCode).toBe(404);
+
+    const viewer = await staff(["orders.view"]);
+    expect((await call("GET", `/ruxstar/stays/complaints?propertyId=${propertyId}&status=resolved`, viewer.token)).json().data).toMatchObject([{ id, tenant: { id: tenant.userId.toHexString() } }]);
+    expect((await call("GET", "/ruxstar/stays/complaints", (await staff(["businesses.view"])).token)).statusCode).toBe(403);
+    await stack.db.ruxstarStaff.updateOne({ userId: viewer.userId }, { $set: { onlyModules: ["turf"] } });
+    expect((await call("GET", "/ruxstar/stays/complaints", viewer.token)).json().data).toEqual([]);
   });
 
   it("checks team permissions and verification at the desk", async () => {

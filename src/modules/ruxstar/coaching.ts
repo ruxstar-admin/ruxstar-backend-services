@@ -12,7 +12,7 @@ import { AppError } from "../../platform/errors.js";
 import { idempotent } from "../../platform/idempotency.js";
 import { findPage } from "../../platform/pagination.js";
 import { escapeRegex } from "../pod/shops.js";
-import { CourseCategory, VendorCourseList, VendorCourseOne } from "../coaching/contracts.js";
+import { ConsoleClassList, CourseCategory, VendorCourseList, VendorCourseOne } from "../coaching/contracts.js";
 import { takeDownCourse } from "../coaching/orders.js";
 import { vendorCourseViews } from "../coaching/views.js";
 
@@ -67,6 +67,58 @@ const coaching: FastifyPluginAsyncTypebox = async (app) => {
       const doc = await db().coachingCourses.findOne({ _id: new ObjectId(request.params.id) });
       if (!doc) throw new AppError("NOT_FOUND", "Course not found.");
       return ok(request, (await views([doc]))[0]!);
+    },
+  );
+
+  app.get(
+    "/coaching/courses/:id/classes",
+    {
+      preHandler: requireRuxstar("businesses.view", { in: "coachingCourses" }),
+      schema: {
+        tags: ["ruxstar"],
+        summary: "A course's classes that have started, newest first, with how many attended",
+        params: Params,
+        querystring: Strict(PageQuery),
+        response: { 200: ConsoleClassList, ...Errors },
+        security,
+      },
+    },
+    async (request) => {
+      const courseId = new ObjectId(request.params.id);
+      if (!(await db().coachingCourses.findOne({ _id: courseId }, { projection: { _id: 1 } }))) throw new AppError("NOT_FOUND", "Course not found.");
+      const { cursor, limit } = request.query;
+      const { items, nextCursor } = await findPage(db().coachingSessions, { filter: { courseId, startsAt: { $lte: new Date() } }, sortField: "startsAt", cursor, limit });
+      const batchIds = [...new Set(items.map((s) => s.batchId.toHexString()))].map((id) => new ObjectId(id));
+      const count = (rows: { _id: ObjectId; n: number }[], id: ObjectId) => rows.find((r) => r._id.equals(id))?.n ?? 0;
+      const [batches, students, present] = await Promise.all([
+        db().coachingBatches.find({ _id: { $in: batchIds } }, { projection: { name: 1 } }).toArray(),
+        db()
+          .coachingOrders.aggregate<{ _id: ObjectId; n: number }>([
+            { $match: { batchId: { $in: batchIds }, kind: "batch", status: "confirmed" } },
+            { $group: { _id: "$batchId", n: { $sum: 1 } } },
+          ])
+          .toArray(),
+        db()
+          .coachingAttendance.aggregate<{ _id: ObjectId; n: number }>([
+            { $match: { sessionId: { $in: items.map((s) => s._id) }, present: true } },
+            { $group: { _id: "$sessionId", n: { $sum: 1 } } },
+          ])
+          .toArray(),
+      ]);
+      return page(
+        request,
+        items.map((s) => ({
+          id: s._id.toHexString(),
+          batch: { id: s.batchId.toHexString(), name: batches.find((b) => b._id.equals(s.batchId))?.name ?? "" },
+          startsAt: s.startsAt.toISOString(),
+          endsAt: s.endsAt.toISOString(),
+          status: s.status === "cancelled" ? ("cancelled" as const) : ("held" as const),
+          marked: s.markedAt !== null,
+          present: count(present, s._id),
+          students: count(students, s.batchId),
+        })),
+        nextCursor,
+      );
     },
   );
 

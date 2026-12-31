@@ -425,6 +425,13 @@ describe("coaching", () => {
     const students = (await call("GET", `/coaching/desk/batches/${batchId}/students`, teacher.token)).json().data;
     expect(students.map((s: { name: string; percent: number }) => [s.name, s.percent])).toEqual([["Ravi Kumar", 75], ["Sita Rao", 50]]);
 
+    const courseId = (await stack.db.coachingBatches.findOne({ _id: new ObjectId(batchId) }))!.courseId.toHexString();
+    const held = (await call("GET", `/ruxstar/coaching/courses/${courseId}/classes`, (await staff(["businesses.view"])).token)).json().data;
+    expect(held.map((c: { id: string; present: number; students: number; marked: boolean }) => [c.id, c.present, c.students, c.marked])).toEqual(
+      [...classIds].reverse().map((id, i) => [id, [0, 1, 2, 2][i], 2, true]),
+    );
+    expect((await call("GET", `/ruxstar/coaching/courses/${courseId}/classes`, good.token)).statusCode).toBe(403);
+
     const swept = (await sweep()).json();
     expect(swept.coachingCertificates).toBe(1);
     const certs = (await call("GET", "/coaching/certificates", good.token)).json().data;

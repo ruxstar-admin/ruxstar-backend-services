@@ -577,3 +577,38 @@ export const DecideObjectionBody = Strict({
   decision: Type.Union([Type.Literal("release"), Type.Literal("refund")], { description: "release: pay the owner. refund: everything back to the tenant and the stay ends" }),
   note: Type.String({ minLength: 5, maxLength: 500, description: "Both sides are told" }),
 });
+
+export const ComplaintTopic = Type.Union(
+  [
+    Type.Literal("water"),
+    Type.Literal("electricity"),
+    Type.Literal("cleaning"),
+    Type.Literal("food"),
+    Type.Literal("internet"),
+    Type.Literal("repairs"),
+    Type.Literal("safety"),
+    Type.Literal("other"),
+  ],
+);
+const ComplaintStatus = Type.Union([Type.Literal("open"), Type.Literal("resolved")]);
+export const ComplaintBody = Strict({ topic: ComplaintTopic, text: Type.String({ minLength: 5, maxLength: 500, description: "The property reads it; the Ruxstar team can too" }) });
+export const ResolveComplaintBody = Strict({ reply: Type.String({ minLength: 5, maxLength: 500, description: "What was done. The tenant is told." }) });
+export const ComplaintsQuery = Strict({ ...PageQuery, status: Type.Optional(ComplaintStatus) });
+export const ConsoleComplaintsQuery = Strict({ ...PageQuery, status: Type.Optional(ComplaintStatus), propertyId: Type.Optional(ObjectIdString) });
+export const Complaint = Strict({
+  id: ObjectIdString,
+  reservationId: ObjectIdString,
+  orderNo: Type.Integer(),
+  property: Strict({ id: ObjectIdString, name: Type.String() }),
+  tenant: Strict({ id: ObjectIdString, name: Type.String() }),
+  room: Type.String({ description: "The room and bed they stay in" }),
+  topic: ComplaintTopic,
+  text: Type.String(),
+  status: ComplaintStatus,
+  reply: Nullable(Type.String()),
+  at: DateTime,
+  resolvedAt: Nullable(DateTime),
+});
+export type Complaint = Static<typeof Complaint>;
+export const ComplaintList = ListEnvelope(Complaint);
+export const ComplaintOne = Envelope(Complaint);

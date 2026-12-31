@@ -453,3 +453,21 @@ export const UpdateSportBody = Strict(
   { minProperties: 1 },
 );
 export const SportParams = Strict({ key: SportKey });
+
+export const OccupancyQuery = Strict({ from: Type.Optional(Day) });
+export const Occupancy = Envelope(
+  Strict({
+    from: Day,
+    days: Type.Array(
+      Strict({
+        date: Day,
+        slots: Type.Integer({ description: "Every slot of the live courts that day" }),
+        booked: Type.Integer(),
+        blocked: Type.Integer({ description: "Closed by the ground itself" }),
+        arrived: Type.Integer({ description: "Bookings marked arrived" }),
+        noShow: Type.Integer(),
+      }),
+      { description: "Seven days from `from`" },
+    ),
+  }),
+);
