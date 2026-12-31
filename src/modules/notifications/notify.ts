@@ -104,8 +104,8 @@ export async function notifyPostRemoved(
       type: "post.removed",
       actorId: event.moderator,
       title: "Your post was removed",
-      body: clip(event.reason, 140),
-      link: { screen: "post", id: event.postId.toHexString() },
+      body: `${clip(event.reason, 110)} Tap to appeal.`,
+      link: { screen: "appeal", id: event.postId.toHexString() },
       readAt: null,
       createdAt: new Date(),
     });
@@ -137,6 +137,29 @@ export async function notifyBusinessHold(
     });
   } catch (err) {
     log.warn({ err: (err as Error).message, type: "business" }, "Notification not saved");
+  }
+}
+
+/** Tells a vendor the Ruxstar team changed their business's details, and why. Logged, never thrown. */
+export async function notifyBusinessChanged(
+  db: Database,
+  log: FastifyBaseLogger,
+  event: { to: ObjectId; by: ObjectId; businessId: ObjectId; name: string; what: string; reason: string; freelance: boolean },
+): Promise<void> {
+  try {
+    await save(db, {
+      _id: new ObjectId(),
+      userId: event.to,
+      type: "business.updated",
+      actorId: event.by,
+      title: `Ruxstar updated ${clip(event.name, 40)}`,
+      body: clip(`${event.what} changed. ${event.reason}`, 140),
+      link: { screen: event.freelance ? "freelance" : "business", id: event.businessId.toHexString() },
+      readAt: null,
+      createdAt: new Date(),
+    });
+  } catch (err) {
+    log.warn({ err: (err as Error).message, type: "business.updated" }, "Notification not saved");
   }
 }
 
@@ -487,6 +510,31 @@ export async function notifySupport(
     });
   } catch (err) {
     log.warn({ err: (err as Error).message, type: event.type }, "Notification not saved");
+  }
+}
+
+/** Tells the Ruxstar team something is waiting too long. Logged, never thrown. */
+export async function notifyLate(
+  db: Database,
+  log: FastifyBaseLogger,
+  event: { to: ObjectId[]; title: string; body: string; link: { screen: "console_ticket" | "console_case"; id: string } },
+): Promise<void> {
+  for (const userId of event.to) {
+    try {
+      await save(db, {
+        _id: new ObjectId(),
+        userId,
+        type: "console.late",
+        actorId: userId,
+        title: clip(event.title, 60),
+        body: clip(event.body, 140),
+        link: event.link,
+        readAt: null,
+        createdAt: new Date(),
+      });
+    } catch (err) {
+      log.warn({ err: (err as Error).message, type: "console.late" }, "Notification not saved");
+    }
   }
 }
 

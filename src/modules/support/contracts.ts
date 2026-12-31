@@ -129,6 +129,7 @@ const staffFields = {
   }),
   slaDueAt: Nullable(DateTime),
   overdue: Type.Boolean({ description: "Waiting for Ruxstar past its reply-by time" }),
+  escalation: Nullable(Strict({ at: DateTime, to: Type.Array(Type.String()) }, { description: "When it was sent up for being late, and who was told. Null once answered." })),
   lastFrom: Type.Union([Type.Literal("customer"), Type.Literal("staff")]),
 };
 export const StaffTicket = Strict(staffFields);

@@ -14,6 +14,7 @@ import { findPage } from "../../platform/pagination.js";
 import { kycPhotoLinks, REVIEW_USER_PROJECTION, reviewView } from "../kyc/cases.js";
 import { CaseParams, MAX_REJECTIONS, RejectBody, ReviewList, ReviewOne, ReviewQuery } from "../kyc/contracts.js";
 import { notifyKycDecision, notifyKycReopened } from "../notifications/notify.js";
+import { casesOf } from "./case-work.js";
 import { apiOrigin, signingKey } from "../pod/orders.js";
 
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
@@ -63,9 +64,9 @@ const kycReview: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { status = "submitted", track = "base", cursor, limit } = request.query;
+      const { status = "submitted", track = "base", assignee, cursor, limit } = request.query;
       const { items, nextCursor } = await findPage(db().kycCases, {
-        filter: { status, track },
+        filter: { status, track, ...(assignee ? { _id: { $in: await casesOf(db(), "kyc", request.auth!.userId) } } : {}) },
         sortField: "updatedAt",
         cursor,
         limit,

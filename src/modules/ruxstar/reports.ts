@@ -15,6 +15,8 @@ import { clearPost } from "../social/takedown.js";
 import { RemoveBody, ReportList, ReportOne, ReportParams, ReportsQuery, type ReportCase } from "./contracts.js";
 import { reportReference } from "../social/contracts.js";
 
+import { casesOf } from "./case-work.js";
+
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 
 interface Group {
@@ -125,8 +127,8 @@ const reports: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { status = "open", cursor, limit } = request.query;
-      const { items, nextCursor } = await groups(status, {}, cursor, Math.min(limit ?? DEFAULT_LIMIT, MAX_LIMIT));
+      const { status = "open", assignee, cursor, limit } = request.query;
+      const { items, nextCursor } = await groups(status, assignee ? { "target.id": { $in: await casesOf(db(), "post", request.auth!.userId) } } : {}, cursor, Math.min(limit ?? DEFAULT_LIMIT, MAX_LIMIT));
       return page(request, items, nextCursor);
     },
   );

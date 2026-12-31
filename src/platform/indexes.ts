@@ -34,6 +34,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     db.auditLogs.createIndex({ "target.id": 1, at: -1 }),
     // The admin audit log: everything newest first, or one action.
     db.auditLogs.createIndex({ at: -1, _id: -1 }),
+    db.caseWork.createIndex({ kind: 1, caseId: 1 }, { unique: true }),
+    db.caseWork.createIndex({ assigneeId: 1, kind: 1 }),
     db.changeApprovals.createIndex({ status: 1, createdAt: -1, _id: -1 }),
     db.changeApprovals.createIndex({ kind: 1, target: 1 }, { unique: true, name: "one_open_change", partialFilterExpression: { status: "pending" } }),
     db.auditLogs.createIndex({ action: 1, at: -1, _id: -1 }),

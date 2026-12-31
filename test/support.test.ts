@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "../src/modules/account/passwords.js";
 import { stamp } from "../src/platform/db.js";
-import { signIn, startStack, web, type Stack } from "./helpers.js";
+import { JOB_TOKEN, signIn, startStack, web, type Stack } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 const HOUR = 60 * 60_000;
@@ -218,6 +218,33 @@ describe("support", () => {
     expect(summary).toMatchObject({ open: expect.any(Number), overdue: expect.any(Number), unassigned: expect.any(Number) });
     const overview = (await call("GET", "/ruxstar/overview", viewer.token)).json().data;
     expect(overview.support).toEqual({ open: summary.open, overdue: summary.overdue, unassigned: summary.unassigned });
+  });
+
+  it("sends a late ticket up to a senior person once, and starts again after a reply", async () => {
+    const customer = await person("Waiting Wasim");
+    const [boss, agent] = [await staffWith("support.view", "support.manage"), await staffWith("support.view", "support.manage")];
+    await stack.db.ruxstarStaff.updateOne({ userId: agent.userId }, { $set: { managerId: boss.userId } });
+    const [given, loose] = [(await open(customer.token)).json().data.id as string, (await open(customer.token, { subject: "Nobody has this" })).json().data.id as string];
+    const late = (id: string) => stack.db.supportTickets.updateOne({ _id: new ObjectId(id) }, { $set: { slaDueAt: new Date(Date.now() - HOUR) } });
+    await stack.db.supportTickets.updateOne({ _id: new ObjectId(given) }, { $set: { assigneeId: agent.userId } });
+    await Promise.all([late(given), late(loose)]);
+    const sweep = () => stack.app.inject({ method: "POST", url: "/jobs/orders", headers: { authorization: `Bearer ${JOB_TOKEN}` } });
+    const alerts = (user: User, id: string) => stack.db.notifications.countDocuments({ userId: user.userId, type: "console.late", "link.id": id });
+
+    await Promise.all([sweep(), sweep()]);
+    await sweep();
+    expect([await alerts(boss, given), await alerts(agent, given), await alerts(admin, given)]).toEqual([1, 1, 0]);
+    expect([await alerts(admin, loose), await alerts(boss, loose)]).toEqual([1, 0]);
+    expect(await stack.db.auditLogs.countDocuments({ action: "support.escalate", "target.id": new ObjectId(given) })).toBe(1);
+    const seen = async () => (await call("GET", `/ruxstar/support/tickets/${given}`, agent.token)).json().data;
+    expect((await seen()).escalation).toMatchObject({ to: ["Desk Staff"] });
+
+    expect((await call("POST", `/ruxstar/support/tickets/${given}/messages`, agent.token, { text: "On its way today." })).statusCode).toBe(200);
+    expect((await seen()).escalation).toBeNull();
+    await call("POST", `/support/tickets/${given}/messages`, customer.token, { text: "Still not here." });
+    await late(given);
+    await sweep();
+    expect(await alerts(boss, given)).toBe(2);
   });
 
   it("takes up to 3 photos on your own fresh message, behind signed links", async () => {

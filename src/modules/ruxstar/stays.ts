@@ -30,6 +30,7 @@ import {
   UpdateFacilityBody,
 } from "../stays/contracts.js";
 import { decideObjection, freshStays, takeDownProperty } from "../stays/orders.js";
+import { casesOf } from "./case-work.js";
 import { staysSettings } from "../stays/rules.js";
 import { consoleReservationViews, loadFacilities, propertyCards, vendorPropertyView } from "../stays/views.js";
 
@@ -140,7 +141,7 @@ const stays: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request) => {
       const { items, nextCursor } = await findPage(db().staysReservations, {
-        filter: { "objection.status": request.query.status ?? "open", ...(await onlyMine(request)) },
+        filter: { "objection.status": request.query.status ?? "open", ...(request.query.assignee ? { _id: { $in: await casesOf(db(), "objection", request.auth!.userId) } } : {}), ...(await onlyMine(request)) },
         sortField: "updatedAt",
         cursor: request.query.cursor,
         limit: request.query.limit,

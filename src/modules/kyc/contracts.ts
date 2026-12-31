@@ -109,6 +109,7 @@ export const ReviewQuery = Strict({
   ...PageQuery,
   status: Type.Optional(Type.Union([...StoredStatus], { default: "submitted" })),
   track: Type.Optional(Type.Union([Type.Literal("base"), Type.Literal("delivery")], { default: "base" })),
+  assignee: Type.Optional(Type.Literal("me", { description: "Only cases given to you" })),
 });
 
 export const ReviewCase = Strict({

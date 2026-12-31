@@ -14,6 +14,8 @@ import { RemoveReviewBody, ReviewCaseList, ReviewCaseOne, ReviewCaseParams, type
 import { authorsOf, moduleOf, orderLinkOf, refreshRating, reviewView } from "../reviews/reviews.js";
 import { ReportsQuery } from "./contracts.js";
 
+import { casesOf } from "./case-work.js";
+
 const security: Record<string, string[]>[] = [{ bearer: [] }, { cookie: [] }];
 
 interface Group {
@@ -121,8 +123,8 @@ const reviewReports: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (request) => {
-      const { status = "open", cursor, limit } = request.query;
-      const { items, nextCursor } = await groups(status, {}, cursor, Math.min(limit ?? DEFAULT_LIMIT, MAX_LIMIT));
+      const { status = "open", assignee, cursor, limit } = request.query;
+      const { items, nextCursor } = await groups(status, assignee ? { reviewId: { $in: await casesOf(db(), "review", request.auth!.userId) } } : {}, cursor, Math.min(limit ?? DEFAULT_LIMIT, MAX_LIMIT));
       return page(request, items, nextCursor);
     },
   );

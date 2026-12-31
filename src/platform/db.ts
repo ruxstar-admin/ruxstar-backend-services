@@ -1154,6 +1154,7 @@ export type NotificationType =
   | "kyc.rejected"
   | "business.suspended"
   | "business.restored"
+  | "business.updated"
   | "order.placed"
   | "order.design"
   | "order.updated"
@@ -1168,6 +1169,7 @@ export type NotificationType =
   | "delivery.updated"
   | "support.replied"
   | "support.resolved"
+  | "console.late"
   | "kyc.reopened"
   | "event.ticket"
   | "event.updated"
@@ -1255,6 +1257,8 @@ export interface NotificationDoc {
    * `gym` opens a gym's page, `gym_order` a customer's membership, and `vendor_gym` the gym's desk for its owner or team.
    * `grocery` opens a grocery store's page, `grocery_product` one of its products, `grocery_order` a customer's order, and
    * `vendor_grocery_order` the same order at the store's desk.
+   * `console_ticket` opens a help ticket in the console and `console_case` a review queue (its id is the kind of case).
+   * `appeal` starts a help ticket about a post of yours Ruxstar removed.
    * `community` opens a community or club, and `club_proposals` a college community's club proposals (its id is the college community).
    */
   link: {
@@ -1320,7 +1324,10 @@ export interface NotificationDoc {
       | "grocery_order"
       | "vendor_grocery_order"
       | "community"
-      | "club_proposals";
+      | "club_proposals"
+      | "console_ticket"
+      | "console_case"
+      | "appeal";
     id: string;
   };
   readAt: Date | null;
@@ -4225,6 +4232,12 @@ export interface CouponDoc extends Stamped {
   stoppedByRuxstar?: boolean;
   /** Paid orders that used it and weren't refunded in full. */
   used: number;
+  /** Ruxstar's only: the most it may take off in all, in paise. Missing or null: no limit. */
+  budget?: number | null;
+  /** What those orders took off, in paise. Counted afresh whenever a budget is set. */
+  spent?: number;
+  /** Ruxstar's only, lower case: works at businesses in these cities. Missing or empty: everywhere. */
+  cities?: string[];
   createdBy: ObjectId;
 }
 
@@ -4406,7 +4419,7 @@ export interface RuxstarStaffDoc extends Stamped {
 /** A sensitive change one staff member asked for, waiting for a second person. */
 export interface ChangeApprovalDoc extends Stamped {
   _id: ObjectId;
-  kind: "module" | "staff" | "release";
+  kind: "module" | "staff" | "release" | "coupon" | "business";
   target: string;
   label: string;
   module: string;
@@ -4486,6 +4499,21 @@ export interface SupportTicketDoc extends Stamped {
   seenAt: Date | null;
   resolvedAt: Date | null;
   reopenUntil: Date | null;
+  /** Set once when it passes its reply-by time, with who was told. Cleared when it is answered. */
+  escalation?: { at: Date; to: ObjectId[] } | null;
+}
+
+export type CaseKind = "kyc" | "post" | "person" | "review" | "objection";
+
+/** Who on the Ruxstar team has a case waiting for review, and the wait a senior person was last told about. */
+export interface CaseWorkDoc extends Stamped {
+  _id: ObjectId;
+  kind: CaseKind;
+  /** The verification case, post, person, review or reservation. */
+  caseId: ObjectId;
+  assigneeId: ObjectId | null;
+  /** When the wait that was reported as late began, so each wait is reported once. */
+  alertedFor: Date | null;
 }
 
 export interface SupportPhotoDoc {
@@ -4554,6 +4582,9 @@ export class Database {
   }
   get ruxstarStaff() {
     return this.db.collection<RuxstarStaffDoc>("ruxstar_staff");
+  }
+  get caseWork() {
+    return this.db.collection<CaseWorkDoc>("case_work");
   }
   get changeApprovals() {
     return this.db.collection<ChangeApprovalDoc>("change_approvals");

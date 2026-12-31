@@ -570,6 +570,7 @@ export const ConsoleReservationList = ListEnvelope(ConsoleReservation);
 export const ConsoleReservationOne = Envelope(ConsoleReservation);
 export const ObjectionsQuery = Strict({
   ...PageQuery,
+  assignee: Type.Optional(Type.Literal("me", { description: "Only cases given to you" })),
   status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("withdrawn"), Type.Literal("released"), Type.Literal("refunded")], { default: "open" })),
 });
 export const DecideObjectionBody = Strict({

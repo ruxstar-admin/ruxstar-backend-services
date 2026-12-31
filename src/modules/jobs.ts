@@ -19,6 +19,7 @@ import { runInstitutionShares } from "./social/institution-shares.js";
 import { sweepStays } from "./stays/orders.js";
 import { sweepTurf } from "./turf/orders.js";
 import { sweepPayouts } from "./vendor/payouts.js";
+import { sweepLate } from "./ruxstar/case-work.js";
 
 /** Whether a bearer token is the scheduler's. */
 export type JobAuth = (token: string) => Promise<boolean>;
@@ -68,11 +69,12 @@ export function jobs(auth: JobAuth | null): FastifyPluginAsync {
       const latePayments = await sweepLatePayments(app, db);
       const payouts = await sweepPayouts(app, db);
       const printFiles = await sweepPrintFiles(app, db);
+      const late = await sweepLate(app, db);
       request.log.info(
-        { job: "orders", ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers, auto },
+        { job: "orders", ...counts, ...late, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers, auto },
         "Order, ticket, class, slot, stay, shop, freelance, appointment, hall and gym timers, renewal reminders, delivery offers, partners' pay, payouts and expired print files swept",
       );
-      return { ok: true, ...counts, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers, auto };
+      return { ok: true, ...counts, ...late, printFiles, ...events, ...coaching, ...turf, ...stays, ...shop, ...gigs, ...appts, ...halls, ...gym, latePayments, riderPay, payouts, offers, auto };
     });
 
     /** Every minute: rider offers that ran out and the next turn of automatic delivery, so a ready order isn't left waiting. */

@@ -81,7 +81,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
 
   async function present(docs: SupportTicketDoc[]): Promise<StaffTicket[]> {
     const now = new Date();
-    const people = await names(docs.flatMap((d) => [d.requesterId, ...(d.assigneeId ? [d.assigneeId] : [])]));
+    const people = await names(docs.flatMap((d) => [d.requesterId, ...(d.assigneeId ? [d.assigneeId] : []), ...(d.escalation?.to ?? [])]));
     return docs.map((doc) => {
       const requester = people.get(doc.requesterId.toHexString());
       const assignee = doc.assigneeId ? people.get(doc.assigneeId.toHexString()) : undefined;
@@ -106,6 +106,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
         },
         slaDueAt: doc.slaDueAt?.toISOString() ?? null,
         overdue: doc.status === "open" && !!doc.slaDueAt && doc.slaDueAt < now,
+        escalation: doc.escalation ? { at: doc.escalation.at.toISOString(), to: doc.escalation.to.map((id) => people.get(id.toHexString())?.name || "Admin") } : null,
         lastFrom: doc.lastFrom,
       };
     });
@@ -161,8 +162,8 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
       const since = doc.awaitingSince ?? now;
       return { status, awaitingSince: since, slaDueAt: dueAt(since, doc.priority, hours), resolvedAt: null, reopenUntil: null };
     }
-    if (status === "waiting") return { status, awaitingSince: null, slaDueAt: null, resolvedAt: null, reopenUntil: null };
-    return { status, awaitingSince: null, slaDueAt: null, resolvedAt: now, reopenUntil: reopenUntil(now) };
+    if (status === "waiting") return { status, awaitingSince: null, slaDueAt: null, resolvedAt: null, reopenUntil: null, escalation: null };
+    return { status, awaitingSince: null, slaDueAt: null, resolvedAt: now, reopenUntil: reopenUntil(now), escalation: null };
   }
 
   const tellResolved = (request: FastifyRequest, doc: SupportTicketDoc) =>
@@ -281,7 +282,7 @@ const supportDesk: FastifyPluginAsyncTypebox = async (app) => {
         updatedAt: now,
       };
       // A public reply answers whatever was waiting; reopening after it starts the clock again.
-      if (!internal && status === "open") Object.assign(set, { awaitingSince: now, slaDueAt: dueAt(now, doc.priority, hours) });
+      if (!internal && status === "open") Object.assign(set, { awaitingSince: now, slaDueAt: dueAt(now, doc.priority, hours), escalation: null });
       const updated = await database.transaction(async (session) => {
         await database.supportMessages.insertOne(message, { session });
         const after = await database.supportTickets.findOneAndUpdate({ _id: doc._id }, { $set: set }, { session, returnDocument: "after" });
