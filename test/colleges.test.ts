@@ -41,6 +41,7 @@ describe("colleges", () => {
       db.businesses.deleteMany({}),
       db.communities.deleteMany({}),
       db.communityMembers.deleteMany({}),
+      db.clubMoney.deleteMany({}),
       db.posts.deleteMany({}),
       db.postMedia.deleteMany({}),
       db.platformSettings.deleteMany({ key: "institutions.shares.scannedTo" }),
@@ -408,6 +409,31 @@ describe("colleges", () => {
       expect(removed.json().data).toMatchObject({ status: "removed", reason: "Asked to step down." });
     });
 
+    it("hand over to another student in one step, only inside their own college", async () => {
+      const { id, rep, communityId } = await verified();
+      const other = await verified();
+      const [old, next] = [await link(id, rep), await link(id, rep)];
+      const pick = (who: User, by: User, college = id, replaces?: string, position = "event_lead") =>
+        social("POST", `/institutions/${college}/ambassadors`, by.token, { userId: who.userId.toHexString(), position, until, ...(replaces ? { replaces } : {}) });
+      const held = (await pick(old, rep)).json().data.id as string;
+
+      expect((await pick(next, other.rep, id, held)).statusCode).toBe(403);
+      expect((await pick(await link(other.id, other.rep), other.rep, other.id, held)).statusCode).toBe(404);
+      expect((await pick(await link(other.id, other.rep), rep, id, held)).statusCode).toBe(409);
+      expect((await pick(next, rep, id, held, "campus_lead")).statusCode).toBe(409);
+      expect((await pick(old, rep, id, held)).statusCode).toBe(409);
+      expect(await stack.db.ambassadors.findOne({ _id: new ObjectId(held) })).toMatchObject({ status: "approved" });
+
+      const both = await Promise.all([pick(next, rep, id, held), pick(next, rep, id, held)]);
+      expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+      expect(await stack.db.ambassadors.findOne({ _id: new ObjectId(held) })).toMatchObject({ status: "ended", endedAt: expect.any(Date) });
+      expect(await stack.db.ambassadors.countDocuments({ institutionId: new ObjectId(id), status: "approved" })).toBe(1);
+      expect(await roleIn(communityId, old)).toMatchObject({ role: "member" });
+      expect(await roleIn(communityId, next)).toMatchObject({ role: "poster", ambassador: true });
+      expect(await notes(old.userId, "institution.ambassador_removed")).toHaveLength(1);
+      expect(await notes(next.userId, "institution.ambassador_approved")).toHaveLength(1);
+    });
+
     it("lose the poster role when removed or when their link ends, never touching admins or posters the admins made", async () => {
       const { id, rep, communityId } = await verified();
       const creator = await link(id, rep);
@@ -438,6 +464,41 @@ describe("colleges", () => {
       expect((await social("GET", `/communities/${communityId}`, rep.token)).json().data.ambassadors).toEqual([]);
       expect((await profile(leaver)).ambassador).toBeNull();
       expect((await roleIn(communityId, chosen))?.role).toBe("poster");
+    });
+  });
+
+  describe("club budgets", () => {
+    it("are given by the college and spent by its heads, and nobody from another college sees them", async () => {
+      const { id, rep } = await verified();
+      const other = await verified();
+      const [head, member] = [await link(id, rep), await link(id, rep)];
+      const club = (await social("POST", `/institutions/${id}/clubs`, rep.token, { name: "Robotics Club 202" })).json().data.id as string;
+      expect((await social("PUT", `/communities/${club}/heads`, rep.token, { userIds: [head.userId.toHexString()] })).statusCode).toBe(200);
+      const budget = (by: User) => social("GET", `/communities/${club}/budget`, by.token);
+      const add = (by: User, kind: string, amount: number, note = "Motors and wheels") => social("POST", `/communities/${club}/budget/entries`, by.token, { kind, amount, note });
+
+      const theirStudent = await link(other.id, other.rep);
+      for (const stranger of [other.rep, theirStudent, member, await signIn(stack)]) {
+        expect((await budget(stranger)).statusCode).toBe(403);
+        expect((await social("GET", `/communities/${club}/budget/entries`, stranger.token)).statusCode).toBe(403);
+        expect((await add(stranger, "spent", 1_000)).statusCode).toBe(403);
+      }
+      expect((await add(head, "budget", 5_000_00)).statusCode).toBe(403);
+      expect((await add(rep, "budget", 5_000_00, "First term")).json().data).toEqual({ budget: 500_000, spent: 0, left: 500_000, canGive: true });
+      expect((await add(head, "spent", 5_200_00)).json().data).toEqual({ budget: 500_000, spent: 520_000, left: -20_000, canGive: false });
+      expect((await add(head, "spent", 50)).statusCode).toBe(400);
+
+      const lines = (await social("GET", `/communities/${club}/budget/entries`, head.token)).json().data;
+      expect(lines.map((l: { kind: string; canRemove: boolean }) => [l.kind, l.canRemove])).toEqual([["spent", true], ["budget", false]]);
+      const off = (by: User, line: string) => social("DELETE", `/communities/${club}/budget/entries/${line}`, by.token);
+      expect((await off(head, lines[1].id)).statusCode).toBe(403);
+      expect((await off(other.rep, lines[0].id)).statusCode).toBe(403);
+      expect((await off(head, lines[0].id)).json().data).toMatchObject({ spent: 0, left: 500_000 });
+      expect((await off(head, lines[0].id)).json().data).toMatchObject({ spent: 0, left: 500_000 });
+      expect(await stack.db.auditLogs.countDocuments({ action: "club_budget.remove", "target.id": new ObjectId(club) })).toBe(1);
+
+      expect((await social("POST", `/institutions/${id}/leave`, head.token)).statusCode).toBe(200);
+      expect((await budget(head)).statusCode).toBe(403);
     });
   });
 

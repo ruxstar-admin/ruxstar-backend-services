@@ -27,7 +27,12 @@ export const AmbassadorParams = Strict({ id: ObjectIdString, applicationId: Obje
 export const AmbassadorQuery = Strict({ ...PageQuery, status: Type.Optional(AmbassadorStatus) });
 /** The last day of a term, in India time. */
 const TermEnd = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "The last day of their term, YYYY-MM-DD: after today, within 3 years" });
-export const AmbassadorPick = Strict({ userId: ObjectIdString, position: AmbassadorPosition, until: TermEnd });
+export const AmbassadorPick = Strict({
+  userId: ObjectIdString,
+  position: AmbassadorPosition,
+  until: TermEnd,
+  replaces: Type.Optional(Type.String({ pattern: "^[0-9a-f]{24}$", description: "The ambassador they take over from, by application id: that term ends in the same step" })),
+});
 export const AmbassadorTerm = Strict({ until: TermEnd });
 export const AmbassadorCard = Strict({ position: AmbassadorPosition, user: Person });
 export const Ambassador = Strict({

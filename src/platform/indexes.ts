@@ -60,6 +60,7 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // Club proposals: one waiting per student per institution, and a college's proposals newest first, all, by status, or one student's.
     db.clubProposals.createIndex({ institutionId: 1, proposerId: 1 }, { name: "one_open_proposal", unique: true, partialFilterExpression: { status: "pending" } }),
     db.clubProposals.createIndex({ communityId: 1, createdAt: -1, _id: -1 }),
+    db.clubMoney.createIndex({ clubId: 1, createdAt: -1, _id: -1 }),
     db.clubProposals.createIndex({ communityId: 1, status: 1, createdAt: -1, _id: -1 }),
     db.clubProposals.createIndex({ communityId: 1, proposerId: 1, createdAt: -1, _id: -1 }),
     // A community's announcements newest first.

@@ -135,4 +135,30 @@ export const ClubHeadsBody = Strict({
     description: "The club's heads from now on, each one of the institution's linked students or verified representatives",
   }),
 });
+export const CLUB_MONEY_MAX = 1_00_00_000_00;
+export const ClubMoneyBody = Strict({
+  kind: Type.Union([Type.Literal("budget"), Type.Literal("spent")], { description: "`budget`: money the college gives the club. `spent`: money the club used." }),
+  amount: Type.Integer({ minimum: 100, maximum: CLUB_MONEY_MAX, description: "Amount in paise" }),
+  note: Type.String({ minLength: 3, maxLength: 120, description: "What it is for" }),
+});
+export const ClubMoneyParams = Strict({ id: ObjectIdString, entryId: ObjectIdString });
+const ClubMoney = Strict({
+  id: ObjectIdString,
+  kind: Type.Union([Type.Literal("budget"), Type.Literal("spent")]),
+  amount: Type.Integer(),
+  note: Type.String(),
+  by: Person,
+  at: DateTime,
+  canRemove: Type.Boolean({ description: "Yours, or you represent the college" }),
+});
+export type ClubMoney = Static<typeof ClubMoney>;
+export const ClubMoneyList = ListEnvelope(ClubMoney);
+export const ClubBudgetResult = Envelope(
+  Strict({
+    budget: Type.Integer({ description: "All the college gave, in paise" }),
+    spent: Type.Integer(),
+    left: Type.Integer({ description: "budget - spent; below zero when the club spent more" }),
+    canGive: Type.Boolean({ description: "You are one of the college's verified representatives" }),
+  }),
+);
 export const ClubHeadsResult = Envelope(Type.Array(CommunityMember, { description: "The club's heads now, its admins" }));

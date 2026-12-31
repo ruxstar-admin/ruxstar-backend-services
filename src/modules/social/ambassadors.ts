@@ -451,7 +451,9 @@ const ambassadors: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["social"],
         summary: "Pick a linked student as an ambassador, for a term. Verified representatives only.",
-        description: "No application needed; an open one of theirs is closed. Audited; they are told.",
+        description:
+          "No application needed; an open one of theirs is closed. With `replaces`, the position's ambassador hands over to them: " +
+          "one term ends as the other starts, or neither changes. Audited; both are told.",
         params: InstitutionParams,
         body: AmbassadorPick,
         response: { 201: AmbassadorResult, ...Errors },
@@ -468,6 +470,11 @@ const ambassadors: FastifyPluginAsyncTypebox = async (app) => {
       const termEndsAt = termEnd(request.body.until);
       const link = await db().institutionStudents.findOne({ institutionId: institution._id, userId, status: "active", ...beforeCourseEnd() }, { projection: { _id: 1 } });
       if (!link) throw new AppError("CONFLICT", "Only the college's linked students can be ambassadors.");
+      const { replaces } = request.body;
+      const leaving = replaces ? await db().ambassadors.findOne({ _id: idOf(replaces), institutionId: institution._id }) : null;
+      if (replaces && !leaving) throw new AppError("NOT_FOUND", "That ambassador isn't here.");
+      if (leaving && (leaving.status !== "approved" || leaving.position !== position)) throw new AppError("CONFLICT", "They don't hold this position now. Refresh.");
+      if (leaving?.userId.equals(userId)) throw new AppError("CONFLICT", "They already hold it. Change their term instead.");
       const now = new Date();
       const doc: AmbassadorDoc = {
         _id: new ObjectId(),
@@ -486,6 +493,10 @@ const ambassadors: FastifyPluginAsyncTypebox = async (app) => {
       };
       try {
         await db().transaction(async (session) => {
+          if (leaving) {
+            const ended = await db().ambassadors.updateOne({ _id: leaving._id, status: "approved" }, { $set: { status: "ended", endedAt: now, updatedAt: now } }, { session });
+            if (!ended.modifiedCount) throw new AppError("CONFLICT", "This one just changed. Refresh.");
+          }
           await db().ambassadors.insertOne(doc, { session });
           await db().ambassadors.updateMany({ institutionId: institution._id, userId, status: "applied" }, { $set: { status: "withdrawn", endedAt: now, updatedAt: now } }, { session });
           await writeAudit(
@@ -493,9 +504,9 @@ const ambassadors: FastifyPluginAsyncTypebox = async (app) => {
             {
               actor: actorOf(request),
               scope: { module: "institutions" },
-              action: "institution_ambassador.pick",
+              action: leaving ? "institution_ambassador.handover" : "institution_ambassador.pick",
               target: { type: "institution_ambassador", id: doc._id },
-              diff: { position: { from: null, to: position }, termEndsAt: { from: null, to: termEndsAt.toISOString() } },
+              diff: { position: { from: null, to: position }, ...(leaving ? { holder: { from: leaving.userId.toHexString(), to: userId.toHexString() } } : {}), termEndsAt: { from: null, to: termEndsAt.toISOString() } },
               ip: request.ip,
             },
             session,
@@ -503,6 +514,10 @@ const ambassadors: FastifyPluginAsyncTypebox = async (app) => {
         });
       } catch (err) {
         throw takenError(err, position) ?? err;
+      }
+      if (leaving) {
+        const next = (await peopleOf(db(), [userId]))(userId).name;
+        await tellAmbassador(app, me, institution, { ...leaving, status: "ended", reason: `${next} takes over from you. Thank you for your time.` }, "removed");
       }
       await tellAmbassador(app, me, institution, doc, "approved");
       return reply.status(201).send(await shown(request, doc));

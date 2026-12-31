@@ -538,6 +538,22 @@ export interface ClubProposalDoc extends Stamped {
   headId: ObjectId | null;
 }
 
+/**
+ * A club's money as its college writes it down: `budget` is what a representative gave it, `spent` what a head or
+ * representative used. Only a record: nothing is paid through Ruxstar. Taking a line off keeps it, marked removed.
+ */
+export interface ClubMoneyDoc extends Stamped {
+  _id: ObjectId;
+  clubId: ObjectId;
+  institutionId: ObjectId;
+  kind: "budget" | "spent";
+  amount: number;
+  note: string;
+  by: ObjectId;
+  removedAt: Date | null;
+  removedBy: ObjectId | null;
+}
+
 export type InstitutionType = "school" | "college" | "university" | "coaching" | "other";
 /** `pending` waits for the Ruxstar console; only `verified` institutions are public, take students and earn a share. */
 export type InstitutionStatus = "pending" | "verified" | "rejected" | "suspended";
@@ -4640,6 +4656,9 @@ export class Database {
   }
   get clubProposals() {
     return this.db.collection<ClubProposalDoc>("club_proposals");
+  }
+  get clubMoney() {
+    return this.db.collection<ClubMoneyDoc>("club_money");
   }
   get institutions() {
     return this.db.collection<InstitutionDoc>("institutions");
