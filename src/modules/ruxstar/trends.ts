@@ -23,6 +23,15 @@ const startOf = (day: string) => {
   return at - IST_MS;
 };
 
+/** A range of days in India, both included: at most a year. */
+export function daysFilter(from: string, to: string): { $gte: Date; $lt: Date } {
+  const first = startOf(from);
+  const end = startOf(to) + DAY_MS;
+  if (end <= first) throw new AppError("VALIDATION_FAILED", "The last day is before the first.");
+  if (end - first > MOST_DAYS * DAY_MS) throw new AppError("VALIDATION_FAILED", "Pick at most a year.");
+  return { $gte: new Date(first), $lt: new Date(end) };
+}
+
 /** Days in India as a `createdAt` filter, both included. Empty without either. */
 export function madeBetween(from?: string, to?: string): { $gte?: Date; $lt?: Date } | null {
   if (!from && !to) return null;
@@ -71,13 +80,11 @@ const trends: FastifyPluginAsyncTypebox = async (app) => {
       const access = await accessOf(request);
       if (!access) throw new AppError("FORBIDDEN");
       const { from, to, module, city } = request.query;
-      const first = startOf(from);
-      const count = Math.round((startOf(to) - first) / DAY_MS) + 1;
-      if (count < 1) throw new AppError("VALIDATION_FAILED", "The last day is before the first.");
-      if (count > MOST_DAYS) throw new AppError("VALIDATION_FAILED", "Pick at most a year.");
+      const range = daysFilter(from, to);
+      const first = range.$gte.getTime();
+      const count = Math.round((range.$lt.getTime() - first) / DAY_MS);
 
       const d = requireDatabase(app.db);
-      const range = { $gte: new Date(first), $lt: new Date(first + count * DAY_MS) };
       const days = Array.from({ length: count }, (_, i) => new Date(first + IST_MS + i * DAY_MS).toISOString().slice(0, 10));
       const at = new Map(days.map((day, i) => [day, i]));
       const can = (p: Permission) => access.permissions.includes(p);

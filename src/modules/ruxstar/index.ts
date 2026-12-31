@@ -49,6 +49,7 @@ import reports from "./reports.js";
 import reviewReports from "./review-reports.js";
 import staff from "./staff.js";
 import consoleStats from "./stats.js";
+import earnings from "./earnings.js";
 import trends from "./trends.js";
 import supportDesk from "./support-desk.js";
 import teams from "./teams.js";
@@ -103,6 +104,7 @@ const ruxstar: FastifyPluginAsyncTypebox = async (app) => {
   await app.register(consoleHome);
   await app.register(consoleStats);
   await app.register(trends);
+  await app.register(earnings);
   await app.register(kycReview);
   await app.register(caseWork);
   await app.register(reports);

@@ -536643,6 +536643,792 @@
         }
       }
     },
+    "/v1/ruxstar/earnings": {
+      "get": {
+        "summary": "What Ruxstar earned on each paid order, newest first",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Added up from the ledger, so each order's amounts reconcile with the customer's payment and the vendor's own payments page. Cashfree's fee is an estimate.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pod"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "events"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "coaching"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "stays"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "turf"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "shop"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "grocery"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gigs"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "salon"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "halls"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gym"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "module",
+            "required": false,
+            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "orderNo",
+                          "module",
+                          "business",
+                          "label",
+                          "paidAt",
+                          "discount",
+                          "final",
+                          "paid",
+                          "refunded",
+                          "vendor",
+                          "rider",
+                          "courier",
+                          "deposit",
+                          "ruxstar",
+                          "college",
+                          "gatewayFee",
+                          "contribution"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{24}$",
+                            "description": "MongoDB ObjectId as hex"
+                          },
+                          "orderNo": {
+                            "type": "integer"
+                          },
+                          "module": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pod"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "events"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "coaching"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stays"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "turf"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grocery"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gigs"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "salon"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinic"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "halls"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gym"
+                                ]
+                              }
+                            ],
+                            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+                          },
+                          "business": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{24}$",
+                                    "description": "MongoDB ObjectId as hex"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "paidAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "discount": {
+                            "type": "integer",
+                            "description": "Coupon discount Ruxstar paid for, already taken off `ruxstar`"
+                          },
+                          "final": {
+                            "type": "boolean",
+                            "description": "False while the vendor's or a partner's money is still on hold, so a refund can change it"
+                          },
+                          "paid": {
+                            "type": "integer",
+                            "description": "What the customer paid, a hall's deposit included"
+                          },
+                          "refunded": {
+                            "type": "integer"
+                          },
+                          "vendor": {
+                            "type": "integer",
+                            "description": "The vendor's share after refunds, riders and couriers: the same amount as in their own payments"
+                          },
+                          "rider": {
+                            "type": "integer",
+                            "description": "Ruxstar delivery partners' pay"
+                          },
+                          "courier": {
+                            "type": "integer",
+                            "description": "What the courier cost Ruxstar's wallet"
+                          },
+                          "deposit": {
+                            "type": "integer",
+                            "description": "A refundable deposit still held"
+                          },
+                          "ruxstar": {
+                            "type": "integer",
+                            "description": "Commission and platform fee kept, less coupons Ruxstar paid for. paid - refunded = vendor + rider + courier + deposit + ruxstar"
+                          },
+                          "college": {
+                            "type": "integer",
+                            "description": "The part of Ruxstar's commission given to colleges"
+                          },
+                          "gatewayFee": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "description": "Cashfree's fee, estimated from the rate an admin entered; null before there is one. Cashfree doesn't give it back on a refund."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "contribution": {
+                            "type": "integer",
+                            "description": "ruxstar - college - gatewayFee: what is left before tax and other costs"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/earnings/summary": {
+      "get": {
+        "summary": "The totals of that list",
+        "tags": [
+          "ruxstar"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pod"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "events"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "coaching"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "stays"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "turf"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "shop"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "grocery"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gigs"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "salon"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "clinic"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "halls"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "gym"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "module",
+            "required": false,
+            "description": "pod is print on demand. turf is sports grounds and courts booked by the slot. shop is local shops that deliver in their city. grocery is grocery stores that deliver in slots or as soon as possible. gigs is a freelancer's profile, made with POST /v1/gigs/me rather than here. salon is salons and spas, clinic is clinics and hospitals; both are booked by appointment. halls is function halls and banquets, booked by the date and session. gym is gyms and fitness centres, sold as memberships"
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "orders",
+                        "paid",
+                        "refunded",
+                        "vendor",
+                        "rider",
+                        "courier",
+                        "deposit",
+                        "ruxstar",
+                        "college",
+                        "gatewayFee",
+                        "contribution",
+                        "rate"
+                      ],
+                      "properties": {
+                        "orders": {
+                          "type": "integer"
+                        },
+                        "paid": {
+                          "type": "integer",
+                          "description": "What the customer paid, a hall's deposit included"
+                        },
+                        "refunded": {
+                          "type": "integer"
+                        },
+                        "vendor": {
+                          "type": "integer",
+                          "description": "The vendor's share after refunds, riders and couriers: the same amount as in their own payments"
+                        },
+                        "rider": {
+                          "type": "integer",
+                          "description": "Ruxstar delivery partners' pay"
+                        },
+                        "courier": {
+                          "type": "integer",
+                          "description": "What the courier cost Ruxstar's wallet"
+                        },
+                        "deposit": {
+                          "type": "integer",
+                          "description": "A refundable deposit still held"
+                        },
+                        "ruxstar": {
+                          "type": "integer",
+                          "description": "Commission and platform fee kept, less coupons Ruxstar paid for. paid - refunded = vendor + rider + courier + deposit + ruxstar"
+                        },
+                        "college": {
+                          "type": "integer",
+                          "description": "The part of Ruxstar's commission given to colleges"
+                        },
+                        "gatewayFee": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "description": "Cashfree's fee, estimated from the rate an admin entered; null before there is one. Cashfree doesn't give it back on a refund."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "contribution": {
+                          "type": "integer",
+                          "description": "ruxstar - college - gatewayFee: what is left before tax and other costs"
+                        },
+                        "rate": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "bps",
+                                "from"
+                              ],
+                              "properties": {
+                                "bps": {
+                                  "type": "integer"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ruxstar/earnings/gateway-rate": {
+      "put": {
+        "summary": "Set the rate Cashfree's fee is estimated at",
+        "tags": [
+          "ruxstar"
+        ],
+        "description": "Admins only. Payments from now on use it; earlier ones keep the rate of their day, except that the first rate also covers everything before it. No money moves.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "bps"
+                ],
+                "properties": {
+                  "bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000,
+                    "description": "Hundredths of a percent, GST on the fee included: 236 is 2.36%"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "rate"
+                      ],
+                      "properties": {
+                        "rate": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "bps",
+                                "from"
+                              ],
+                              "properties": {
+                                "bps": {
+                                  "type": "integer"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "requestId"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ruxstar/kyc": {
       "get": {
         "summary": "Verification cases, waiting for review first by default",

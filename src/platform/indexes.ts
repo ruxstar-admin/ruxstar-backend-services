@@ -227,6 +227,8 @@ export async function ensurePlatformIndexes(db: Database): Promise<void> {
     // One entry per account and bucket in a transaction, so a money move can't be written twice.
     db.ledgerEntries.createIndex({ txnId: 1, accountId: 1, bucket: 1 }, { unique: true }),
     db.ledgerEntries.createIndex({ accountId: 1, bucket: 1 }),
+    // Everything booked for one sale: what Ruxstar earned on it.
+    db.ledgerEntries.createIndex({ "source.id": 1 }),
     db.ledgerEntries.createIndex({ accountId: 1, at: -1, _id: -1 }),
     // Deliveries: an order's trips, a rider's trips newest first, the offers in a city, one trip under way per rider, and map
     // routes running out.
