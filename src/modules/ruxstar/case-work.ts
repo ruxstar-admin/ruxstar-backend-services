@@ -46,6 +46,8 @@ interface Waiting {
   id: ObjectId;
   since: Date;
   severity: Severity;
+  /** A delivery partner's verification, which has its own list. */
+  delivery?: boolean;
 }
 
 /** The cases of one kind waiting for a decision: these ones, or every one waiting since before `before`, oldest first. */
@@ -55,12 +57,12 @@ async function waiting(db: Database, kind: CaseKind, only: { ids: ObjectId[] } |
     const docs = await db.kycCases
       .find(
         { status: "submitted", track: { $in: ["base", "delivery"] }, ...(ids ? { _id: ids } : { submittedAt: { $lt: (only as { before: Date }).before } }) },
-        { projection: { submittedAt: 1, updatedAt: 1 } },
+        { projection: { submittedAt: 1, updatedAt: 1, track: 1 } },
       )
       .sort({ submittedAt: 1 })
       .limit(1000)
       .toArray();
-    return docs.map((d) => ({ id: d._id, since: d.submittedAt ?? d.updatedAt, severity: "normal" }));
+    return docs.map((d) => ({ id: d._id, since: d.submittedAt ?? d.updatedAt, severity: "normal", delivery: d.track === "delivery" }));
   }
   if (kind === "objection") {
     const docs = await db.staysReservations
@@ -301,7 +303,7 @@ export async function sweepLate(app: FastifyInstance, db: Database): Promise<{ l
       await tell(await seniorsOf(db, assigneeId, spec.act), assigneeId, {
         title: `${spec.label} is waiting too long`,
         body: `No decision for ${LATE_HOURS[w.severity]} hours.`,
-        link: { screen: "console_case", id: kind },
+        link: { screen: "console_case", id: w.delivery ? "kyc_delivery" : kind },
       });
     }
   }
